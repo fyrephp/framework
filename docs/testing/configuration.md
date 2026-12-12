@@ -4,15 +4,24 @@ Load test settings before you resolve services or models. Set up separate test d
 
 ## Table of Contents
 
+- [Test bootstrap](#test-bootstrap)
 - [Database connections](#database-connections)
 - [Queued jobs](#queued-jobs)
 - [Cache](#cache)
 - [Error handling](#error-handling)
 - [Related](#related)
 
+## Test bootstrap
+
+The [application skeleton](../getting-started.md#application-bootstrap) configures PHPUnit to load `tests/bootstrap.php`. It loads `autoload.php`, adds the test database aliases, disables caching, and hands PHP error handling back to PHPUnit. It also disables CLI error rendering before calling `Application::boot()`.
+
+Add any test overrides before the affected service is resolved. The database, cache, and error handling examples below show the steps already included in the skeleton.
+
 ## Database connections
 
-Configure `Database.test` explicitly. For additional application connections, configure `Database.test_<name>`. Before booting the application or resolving models, add the aliases:
+The skeleton reads `Database.test` from the `TEST_DB_*` variables in `config/app.php` independently of the application database settings. Set those variables and prepare the test schema before running fixture tests.
+
+For additional application connections, configure `Database.test_<name>`. If you supply your own bootstrap, define `Database.test` explicitly. Before booting the application or resolving models, add the aliases:
 
 ```php
 use Fyre\DB\ConnectionManager;

@@ -52,7 +52,7 @@ The model alias defaults to the fixture's short class name without `Fixture`, so
 Set the `$fixtures` property once on the test class to load those aliases before every test:
 
 ```php
-namespace Tests;
+namespace Tests\TestCase;
 
 use Fyre\TestSuite\TestCase;
 use Override;
@@ -137,13 +137,13 @@ final class ItemsFixture extends Fixture
 Generate an empty fixture with `make:fixture`:
 
 ```bash
-bin/console make:fixture Items
+./bin/fyre make:fixture Items
 ```
 
 Add `--data` to populate it from existing model rows. Rows are ordered by primary key, database values are converted through schema types, and `--limit` defaults to `10`:
 
 ```bash
-bin/console make:fixture Items --data --limit=25
+./bin/fyre make:fixture Items --data --limit=25
 ```
 
 ## Method guide

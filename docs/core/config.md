@@ -5,6 +5,7 @@
 ## Table of Contents
 
 - [Start here](#start-here)
+- [Environment variables](#environment-variables)
 - [Configuration model](#configuration-model)
 - [Loading and overriding](#loading-and-overriding)
 - [Managing config](#managing-config)
@@ -15,11 +16,9 @@
 
 ## Start here
 
-In a typical application, `Engine` adds the directory identified by the `CONFIG` constant as a search path. Load a PHP config file by its base name, then read values with `config()`:
+In the [application skeleton](../getting-started.md#application-bootstrap), `config/bootstrap.php` calls `config()->load('app')` for you. Edit `config/app.php` to change the settings, then read them with `config()`.
 
 ```php
-config()->load('app');
-
 $debug = config('App.debug', false);
 ```
 
@@ -36,7 +35,7 @@ function handler(Config $config): bool
 }
 ```
 
-When composing the runtime manually, add the application paths before loading files:
+If you define `CONFIG`, `Engine` adds that directory to the search path. To set up your own paths, add them before loading the file by its base name.
 
 ```php
 $config = config();
@@ -44,6 +43,14 @@ $config->addPath('/path/to/config');
 $config->addPath('/path/to/config/local');
 $config->load('app');
 ```
+
+## Environment variables
+
+The skeleton reads `config/.env` before loading `config/app.php`. Copy `config/.env.example` to `config/.env` for local development. Keep the local file out of version control. Existing process variables take precedence, including variables set to an empty string.
+
+Use `env()` in `config/app.php` to supply defaults and convert strings to the types your application expects. The [application config example](#application-config) reads `APP_DEBUG` as a boolean.
+
+`env()` returns its default when a value is missing or empty. A standalone application can read process variables with the same helper. To read a file as well, load it in your bootstrap before calling `config()->load('app')`.
 
 ## Configuration model
 
@@ -125,8 +132,8 @@ Applications commonly keep their main settings in `config/app.php`:
 return [
     'App' => [
         'name' => 'MyApp',
-        'debug' => false,
-        'baseUri' => 'http://localhost:8000',
+        'debug' => filter_var(env('APP_DEBUG', '0'), FILTER_VALIDATE_BOOLEAN),
+        'baseUri' => env('BASE_URI', ''),
         'defaultLocale' => 'en_US',
         'supportedLocales' => ['en_US'],
     ],

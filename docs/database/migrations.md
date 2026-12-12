@@ -136,8 +136,8 @@ Use `db:status` for the same information as a console table. A missing migration
 Pass `--dry-run` to `db:migrate` or `db:rollback` to print the ordered migration names and intended `up` or `down` action:
 
 ```bash
-bin/console db:migrate --dry-run
-bin/console db:rollback --dry-run
+./bin/fyre db:migrate --dry-run
+./bin/fyre db:rollback --dry-run
 ```
 
 A dry run:
@@ -156,7 +156,7 @@ It does not claim to preview SQL. Migrations can run arbitrary PHP, inspect live
 Run all pending migrations from the console:
 
 ```bash
-bin/console db:migrate
+./bin/fyre db:migrate
 ```
 
 Or use `MigrationRunner` directly:
@@ -183,7 +183,7 @@ $runner
 The default rollback removes the latest batch:
 
 ```bash
-bin/console db:rollback
+./bin/fyre db:rollback
 ```
 
 From PHP, pass batch and step limits using the same rules as rollback planning:
@@ -213,8 +213,8 @@ If another process owns the lock, execution fails immediately with a `DbExceptio
 The lease lasts `300` seconds by default. It must be longer than the longest individual migration because the runner only refreshes between migrations. Change it with `MigrationRunner::setLockExpires()` or `--lock-expires`:
 
 ```bash
-bin/console db:migrate --lock-expires=600
-bin/console db:rollback --lock-expires=600
+./bin/fyre db:migrate --lock-expires=600
+./bin/fyre db:rollback --lock-expires=600
 ```
 
 Planning, status, and dry runs remain read-only and never acquire this lock.
@@ -233,7 +233,7 @@ All database commands accept `--db` and default to the `default` connection.
 | `db:lock:setup` | `--db` | create lock storage if it is not initialized |
 | `db:lock:purge` | `--db` | delete lock rows whose expiry is at or before the database's current time |
 
-`db:rollback` also accepts positional values in option order. For example, `bin/console db:rollback default 2 --steps=5` uses the `default` connection and stops after two batches or five migrations, whichever is reached first.
+`db:rollback` also accepts positional values in option order. For example, `./bin/fyre db:rollback default 2 --steps=5` uses the `default` connection and stops after two batches or five migrations, whichever is reached first.
 
 `db:lock:setup` is only required when application code uses `Connection::lock()` independently of migrations. Migration execution initializes both framework tables itself.
 

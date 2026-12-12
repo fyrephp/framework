@@ -21,13 +21,13 @@ Run `Fyre\Queue\Worker` to process queued jobs outside the request that created 
 Run [`queue:worker`](../console/commands.md#queueworker) from your application root. With no options, it processes the `default` queue on the `default` handler.
 
 ```bash
-bin/console queue:worker
+./bin/fyre queue:worker
 ```
 
 For a separate email queue, start another process. This worker stops after an hour.
 
 ```bash
-bin/console queue:worker --queue=emails --max-runtime=3600
+./bin/fyre queue:worker --queue=emails --max-runtime=3600
 ```
 
 | Option | Purpose |

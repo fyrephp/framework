@@ -8,7 +8,7 @@
 
 Use FyreFramework to build HTTP applications and CLI tools with routing, ORM, views, caching, queues, and other focused components.
 
-Install the `fyre/framework` package and use individual subsystems as needed, or extend `Engine` when you want the framework's common application services available by default.
+Start a new application with the [FyrePHP application skeleton](https://github.com/fyrephp/app) or install `fyre/framework` in an existing Composer project.
 
 ## Table of Contents
 
@@ -16,7 +16,6 @@ Install the `fyre/framework` package and use individual subsystems as needed, or
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Application bootstrap](#application-bootstrap)
-- [Hello world](#hello-world)
 - [Documentation](#documentation)
 - [Release and support](#release-and-support)
 - [Repository development](#repository-development)
@@ -24,8 +23,7 @@ Install the `fyre/framework` package and use individual subsystems as needed, or
 
 ## Start here
 
-- **Install the framework package**: follow [Installation](#installation).
-- **Run a complete application**: follow the [Hello world guide](docs/getting-started.md#hello-world-application).
+- **Create an application**: follow [Installation](#installation).
 - **Build around the default application services**: see [Application bootstrap](#application-bootstrap).
 - **Organize route actions**: see [Controllers](docs/routing/controllers.md).
 - **Prepare for production**: follow the [Deployment guide](docs/deployment.md).
@@ -54,56 +52,24 @@ Fyre has no third-party runtime dependencies beyond PSR interfaces (`psr/*`).
 
 ## Installation
 
-Install the package with Composer:
+For a new application, install `fyre/app` and start the development server.
 
 ```bash
-composer require fyre/framework
+composer create-project fyre/app my-app
+cd my-app
+cp config/.env.example config/.env
+./bin/fyre server
 ```
+
+Open <http://localhost:8000> to see the welcome page. See [Getting Started](docs/getting-started.md) for the project layout and your first route.
+
+To add the framework to an existing Composer project, run `composer require fyre/framework`.
 
 ## Application bootstrap
 
-Create `bootstrap.php` in your application root. Extend `Fyre\Core\Engine` to configure middleware and share the application instance with framework helpers.
+The skeleton shares one bootstrap between HTTP requests and console commands. Configure services in `config/app.php`, customize middleware in `app/Application.php`, and register routes in `config/routes.php`.
 
-```php
-<?php
-declare(strict_types=1);
-
-use Fyre\Core\Engine;
-use Fyre\Core\Loader;
-use Fyre\Http\MiddlewareQueue;
-
-$composer = require __DIR__.'/vendor/autoload.php';
-
-final class Application extends Engine
-{
-    #[Override]
-    public function middleware(MiddlewareQueue $queue): MiddlewareQueue
-    {
-        return $queue
-            ->add('error')
-            ->add('router')
-            ->add('bindings');
-    }
-}
-
-$loader = new Loader()
-    ->addClassMap($composer->getClassMap())
-    ->addNamespaces($composer->getPrefixesPsr4())
-    ->register();
-
-$app = new Application($loader);
-Application::setInstance($app);
-
-return $app;
-```
-
-Your application repository defines its entry points, routes, configuration paths, and project layout around this package.
-
-Continue with [Engine](docs/core/engine.md), [HTTP Middleware](docs/http/middleware.md), and [Routing](docs/routing/index.md).
-
-## Hello world
-
-Add an HTTP front controller and a CLI entry point to the bootstrap above. The [Hello world application](docs/getting-started.md#hello-world-application) shows both files and how to run them.
+To build your own entry points, follow the standalone [Hello world application](docs/getting-started.md#hello-world-application).
 
 ## Documentation
 

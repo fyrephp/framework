@@ -6,31 +6,36 @@ Use PHPUnit to exercise your application through HTTP requests, console commands
 
 - [Testing workflow](#testing-workflow)
 - [Installation](#installation)
+- [PHPStan extensions](#phpstan-extensions)
 - [Testing overview](#testing-overview)
 - [Pages in this section](#pages-in-this-section)
 
 ## Testing workflow
 
-Start with [Test configuration](configuration.md) to isolate services, then extend [`TestCase`](test-case.md). Use [Fixtures](fixtures.md) for database state and add the traits you need for each test.
+In the [application skeleton](../getting-started.md#create-an-application), add tests under `tests/TestCase/` and run `composer test` from the project root. The supplied tests run without external services.
+
+Review [Test configuration](configuration.md) before adding tests that use a database or other services, then extend [`TestCase`](test-case.md). Use [Fixtures](fixtures.md) for database state and add the traits you need for each test.
 
 Use [Timers](timers.md) to measure a single operation or [Benchmark](benchmark.md) to compare repeated calls.
 
 ## Installation
 
-The base test case, assertion traits, and constraints use PHPUnit. Add it to your application as a development dependency:
+The skeleton includes PHPUnit, PHPStan, and PHP CS Fixer as development dependencies. Run `composer install` in a fresh checkout. Use `composer stan` for static analysis and `composer cs` to check formatting.
+
+If you installed `fyre/framework` separately, add PHPUnit to run application tests.
 
 ```bash
 composer require --dev phpunit/phpunit:^13
 ```
 
-The PHPStan extensions and PHP CS Fixer configuration are separate opt-in integrations. Install the matching tool only when you use that integration:
+For the optional PHPStan and PHP CS Fixer integrations, install the tools you plan to use.
 
 ```bash
 composer require --dev phpstan/phpstan:^2.3
 composer require --dev friendsofphp/php-cs-fixer:^3.95
 ```
 
-These packages are development dependencies of FyreFramework itself, but Composer does not install a dependency's `require-dev` packages for consumers.
+## PHPStan extensions
 
 Register the model return type extensions in your PHPStan configuration to infer concrete model classes from `model('Users')` and `ModelRegistry::use('Users')`:
 

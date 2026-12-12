@@ -15,33 +15,28 @@ Extend `Fyre\Core\Engine` to use the default services, middleware aliases, and d
 
 ## Start here
 
-Define `CONFIG` before creating the application. The example below loads [settings](config.md) from `bootstrap.php` in that directory.
-
-1. Extend `Engine`.
-2. Add any application-specific bindings.
-3. Customize the middleware queue by overriding `middleware()`.
-4. Create and share one application instance early in bootstrap.
+In the [application skeleton](../getting-started.md#application-bootstrap), edit `app/Application.php` to register your own services in `boot()` or change the HTTP middleware in `middleware()`. This example binds the default logger to `LoggerInterface`.
 
 ```php
-use Fyre\Core\Config;
+namespace App;
+
 use Fyre\Core\Engine;
 use Fyre\Http\MiddlewareQueue;
 use Fyre\Log\LogManager;
+use Override;
 use Psr\Log\LoggerInterface;
 
 class Application extends Engine
 {
-    public function boot(Config $config): void
+    public function boot(): void
     {
         $this->singleton(
             LoggerInterface::class,
             static fn(LogManager $logs): LoggerInterface => $logs->use()
         );
-
-        $config->load('bootstrap');
     }
 
-    #[\Override]
+    #[Override]
     public function middleware(MiddlewareQueue $queue): MiddlewareQueue
     {
         return $queue
@@ -52,7 +47,7 @@ class Application extends Engine
 }
 ```
 
-`Engine` does not define a built-in `boot()` hook. Calling `boot()` is an application convention.
+The skeleton loads `config/app.php` before calling `boot()`. If you define your own entry points, call `boot()` explicitly. `Engine` does not call it automatically.
 
 ## What Engine gives you
 
@@ -65,23 +60,15 @@ On top of the normal container features, `Engine` gives you a ready-to-use appli
 
 ## Creating and sharing the application instance
 
-Create the loader, pass it into your application, share the instance, and then run any application bootstrap method you define:
+The skeleton creates and shares the application in `autoload.php`. From an entry point in `public/` or `bin/`, load that file and run the boot method through the container.
 
 ```php
-use Fyre\Core\Loader;
-
-$composer = require 'vendor/autoload.php';
-
-$loader = new Loader()
-    ->addClassMap($composer->getClassMap())
-    ->addNamespaces($composer->getPrefixesPsr4())
-    ->register();
-
-$app = new Application($loader);
-Application::setInstance($app);
+$app = require dirname(__DIR__).'/autoload.php';
 
 $app->call([$app, 'boot']);
 ```
+
+For a project without the skeleton, see the [standalone bootstrap](../getting-started.md#standalone-bootstrap) for how to set up `Loader` and call `Application::setInstance()`.
 
 Sharing the instance early matters because helpers such as `app()`, `config()`, and `view()` resolve services from that shared application object.
 

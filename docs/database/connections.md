@@ -291,7 +291,7 @@ For an ORM lookup, `$Users->find(retrySafe: true)->where(['Users.id' => $id])->f
 Use `Connection::lock()` when work must not run concurrently for the same name. Initialize lock storage once for each connection that uses locks outside the migration runner:
 
 ```bash
-bin/console db:lock:setup --db=default
+./bin/fyre db:lock:setup --db=default
 ```
 
 Then acquire the lease and always release it in a `finally` block:
@@ -312,7 +312,7 @@ The second argument to `lock()` is the lease lifetime in seconds and defaults to
 
 Call `refresh()` and check its return value before long-running work exceeds the lease. Only the current owner can refresh or release an active lock, and both methods return whether the operation succeeded.
 
-`Lock::acquire()` never performs DDL. The migration runner initializes lock storage before an actual migrate or rollback operation, but planning, status, and dry runs do not. Expired rows no longer block acquisition but remain stored until `bin/console db:lock:purge --db=default` removes them. Run that command manually or on a schedule; see [Database commands](migrations.md#database-commands).
+`Lock::acquire()` never performs DDL. The migration runner initializes lock storage before an actual migrate or rollback operation, but planning, status, and dry runs do not. Expired rows no longer block acquisition but remain stored until `./bin/fyre db:lock:purge --db=default` removes them. Run that command manually or on a schedule; see [Database commands](migrations.md#database-commands).
 
 ## Connection utilities
 

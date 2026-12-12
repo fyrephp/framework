@@ -23,7 +23,7 @@
 
 ## Start here
 
-The first example assumes your application has a `GET /health` route that returns `OK`. For a minimal setup, register the route in your test bootstrap after loading [the application](../getting-started.md#application-bootstrap).
+The example expects `GET /health` to return `OK`. If your application has no [health route](../deployment.md#add-health-checks), register one in [`tests/bootstrap.php`](configuration.md#test-bootstrap) after loading the application.
 
 ```php
 use Fyre\Router\Router;

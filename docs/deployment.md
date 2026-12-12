@@ -89,13 +89,14 @@ secret values. Common secrets include:
 - database, Redis, Memcached, and SMTP credentials
 - encryption keys
 - `Csrf.salt`
+- the Redis queue signing key, when enabled
 - the `CookieAuthenticator` salt
 - external API credentials and bearer tokens
 
-Fyre does not prescribe an environment-file or secret-manager integration. The application
-bootstrap is responsible for reading its deployment environment and placing those values into
-`Config`. Because missing and non-array configuration files are ignored, validate settings that
-must be present before accepting requests or starting workers.
+The application skeleton reads process variables and optional [`config/.env` settings](core/config.md#environment-variables).
+Set `APP_DEBUG=0` in production and use `BASE_URI` for the public URL. If you supply your own
+bootstrap, load the environment before reading configuration files. Validate required settings
+at startup because `Config` skips missing files and files that do not return arrays.
 
 See [Config](core/config.md) for path precedence, loading, and framework-owned configuration
 keys.
@@ -126,6 +127,9 @@ one usable `Log` handler; see [HTTP Middleware](http/middleware.md) and
 [Logging](logging/index.md).
 
 ## Configure production logging
+
+The skeleton writes logs to `log/`. If you customize `Log.default.levels`, include `notice` to
+record notices and deprecations handled by the framework.
 
 Send application and error logs to durable storage or a process stream collected by the hosting
 platform. When using `FileLogger`, set an application-owned `path` instead of relying on the
@@ -173,9 +177,9 @@ Inspect and apply migrations from a single deployment process rather than from e
 worker process:
 
 ```bash
-bin/console db:status --db=default
-bin/console db:migrate --dry-run --db=default
-bin/console db:migrate --db=default
+./bin/fyre db:status --db=default
+./bin/fyre db:migrate --dry-run --db=default
+./bin/fyre db:migrate --db=default
 ```
 
 The migration runner uses a database lock and recalculates its plan after acquiring it. The
@@ -261,10 +265,14 @@ See [CORS](security/cors.md), [HTTP Middleware](http/middleware.md), and
 
 ## Run queue workers
 
-Run `queue:worker` under a process supervisor rather than an interactive shell:
+If you enable [Redis message signing](queue/index.md#signing-redis-messages), set the same
+`QUEUE_SIGNING_KEY` on every producer and worker. Plan for pending jobs and retained failures
+before you switch keys.
+
+Run `queue:worker` under a process supervisor.
 
 ```bash
-bin/console queue:worker --config=default --queue=default --max-runtime=3600
+./bin/fyre queue:worker --config=default --queue=default --max-runtime=3600
 ```
 
 The worker requires `ext-pcntl`. Configure `maxJobs` or `maxRuntime` so the supervisor rotates
@@ -285,8 +293,8 @@ can be called by the load balancer or runtime platform:
 
 ```php
 $router->get(
-    'health',
-    static fn(): string => 'ok',
+    '/health',
+    static fn(): string => 'OK',
     as: 'health'
 );
 ```

@@ -51,7 +51,7 @@ The [`queue()` helper](../core/helpers.md) accepts the same class name, argument
 
 ## Configuring queue handlers
 
-Queue handler configuration is read from the `Queue` key in your app config. Each named entry is an options array used to build a handler.
+Configure handlers under `Queue` in `config/app.php`. The [application skeleton](../getting-started.md#create-an-application) defines `Queue.default` with `RedisQueue`. Set `REDIS_HOST`, `REDIS_PORT`, and `REDIS_PASSWORD` for your Redis server.
 
 ### Base handler options
 
@@ -110,12 +110,14 @@ Options:
 
 ### Signing Redis messages
 
-Load the same secret on every producer and worker. Generate it once with `bin2hex(random_bytes(32))` and keep it outside Redis. This example stops startup if the secret is missing.
+The skeleton reads `QUEUE_SIGNING_KEY` into `Queue.default.signingKey`. Generate a secret once with `bin2hex(random_bytes(32))`, keep it outside Redis, and set the same value on every producer and worker. Leaving the variable empty disables signing because [`env()`](../core/config.md#environment-variables) returns `null`.
+
+To require signing, check for the key in `config/app.php` before returning the configuration. The following example stops startup if the key is missing.
 
 ```php
 use Fyre\Queue\Handlers\RedisQueue;
 
-$signingKey = getenv('QUEUE_SIGNING_KEY') ?: throw new RuntimeException('QUEUE_SIGNING_KEY is required.');
+$signingKey = env('QUEUE_SIGNING_KEY') ?: throw new RuntimeException('QUEUE_SIGNING_KEY is required.');
 
 return [
     'Queue' => [
@@ -208,7 +210,7 @@ For more direct control, you can also set absolute `after` and `before` timestam
 To process the welcome email from the [queue overview](#queue-overview), start a [Queue Worker](worker.md) in a separate terminal from your application root.
 
 ```bash
-bin/console queue:worker --queue=emails
+./bin/fyre queue:worker --queue=emails
 ```
 
 Queues are designed for at-least-once processing. `RedisQueue` reserves each popped job until it is completed, failed, or discarded. If the worker stops first, the job becomes available again after `visibilityTimeout` seconds.
@@ -241,8 +243,8 @@ $stats = $queue->stats('search');
 You can also inspect queue stats from the CLI using `queue:stats`; see [Console Commands](../console/commands.md#queuestats).
 
 ```bash
-bin/console queue:stats
-bin/console queue:stats --config=default --queue=search
+./bin/fyre queue:stats
+./bin/fyre queue:stats --config=default --queue=search
 ```
 
 ## Recovering failed jobs
@@ -256,11 +258,11 @@ The same operations are available through the console. `queue:failed` displays t
 `queue:retry` and `queue:purge` request confirmation whenever at least one failure matches, including when explicit IDs are supplied. Use `--force` to skip confirmation in non-interactive scripts.
 
 ```bash
-bin/console queue:failed --config=default --queue=search --class='App\Jobs\SearchIndexJob'
-bin/console queue:retry 0123456789abcdef0123456789abcdef --config=default --queue=search
-bin/console queue:retry --config=default --queue=search --class='App\Jobs\SearchIndexJob'
-bin/console queue:purge 0123456789abcdef0123456789abcdef --config=default --queue=search
-bin/console queue:purge --config=default --queue=search --class='App\Jobs\SearchIndexJob'
+./bin/fyre queue:failed --config=default --queue=search --class='App\Jobs\SearchIndexJob'
+./bin/fyre queue:retry 0123456789abcdef0123456789abcdef --config=default --queue=search
+./bin/fyre queue:retry --config=default --queue=search --class='App\Jobs\SearchIndexJob'
+./bin/fyre queue:purge 0123456789abcdef0123456789abcdef --config=default --queue=search
+./bin/fyre queue:purge --config=default --queue=search --class='App\Jobs\SearchIndexJob'
 ```
 
 Retained exception metadata includes the exception class, message, code, file, line, and stack trace. `FailedMessage::getExceptionCode()` returns `int|string|null`, preserving string SQLSTATE codes from PDO exceptions. It returns `null` when no exception was recorded. Treat access to the queue backend and command output as sensitive.

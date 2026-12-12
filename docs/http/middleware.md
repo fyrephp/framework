@@ -66,9 +66,9 @@ A queue entry may be a PSR-15 middleware instance, a middleware closure, or a st
 
 The default error renderer follows `App.debug`. With debugging disabled or absent, unexpected exceptions produce a generic `500 Internal Server Error` body. With debugging enabled, the escaped exception and stack trace are included. A custom `Error.renderer` replaces that behavior and is responsible for controlling what it exposes.
 
-The `error` middleware catches exceptions. To handle PHP errors as well, call `$app->use(\Fyre\Core\ErrorHandler::class)->register()` during bootstrap. The registered handler respects `Error.level` and the active PHP error reporting mask.
+The `error` middleware catches exceptions. The [application skeleton](../getting-started.md#application-bootstrap) also registers the PHP error handler in `config/bootstrap.php`. For a standalone application, call `$app->use(\Fyre\Core\ErrorHandler::class)->register()` during bootstrap. The registered handler respects `Error.level` and the active PHP error reporting mask.
 
-Reported warnings throw `ErrorException`. By default, notices and deprecations allow execution to continue. When `Error.log` is enabled, the handler sends them to [log handlers](../logging/index.md) at the `notice` level.
+Reported warnings throw `ErrorException`. By default, notices and deprecations allow execution to continue. When `Error.log` is enabled, the handler sends them to [log handlers](../logging/index.md) at the `notice` level. At least one handler must accept that level to record the messages.
 
 Set `Error.strictNotices` to `true` to throw on notices or `Error.strictDeprecations` to `true` to throw on deprecations. Both options default to `false`.
 

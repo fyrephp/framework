@@ -102,7 +102,7 @@ For “remember me”, register the cookie authenticator after the session authe
 use Fyre\Auth\Authenticators\CookieAuthenticator;
 use Fyre\Auth\Authenticators\SessionAuthenticator;
 
-$salt = getenv('AUTH_COOKIE_SALT') ?: throw new RuntimeException('AUTH_COOKIE_SALT is required.');
+$salt = env('AUTH_COOKIE_SALT') ?: throw new RuntimeException('AUTH_COOKIE_SALT is required.');
 
 return [
     'Auth' => [

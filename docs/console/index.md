@@ -11,7 +11,7 @@ Console covers running framework commands, generating files, and building intera
 
 ## Command workflow
 
-Run the application entry point without a command, or with `--help`, to list available commands. [Console Commands](commands.md) documents the built-in commands, `make:*` generators, command options, and custom command classes.
+Run `./bin/fyre` or `./bin/fyre --help` from the application root to list available commands. [Console Commands](commands.md) documents the built-in commands, `make:*` generators, command options, and custom command classes.
 
 Inside a command, use [Console I/O](console.md) for styled output, tables, progress indicators, and prompts. Non-interactive commands should avoid prompts unless the operation needs confirmation.
 

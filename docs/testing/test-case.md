@@ -17,7 +17,7 @@ It gives each test access to the shared application engine, clears scoped servic
 
 Extend `TestCase` when your test needs the framework engine or any of the testing traits.
 
-Load your [application bootstrap](../getting-started.md#application-bootstrap) before running the tests. The following example assumes a shared `Engine` instance and a `GET /health` route that returns `OK`.
+The [test bootstrap](configuration.md#test-bootstrap) shares the application instance. Register the [health route](integration.md#start-here) before running this example.
 
 ```php
 use Fyre\TestSuite\TestCase;

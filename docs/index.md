@@ -1,6 +1,6 @@
 # FyreFramework Documentation
 
-Start with [Getting Started](getting-started.md) to install `fyre/framework` and run a small application. Use the section guides below to configure individual features.
+Start with [Getting Started](getting-started.md) to create a project with `fyre/app` or install `fyre/framework` separately. Use the section guides below to configure individual features.
 
 ## Table of Contents
 
