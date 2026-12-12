@@ -17,7 +17,7 @@ It gives each test access to the shared application engine, clears scoped servic
 
 Extend `TestCase` when your test needs the framework engine or any of the testing traits.
 
-`TestCase` expects a shared `Engine` instance to already be available through `Engine::getInstance()`.
+Load your [application bootstrap](../getting-started.md#application-bootstrap) before running the tests. The following example assumes a shared `Engine` instance and a `GET /health` route that returns `OK`.
 
 ```php
 use Fyre\TestSuite\TestCase;
@@ -37,9 +37,10 @@ final class HealthcheckTest extends TestCase
 
 ## Using fixtures
 
-`TestCase` can apply fixtures before each test and clean them up after by setting the `$fixtures` property:
+Declare `$fixtures` on your test class to load fixtures before each test and clean them up afterward.
 
 ```php
+#[\Override]
 protected array $fixtures = ['Users'];
 ```
 
@@ -51,19 +52,14 @@ During setup, `TestCase` disables foreign key checks while loading fixture data.
 
 ## Method guide
 
-Most examples assume you’re in a `TestCase`.
-
 ### `TestCase`
+
+If the test continues, `skipIf()` returns `false` and `skipUnless()` returns `true`. The optional `$message` defaults to an empty string.
 
 #### **Skip a test when a condition is true** (`skipIf()`)
 
-Skip the current test when the condition is true.
-
-```php
-skipIf(bool $shouldSkip, string $message = ''): bool
-```
-
 Arguments:
+
 - `$shouldSkip` (`bool`): whether to skip the test.
 - `$message` (`string`): the skip message to display.
 
@@ -73,13 +69,8 @@ $this->skipIf(!extension_loaded('pdo_mysql'), 'pdo_mysql is required for this te
 
 #### **Skip a test unless a condition is true** (`skipUnless()`)
 
-Skip the current test unless the condition is true.
-
-```php
-skipUnless(bool $shouldNotSkip, string $message = ''): bool
-```
-
 Arguments:
+
 - `$shouldNotSkip` (`bool`): whether the test can run.
 - `$message` (`string`): the skip message to display.
 
@@ -89,7 +80,6 @@ $this->skipUnless(extension_loaded('redis'), 'The Redis extension is required fo
 
 ## Behavior notes
 
-- When fixtures are enabled via `$fixtures`, `TestCase` temporarily disables foreign key checks during both setup and cleanup and re-enables them if either operation fails.
 - `TestCase` uses the existing shared `Engine` instance from `Engine::getInstance()` and does not boot a fresh application by itself.
 - `TestCase` calls `$this->app->clearScoped()` in `setUp()`, so scoped services do not leak across tests.
 

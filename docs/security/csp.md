@@ -1,8 +1,6 @@
 # Content Security Policy (CSP)
 
-Use `Fyre\Security\ContentSecurityPolicy` when you want to build and apply Content Security Policy headers to your responses.
-
-CSP restricts what a page is allowed to load and is commonly applied through middleware, with optional nonce support in views.
+A Content Security Policy (CSP) restricts which resources a page can load. Define the policy with `Fyre\Security\ContentSecurityPolicy` and apply it to responses through middleware.
 
 ## Table of Contents
 
@@ -22,13 +20,7 @@ CSP restricts what a page is allowed to load and is commonly applied through mid
 
 ## Start here
 
-Use CSP when you want to:
-
-- restrict what scripts, styles, images, and other resources a page may load
-- start in report-only mode before enforcing a policy
-- generate nonces for inline scripts and styles in your views
-
-In production, it’s common to start with report-only CSP, collect reports, then switch to enforced mode once you’re confident the policy won’t break real pages. Report-only policies report violations but do not block them.
+Start with a report-only policy to identify scripts, styles, and images that would be blocked. Review violations and adjust the policy before enforcing it. For inline scripts and styles, you can [generate nonces in your views](#using-nonces-in-views).
 
 When emitting headers, `ContentSecurityPolicy` can output:
 
@@ -164,7 +156,7 @@ Passing `false` to `withDirective()` also removes the directive. Existing values
 
 ## Applying headers
 
-Applying CSP is just a response header operation. `ContentSecurityPolicy::addHeaders()` returns a new response instance with any configured CSP headers added.
+`ContentSecurityPolicy::addHeaders()` returns a new response instance with any configured CSP headers added.
 
 Policies with no directives produce an empty header string and are not emitted. `Reporting-Endpoints` is emitted only when at least one endpoint is configured.
 

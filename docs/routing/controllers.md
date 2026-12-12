@@ -272,7 +272,7 @@ Discovery can derive paths, methods, aliases, and placeholders when attributes o
 Generate a controller in the default `App\Controllers` namespace with:
 
 ```bash
-app make:controller Posts
+bin/console make:controller Posts
 ```
 
 The generated `PostsController` is an ordinary class with an `index` method. Add dependencies,

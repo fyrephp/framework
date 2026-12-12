@@ -34,6 +34,8 @@ return [
 Add the default `cors` alias near the start of the application middleware queue so it can answer preflight requests before authentication, CSRF protection, and routing:
 
 ```php
+namespace App;
+
 use Fyre\Core\Engine;
 use Fyre\Http\MiddlewareQueue;
 use Override;

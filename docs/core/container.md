@@ -133,7 +133,7 @@ If the alias is scoped, `clearScoped()` removes that replacement and the next re
 | `unset($alias, $unsetDependents = true)` | remove a cached instance and, by default, its dependent shared services |
 | `unscoped($alias)` | keep a binding but exclude it from `clearScoped()` |
 | `Container::getInstance()` | return the global container |
-| `Container::setInstance($container)` | replace the global container |
+| `Container::setInstance($instance)` | replace the global container |
 
 `clearScoped()` is intended for request-specific or job-specific state in long-running processes. Bindings remain available, so the next resolution creates fresh scoped instances.
 

@@ -1,8 +1,6 @@
 # Engine
 
-Use `Fyre\Core\Engine` as the base application class when you want Fyre's common services, middleware defaults, and discovery hooks already wired in.
-
-Because `Engine` extends [Container](container.md), you can register bindings, resolve services, and call bootstrapped code from the same application object.
+Extend `Fyre\Core\Engine` to use the default services, middleware aliases, and discovery paths. Because `Engine` extends [Container](container.md), you can also register your own services and resolve dependencies through the application instance.
 
 ## Table of Contents
 
@@ -17,7 +15,7 @@ Because `Engine` extends [Container](container.md), you can register bindings, r
 
 ## Start here
 
-Most applications use `Engine` like this:
+Define `CONFIG` before creating the application. The example below loads [settings](config.md) from `bootstrap.php` in that directory.
 
 1. Extend `Engine`.
 2. Add any application-specific bindings.
@@ -29,7 +27,6 @@ use Fyre\Core\Config;
 use Fyre\Core\Engine;
 use Fyre\Http\MiddlewareQueue;
 use Fyre\Log\LogManager;
-use Override;
 use Psr\Log\LoggerInterface;
 
 class Application extends Engine
@@ -44,7 +41,7 @@ class Application extends Engine
         $config->load('bootstrap');
     }
 
-    #[Override]
+    #[\Override]
     public function middleware(MiddlewareQueue $queue): MiddlewareQueue
     {
         return $queue
@@ -65,8 +62,6 @@ On top of the normal container features, `Engine` gives you a ready-to-use appli
 - common managers, registries, and framework services already registered in the container
 - namespace and path defaults for discovery features such as commands, models, policies, templates, and migrations
 - automatic route loading from `CONFIG/routes.php` when `CONFIG` is defined and the file exists
-
-That means most application code can focus on behavior instead of container setup.
 
 ## Creating and sharing the application instance
 
@@ -113,7 +108,7 @@ For more helper examples, see [Helpers](helpers.md).
 - **Singleton** services are shared for the life of the application instance.
 - **Scoped** services are shared until you call `clearScoped()`, which is useful in long-running processes such as workers or some tests.
 
-Most application code does not need to think about this often. The main time it matters is when you want to drop request-specific or job-specific state without rebuilding the whole application.
+In a long-running process, clear scoped services between requests or jobs.
 
 ```php
 $app->clearScoped();

@@ -1,8 +1,6 @@
 # Saving Data
 
-Use model-driven saving when you want schema parsing, validation, relationship handling, and transactions around your writes.
-
-For direct bulk updates without entities, use `updateAll()`.
+Build or patch an entity to parse and validate input, then call `save()` to write the changes. For bulk updates by condition, use `updateAll()`.
 
 ## Table of Contents
 

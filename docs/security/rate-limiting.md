@@ -1,8 +1,6 @@
 # Rate Limiting
 
-Use `Fyre\Security\Middleware\RateLimiterMiddleware` when you want to throttle requests by client, route, or user.
-
-Rate limiting tracks request usage over time and rejects requests that exceed a configured budget.
+Limit how often a client or user can access a route with `Fyre\Security\Middleware\RateLimiterMiddleware`. The middleware rejects requests that exceed the configured limit.
 
 ## Table of Contents
 
@@ -21,13 +19,7 @@ Rate limiting tracks request usage over time and rejects requests that exceed a 
 
 ## Start here
 
-Use rate limiting when you want to:
-
-- protect public endpoints such as login, password reset, and token issuance
-- limit expensive operations such as search, file generation, and report endpoints
-- smooth bursts on APIs consumed by automated clients
-
-Unlike a simple “requests per minute” counter, Fyre’s rate limiting can account for request cost so that a single expensive request can consume more of the budget than a cheap one.
+Choose which requests share a limit and how much each request costs. For example, you could limit login attempts by client IP or give each signed-in user a budget for report generation. A large report can cost more than a small one.
 
 ## Built-in strategies
 

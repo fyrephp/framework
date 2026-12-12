@@ -1,8 +1,6 @@
 # Getting Started
 
-Use this guide to install FyreFramework, check its requirements, and run a minimal HTTP and CLI application.
-
-FyreFramework is distributed as a package rather than an application skeleton. Your application repository defines its entry points, routes, configuration paths, and project layout around the framework.
+Install FyreFramework with Composer, then use the same application bootstrap for HTTP requests and console commands. You can also use individual components without building an application around `Engine`.
 
 ## Table of Contents
 
@@ -15,19 +13,10 @@ FyreFramework is distributed as a package rather than an application skeleton. Y
   - [CLI entry point](#cli-entry-point)
   - [Web-server configuration](#web-server-configuration)
 - [Next steps](#next-steps)
-- [Behavior notes](#behavior-notes)
-- [Related](#related)
 
 ## Start here
 
-The usual setup is:
-
-1. Check that your PHP installation provides the extensions needed by the parts of the framework you plan to use.
-2. Install `fyre/framework` with Composer.
-3. Follow the [Hello world application](#hello-world-application) to run a complete request through the framework.
-4. Add the routes, middleware, and configuration required by your application.
-
-If you only need an individual subsystem, install the same package and resolve or construct that subsystem directly instead of building around `Engine`.
+Check the [requirements](#requirements) for the features you plan to use, then [install the package](#installation). To run a first request and list the available commands, follow the [Hello world application](#hello-world-application).
 
 ## Requirements
 
@@ -67,7 +56,7 @@ Composer installs the framework and makes its classes available through the gene
 
 ## Hello world application
 
-FyreFramework is intentionally a library package rather than an application skeleton. The following files are enough to run a complete application:
+Composer creates `vendor/`. Add the other three files to your application. Run the commands below from `my-app/`.
 
 ```text
 my-app/
@@ -224,18 +213,3 @@ Continue with the area that matches what you are building:
 - [Database](database/index.md) - configure connections and build queries
 - [ORM](orm/index.md) - work with models, entities, and relationships
 - [Testing](testing/index.md) - test framework-powered application code
-
-## Behavior notes
-
-- The framework package does not prescribe an application directory layout or generate entry points; the Hello world layout is a minimal starting point.
-- Only enable and configure the subsystems your application uses.
-- Optional PHP extensions are required only when the corresponding feature is used.
-
-## Related
-
-- [Core](core/index.md)
-- [HTTP](http/index.md)
-- [Controllers](routing/controllers.md)
-- [Deployment](deployment.md)
-- [Console](console/index.md)
-- [Testing](testing/index.md)

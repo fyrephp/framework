@@ -18,13 +18,20 @@ The trait swaps configured mailers to a test handler, captures sent messages in 
 
 ## Start here
 
-The usual workflow is:
+`EmailTestTrait` replaces mailers that already exist in your configuration. The example below uses `Mail.default`. If your application has no default mailer, register one in the test bootstrap before resolving `MailManager`.
 
-1. Use `EmailTestTrait` in your test case.
-2. Run the code that sends email through `MailManager`.
-3. Assert on the captured messages.
+```php
+use Fyre\Core\Config;
+use Fyre\TestSuite\Mail\Handlers\TestMailer;
+
+$app->use(Config::class)->set('Mail.default', [
+    'className' => TestMailer::class,
+]);
+```
 
 ## Sending and asserting email
+
+Send the message through `MailManager` and check the recipient, subject, and body in memory.
 
 ```php
 use Fyre\Mail\Email;

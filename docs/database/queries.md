@@ -1,8 +1,6 @@
 # Database queries
 
-Use query builders when you want to write SQL without moving up to the ORM layer.
-
-Start with a `Connection`, build the query you need, then call `execute()`.
+Build SQL queries from a `Connection` to read and write rows directly. Use the [ORM](../orm/index.md) when you need entities and relationships.
 
 ## Table of Contents
 
@@ -123,7 +121,7 @@ $bindings = $binder->bindings();
 
 `$sql` contains placeholders `:p0`, `:p1`, and `:p2`. The exact bound values are:
 
-```php
+```text
 [
     'p0' => '2024-01-02',
     'p1' => '2024-01-02 10:30:00',
@@ -196,7 +194,8 @@ Do not put untrusted user input into raw SQL fragments. If you need to compare a
 use Fyre\DB\Expressions\LiteralExpression;
 use Fyre\DB\Query;
 
-$rows = $db->select([
+$rows = $db
+    ->select([
         'id',
         'created_at',
         'created_date' => static fn(Query $query): LiteralExpression => $query->literal('DATE(created_at)'),
@@ -328,7 +327,8 @@ Selected aliases use the alias for ordering and cursor validation while cursor c
 underlying field or expression:
 
 ```php
-$cursorPage = $db->select([
+$cursorPage = $db
+    ->select([
         'sort_id' => 'users.id',
         'name' => 'users.name',
     ])
@@ -345,7 +345,8 @@ Function and other value-expression aliases are supported; subquery aliases are 
 Use `groupLimit()` to apply a limit and offset to each distinct value of a field. The query order determines which rows are selected from each group:
 
 ```php
-$posts = $db->select([
+$posts = $db
+    ->select([
         'Posts.id',
         'Posts.user_id',
     ])
@@ -378,7 +379,8 @@ use Fyre\DB\Expressions\AggregateExpression;
 use Fyre\DB\Expressions\ConditionExpression;
 use Fyre\DB\Query;
 
-$rows = $db->select([
+$rows = $db
+    ->select([
         'order_id' => 'Orders.id',
         'total' => static fn(Query $query): AggregateExpression => $query->func()
             ->sum('Items.price'),
@@ -531,7 +533,7 @@ $db->upsert('id')
 
 ### Insert-from queries
 
-Use `insertFrom($query, $columns)` for `INSERT ... SELECT`. The optional column list explicitly sets the target columns:
+Use `insertFrom($from, $columns = [])` for `INSERT ... SELECT`. The optional column list explicitly sets the target columns:
 
 ```php
 $from = $db->select(['id', 'email', 'created'])

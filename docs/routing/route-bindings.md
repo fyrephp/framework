@@ -33,6 +33,8 @@ Route bindings are for handlers that want typed values (for example `Post $post`
 Bindings are performed by `SubstituteBindingsMiddleware`, which is mapped by default as the `bindings` middleware alias (see [HTTP Middleware](../http/middleware.md)). It must run after router middleware.
 
 ```php
+namespace App;
+
 use Fyre\Core\Engine;
 use Fyre\Http\MiddlewareQueue;
 use Override;

@@ -1,8 +1,6 @@
 # Debugging
 
-Use `DebugTrait` when you want safer, more readable debug output from your own classes.
-
-It gives `var_dump()` and tools that respect `__debugInfo()` a structured view of the object while letting you mask sensitive values.
+Add `DebugTrait` to a class to control what `var_dump()` and other tools that use `__debugInfo()` display. Mask properties or individual array keys that contain sensitive values.
 
 ## Table of Contents
 
@@ -15,7 +13,7 @@ It gives `var_dump()` and tools that respect `__debugInfo()` a structured view o
 
 ## Start here
 
-Add `DebugTrait` to a class when you want structured debug output:
+Use the trait in the class you want to inspect.
 
 ```php
 use Fyre\Core\Traits\DebugTrait;
@@ -30,7 +28,7 @@ class Job
 }
 ```
 
-The trait supplies `__debugInfo()`, which is used by `var_dump()` and other tools that respect PHP's debug representation.
+Calling `var_dump(new Job('job-42'))` shows the class name and the value of `id`.
 
 ## Masking sensitive values
 
@@ -71,6 +69,8 @@ class ConnectionConfig
     ) {}
 }
 ```
+
+Use `*` when the outer keys are dynamic. For example, `#[SensitivePropertyArray(['*' => ['password', 'signingKey']])]` masks those two fields in each named queue configuration. An explicit key takes precedence over the wildcard.
 
 ## Debug output
 

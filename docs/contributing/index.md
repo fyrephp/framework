@@ -13,10 +13,11 @@ Use these guides when you are changing FyreFramework or its documentation.
 
 ## Start here
 
-Install the repository's development dependencies before running its checks:
+Install the development dependencies from the repository root. For a new checkout, copy the example PHPUnit configuration before running the suites.
 
 ```bash
 composer install
+cp -n phpunit.example.xml phpunit.xml
 ```
 
 Keep implementation changes, tests, and documentation together when they describe the same behavior.
@@ -38,21 +39,21 @@ Use `composer cs:fix` to apply supported code-style fixes.
 
 ## Test suites
 
-Run the focused suite for the area you changed. SQLite and external runtime integrations are available directly:
+Run the suite for the area you changed. The SQLite suite needs `ext-pdo_sqlite`. The external suite needs `ext-curl` and a `google-chrome` executable for PDF rendering.
 
 ```bash
 composer test:sqlite
 composer test:external
 ```
 
-Service-backed suites use the dependencies defined in `docker-compose.yml`. Start the required service before running its suite:
+Service-backed suites use the ports and credentials in `phpunit.xml`. Use dedicated test databases because fixture cleanup truncates tables. To run the MySQL suite with the supplied defaults, start MySQL from `docker-compose.yml`.
 
 ```bash
-docker compose up -d mysql
+docker compose up -d --wait mysql
 composer test:mysql
 ```
 
-Available service-backed suites include `mariadb`, `mysql`, `postgres`, `redis`, `memcached`, and `smtp`.
+Use the matching service and suite name for `mariadb`, `postgres`, `redis`, and `memcached`. For `composer test:smtp`, start the `mailpit` service.
 
 ## Test conventions
 

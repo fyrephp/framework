@@ -20,13 +20,12 @@ Call `setupLogs()` once from the test's `setUp()` method, then log through the n
 use Fyre\Log\LogManager;
 use Fyre\TestSuite\TestCase;
 use Fyre\TestSuite\Traits\LogTestTrait;
-use Override;
 
 final class PaymentLoggingTest extends TestCase
 {
     use LogTestTrait;
 
-    #[Override]
+    #[\Override]
     protected function setUp(): void
     {
         parent::setUp();
@@ -61,24 +60,22 @@ A list such as `['error', 'warning']` creates one handler per level. An associat
 
 ## Method guide
 
-The test class above provides the setup for every assertion in this reference.
-
 ### `LogTestTrait`
 
 #### **Set up in-memory handlers** (`setupLogs()`)
 
-```php
-setupLogs(array $logHandlers = []): void
-```
+Call `setupLogs()` once per test. It saves the current configuration for teardown, clears the existing handlers, and registers in-memory handlers.
 
-The method clears the current `LogManager` configuration, remembers it for teardown, and registers the requested in-memory handlers.
+Arguments:
+
+- `$logHandlers` (`array`): list of levels or named handler configurations. The default `[]` registers no handlers.
 
 #### **Assert captured messages**
 
 | Assertion | Checks |
 | --- | --- |
 | `assertLogIsEmpty($level, $scope = null, $message = '')` | no captured messages for the level and optional scope |
-| `assertLogMessage($expected, $level, $scope = null, $message = '')` | at least one complete message equals `$expected` |
+| `assertLogMessage($expectedMessage, $level, $scope = null, $message = '')` | at least one complete message equals `$expectedMessage` |
 | `assertLogMessageContains($needle, $level, $scope = null, $message = '')` | at least one message contains `$needle` |
 
 Scope matching is strict. An assertion only reads handlers whose level and scope configuration can handle both supplied values.

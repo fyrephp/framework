@@ -31,10 +31,8 @@ echo Promise::await($result); // READY!
 A callback with parameters receives resolve and reject closures. Only the first call settles the promise; an exception thrown before settlement rejects it.
 
 ```php
-use Closure;
-
 $promise = new Promise(
-    static function(Closure $resolve, Closure $reject): void {
+    static function(\Closure $resolve, \Closure $reject): void {
         $resolve('ready');
     }
 );
@@ -59,10 +57,8 @@ The `PromiseInterface` contract is shared by synchronous, asynchronous, fulfille
 Handlers run as soon as the promise settles. Returning a `PromiseInterface` adopts that promise's outcome; returning any other value fulfills the next promise. A thrown exception rejects the next promise.
 
 ```php
-use RuntimeException;
-
-$value = Promise::reject(new RuntimeException('Unavailable'))
-    ->catch(static fn(RuntimeException $e): string => 'fallback')
+$value = Promise::reject(new \RuntimeException('Unavailable'))
+    ->catch(static fn(\RuntimeException $e): string => 'fallback')
     ->finally(static function(): void {
         // Release resources.
     });
@@ -76,9 +72,9 @@ Combination methods accept arrays containing promises, plain values, or both:
 
 | Method | Fulfillment | Rejection | Empty input |
 | --- | --- | --- | --- |
-| `all($values)` | all results with the original keys | first rejected item | empty array |
-| `any($values)` | first fulfilled value | `RuntimeException` after every item rejects | `RuntimeException` |
-| `race($values)` | first settled value | first settled rejection | `null` |
+| `all($promisesOrValues)` | all results with the original keys | first rejected item | empty array |
+| `any($promisesOrValues)` | first fulfilled value | `RuntimeException` after every item rejects | `RuntimeException` |
+| `race($promisesOrValues)` | first settled value | first settled rejection | `null` |
 
 ```php
 $result = Promise::await(Promise::all([
@@ -94,11 +90,10 @@ For already-settled synchronous values, "first" follows input iteration order. F
 `AsyncPromise` executes the callback in a forked child process and sends its result back over a Unix socket:
 
 ```php
-use Closure;
 use Fyre\Utility\Promise\AsyncPromise;
 
 $promise = new AsyncPromise(
-    static function(Closure $resolve, Closure $reject): void {
+    static function(\Closure $resolve, \Closure $reject): void {
         $resolve(['pid' => getmypid()]);
     }
 );

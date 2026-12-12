@@ -1,8 +1,6 @@
 # HTTP Client
 
-Use `Fyre\Http\Client` when your application needs to call external APIs, webhooks, or internal HTTP services.
-
-It gives you convenient verb methods, an in-memory cookie jar, optional redirect following, and a configurable transport handler.
+Use `Fyre\Http\Client` to call an API, deliver a webhook, or contact an internal service. The default transport requires `ext-curl`.
 
 ## Table of Contents
 
@@ -11,6 +9,7 @@ It gives you convenient verb methods, an in-memory cookie jar, optional redirect
   - [Sending JSON](#sending-json)
   - [Sending prepared requests](#sending-prepared-requests)
 - [Configuration](#configuration)
+  - [Restricting destination hosts](#restricting-destination-hosts)
 - [Redirects and cookies](#redirects-and-cookies)
   - [Redirect behavior](#redirect-behavior)
   - [Cookie behavior](#cookie-behavior)
@@ -28,15 +27,11 @@ It gives you convenient verb methods, an in-memory cookie jar, optional redirect
 
 ## Start here
 
-The usual workflow is:
-
-1. create a `Client`
-2. make requests with `get()`, `post()`, and the other verb methods
-3. inspect the returned `Client\Response`
+Use a verb method such as `get()` or `post()` to send a request by URL. For an existing PSR-7 request, [choose between `send()` and `sendRequest()`](#sending-prepared-requests). If the URL comes from outside your application, [restrict the destination hosts](#restricting-destination-hosts).
 
 ## Making requests
 
-Create a `Client`, then use `get()`, `post()`, `put()`, `patch()`, `delete()`, `head()`, `options()`, or `trace()`. Each method accepts an absolute URL, or a relative URL when `baseUrl` is configured. Per-request options override the client defaults for that call.
+Create a `Client`, then use `get()`, `post()`, `put()`, `patch()`, `delete()`, `head()`, `options()`, or `trace()`. Each method accepts an absolute URL, or a relative URL when `baseUrl` is configured. A request can override client defaults, but it can only narrow `allowedHosts`.
 
 ```php
 use Fyre\Http\Client;
@@ -78,7 +73,7 @@ Choose the send path according to which client behavior you need:
 
 | Method | Redirects | Cookie jar | Mocks | Client options |
 | --- | --- | --- | --- | --- |
-| `send($request, $options = [])` | yes | yes | yes | yes |
+| `send($request, $options = [])` | when enabled | yes | yes | yes |
 | `sendRequest($request)` | no | no | no | `allowedHosts` only |
 
 `sendRequest()` is the strict PSR-18 path and delegates directly to the configured handler. The default cURL handler requires an absolute HTTP or HTTPS URL with a host. The verb methods can resolve a relative URL against `baseUrl` before sending it.
@@ -103,20 +98,21 @@ You can seed the client's cookie jar with `addCookie($cookie)`. Use `getHandler(
 | `maxRedirectBodySize` | `16_777_216` | maximum bytes buffered to replay a non-seekable body |
 | `sensitiveHeaders` | `[]` | additional headers removed from cross-origin redirects |
 
-Example:
+### Restricting destination hosts
+
+Set `allowedHosts` on the client to apply the same restriction to every request. This client accepts only `api.example.com`, including on redirects.
 
 ```php
+use Fyre\Http\Client;
+
 $client = new Client([
     'baseUrl' => 'https://api.example.com',
     'allowedHosts' => ['api.example.com'],
     'timeout' => 5,
     'maxRedirects' => 3,
-    'auth' => [
-        'type' => 'basic',
-        'username' => 'api-user',
-        'password' => 'api-pass',
-    ],
 ]);
+
+$response = $client->get('/users');
 ```
 
 The client checks the resolved host before each request, including digest authentication, redirects and PSR-18 `sendRequest()`. Hosts must match exactly after [normalization](uri.md#reading-and-updating-components). Use host names without schemes, ports or wildcards. List subdomains separately. An empty list blocks all hosts. A blocked request throws `RequestException` before reaching the handler.

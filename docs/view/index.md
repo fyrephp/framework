@@ -1,6 +1,6 @@
 # View
 
-Use the view layer when you want to render PHP templates, wrap them in layouts, and compose pages with elements, helpers, forms, and cells.
+Render pages from PHP templates, use layouts for shared markup, and reuse parts of a page with elements, helpers, and cells.
 
 ## Table of Contents
 

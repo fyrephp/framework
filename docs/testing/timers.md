@@ -44,7 +44,7 @@ Call `stopAll()` when several running timers should share the same end timestamp
 
 `get($name)` returns `null` for an unknown name. A known timer has this exact shape:
 
-```php
+```text
 [
     'start' => 123456789000000,
     'end' => 123456790000000,

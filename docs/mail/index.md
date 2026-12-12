@@ -1,8 +1,6 @@
 # Mail
 
-Use the mail subsystem when you want to configure one or more mailers and send email through them.
-
-Most applications configure a default mailer for production and a debug or test mailer for local development.
+Configure a default mailer for outgoing email. You can also register separate mailers for development and testing.
 
 ## Table of Contents
 

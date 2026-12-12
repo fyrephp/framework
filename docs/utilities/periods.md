@@ -128,9 +128,9 @@ Every period in a collection must use the same concrete date type and granularit
 | `unique()` | new collection retaining the first of each equal period |
 | `boundaries()` | minimal period spanning the collection, or `null` when empty |
 | `gaps()` | uncovered ranges within `boundaries()` |
-| `intersect($period)` | pairwise overlaps with one period |
-| `overlapAll(...$collections)` | intersection across every collection |
-| `subtract($collection)` | ranges left after removing another collection |
+| `intersect($other)` | pairwise overlaps with one period |
+| `overlapAll(...$others)` | intersection across every collection |
+| `subtract($others)` | ranges left after removing another collection |
 | `count()` | number of periods |
 | `current()`, `key()`, `next()`, `rewind()`, `valid()` | standard iterator cursor operations |
 

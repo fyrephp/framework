@@ -37,13 +37,11 @@ $benchmark
 $results = $benchmark->run(5000);
 ```
 
-Adding the same name again replaces its callback without changing the number of registered tests.
-
 ## Read results
 
 `run()` returns one result per registered name in registration order:
 
-```php
+```text
 [
     'json' => [
         'time' => 0.0123,
@@ -76,21 +74,22 @@ The setup above establishes the shared `$benchmark` and its registered callbacks
 
 #### **Add or replace a callback** (`add()`)
 
-```php
-add(string $name, callable $callback): static
-```
+`add()` returns the benchmark so you can register another callback.
 
-Callbacks receive no arguments from the benchmark runner. Their return values are discarded after every iteration.
+Arguments:
+
+- `$name` (`string`): result key. Reusing a name replaces its callback.
+- `$callback` (`callable`): operation to measure. It receives no arguments and its return value is discarded.
 
 ### Execution
 
 #### **Run every registered callback** (`run()`)
 
-```php
-run(int $iterations = 1000): array
-```
+`run()` returns the [results](#read-results) for all registered callbacks.
 
-Each callback runs `$iterations` times. Values below `1` throw an `InvalidArgumentException` with `Iterations must be greater than 0.`
+Arguments:
+
+- `$iterations` (`int`): calls per callback, defaulting to `1000`. Values below `1` throw `InvalidArgumentException`.
 
 ### Inspection and management
 

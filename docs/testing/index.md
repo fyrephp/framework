@@ -1,8 +1,6 @@
 # Testing
 
-Use the testing layer when you want PHPUnit helpers for framework-powered code.
-
-The section covers the base `TestCase`, fixtures, in-process HTTP and console testing, outbound client mocks, captured mail and log assertions, and a few small timing utilities.
+Use PHPUnit to exercise your application through HTTP requests, console commands, and database fixtures. The testing traits also let you inspect outgoing requests, email, queued jobs, and logs.
 
 ## Table of Contents
 
@@ -13,9 +11,9 @@ The section covers the base `TestCase`, fixtures, in-process HTTP and console te
 
 ## Testing workflow
 
-Start with [`TestCase`](test-case.md) for the framework-aware PHPUnit base class. Add [Fixtures](fixtures.md) only for database state, and use the focused integration helpers for the boundary under test: [HTTP](integration.md), [outbound HTTP](http-client.md), [console](console.md), [mail](mail.md), or [logging](logging.md).
+Start with [Test configuration](configuration.md) to isolate services, then extend [`TestCase`](test-case.md). Use [Fixtures](fixtures.md) for database state and add the traits you need for each test.
 
-[Timers](timers.md) and [Benchmark](benchmark.md) measure code; they do not assert a performance threshold automatically.
+Use [Timers](timers.md) to measure a single operation or [Benchmark](benchmark.md) to compare repeated calls.
 
 ## Installation
 
@@ -25,11 +23,11 @@ The base test case, assertion traits, and constraints use PHPUnit. Add it to you
 composer require --dev phpunit/phpunit:^13
 ```
 
-The PHPStan extensions and PHP-CS-Fixer config are separate opt-in integrations. Install the matching tool only when you use that integration:
+The PHPStan extensions and PHP CS Fixer configuration are separate opt-in integrations. Install the matching tool only when you use that integration:
 
 ```bash
-composer require --dev phpstan/phpstan:^2.1
-composer require --dev friendsofphp/php-cs-fixer:^3.91
+composer require --dev phpstan/phpstan:^2.3
+composer require --dev friendsofphp/php-cs-fixer:^3.95
 ```
 
 These packages are development dependencies of FyreFramework itself, but Composer does not install a dependency's `require-dev` packages for consumers.

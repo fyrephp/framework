@@ -1,8 +1,6 @@
 # Authorization
 
-Use `Access` when you want to check whether the current user can perform an action, whether through named rules or policies.
-
-This page covers the rule and policy flow, policy resolution, and the APIs you will use most to authorize actions.
+`Access` checks whether the current user can perform an action. Define named rules for individual checks or group related checks in a policy.
 
 ## Table of Contents
 
@@ -241,7 +239,7 @@ The registry caches policies resolved through `use()`. Use `unload()` with the r
 | --- | --- |
 | `use($alias)` | resolve and return a shared policy instance |
 | `resolveAlias($alias)` | resolve a model class or alias to its effective policy alias |
-| `unload($resolvedAlias)` | remove a cached policy instance |
+| `unload($alias)` | remove a cached policy instance |
 | `clear()` | reset the registry |
 
 ## Behavior notes

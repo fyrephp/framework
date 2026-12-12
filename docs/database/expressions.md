@@ -1,8 +1,6 @@
 # Query expressions
 
-Use query expressions when a query needs conditions, functions, aggregates, or window calculations that are clearer than raw SQL.
-
-Expressions are created from the query being compiled, so identifiers use the correct quoting rules and normal values remain bound parameters.
+Use query expressions for grouped conditions, calculations, aggregates, and window functions. The examples assume `$db` is a [database connection](connections.md).
 
 ## Table of Contents
 
@@ -24,7 +22,7 @@ Expressions are created from the query being compiled, so identifiers use the co
 
 ## Create expressions
 
-Queries expose four main expression helpers:
+Choose a helper based on the SQL you need.
 
 | Helper | Use it for |
 | --- | --- |
@@ -40,7 +38,8 @@ Use a callback when the expression is part of the query being built:
 use Fyre\DB\Expressions\AggregateExpression;
 use Fyre\DB\Query;
 
-$rows = $db->select([
+$rows = $db
+    ->select([
         'customer_id',
         'total' => static fn(Query $query): AggregateExpression => $query->func()
             ->sum('Orders.total'),
@@ -53,13 +52,9 @@ $rows = $db->select([
 
 ## Expression callbacks
 
-Expression callbacks are evaluated when SQL is compiled. The current query is passed as the first argument and the active `ValueBinder` as the optional second argument:
+The query builder calls each expression callback when it compiles the SQL. The first argument is the current `Query`. If you need the active binder, accept `ValueBinder|null` as the second argument.
 
-```php
-static fn(Query $query, ValueBinder|null $binder): mixed => ...
-```
-
-The binder argument is rarely needed; the query normally provides everything required to build the expression. Callbacks can be used as selected fields, conditions, join conditions, and other values accepted by the query compiler.
+Most callbacks need only the query, as in the [aggregate example](#create-expressions). You can also use callbacks for conditions and joins.
 
 ## Identifiers and literals
 
@@ -71,7 +66,8 @@ Use `identifier()` when an identifier appears in a general value list where a pl
 use Fyre\DB\Expressions\FunctionExpression;
 use Fyre\DB\Query;
 
-$query = $db->select([
+$query = $db
+    ->select([
         'display_name' => static fn(Query $query): FunctionExpression => $query->func()
             ->coalesce([
                 $query->identifier('Users.nickname'),
@@ -98,7 +94,8 @@ More complex strings are left unchanged for compatibility with existing SQL expr
 use Fyre\DB\Expressions\LiteralExpression;
 use Fyre\DB\Query;
 
-$query = $db->select([
+$query = $db
+    ->select([
         'created_date' => static fn(Query $query): LiteralExpression => $query->literal('DATE(created_at)'),
     ])
     ->from('users');
@@ -141,17 +138,22 @@ Use `compare()` only when a named comparison helper does not fit. Its operator i
 
 ### Condition groups
 
-Use `add()`, `and()`, `or()`, and `not()` to build nested condition groups:
+Use `or()` and `and()` to group comparisons. This query includes pending orders and paid orders that have not been refunded.
 
 ```php
-$query->where(static fn(Query $query): ConditionExpression => $query->expr()
-    ->or(
-        $query->expr()->eq('Orders.status', 'pending'),
-        $query->expr()->and(
-            $query->expr()->eq('Orders.status', 'paid'),
-            $query->expr()->isNull('Orders.refunded')
-        )
-    ));
+use Fyre\DB\Expressions\ConditionExpression;
+use Fyre\DB\Query;
+
+$query = $db->select('*')
+    ->from(['Orders' => 'orders'])
+    ->where(static fn(Query $query): ConditionExpression => $query->expr()
+        ->or(
+            $query->expr()->eq('Orders.status', 'pending'),
+            $query->expr()->and(
+                $query->expr()->eq('Orders.status', 'paid'),
+                $query->expr()->isNull('Orders.refunded')
+            )
+        ));
 ```
 
 Calling comparison methods on the same expression joins them using that expression's conjunction. `expr()` defaults to `AND`; pass `OR` or call `setConjunction()` to use a different default conjunction.
@@ -166,7 +168,8 @@ Call `case()` without a value for a searched `CASE` expression:
 use Fyre\DB\Expressions\CaseExpression;
 use Fyre\DB\Query;
 
-$query = $db->select([
+$query = $db
+    ->select([
         'status_label' => static fn(Query $query): CaseExpression => $query->case()
             ->when($query->expr()->eq('Users.active', true), 'Active')
             ->else('Inactive'),
@@ -177,7 +180,11 @@ $query = $db->select([
 Pass an identifier or another expression to `case()` for a simple `CASE` expression:
 
 ```php
-$query = $db->select([
+use Fyre\DB\Expressions\CaseExpression;
+use Fyre\DB\Query;
+
+$query = $db
+    ->select([
         'status_label' => static fn(Query $query): CaseExpression => $query->case(
             $query->identifier('Users.status')
         )
@@ -210,7 +217,8 @@ The scalar helpers are:
 use Fyre\DB\Expressions\FunctionExpression;
 use Fyre\DB\Query;
 
-$query = $db->select([
+$query = $db
+    ->select([
         'email' => static fn(Query $query): FunctionExpression => $query->func()
             ->lower('Users.email'),
     ])
@@ -229,7 +237,8 @@ Pass the two date expressions to `dateDiff()` as an array. `dateAdd()` and `date
 use Fyre\DB\Expressions\FunctionExpression;
 use Fyre\DB\Query;
 
-$query = $db->select([
+$query = $db
+    ->select([
         'expires' => static fn(Query $query): FunctionExpression => $query->func()
             ->dateAdd('Sessions.created', 1, 'week'),
     ])
@@ -248,7 +257,8 @@ Use `avg()`, `count()`, `max()`, `min()`, and `sum()` for aggregate values. Aggr
 use Fyre\DB\Expressions\AggregateExpression;
 use Fyre\DB\Query;
 
-$query = $db->select([
+$query = $db
+    ->select([
         'active_total' => static fn(Query $query): AggregateExpression => $query->func()
             ->sum('Orders.total')
             ->filter($query->expr()->eq('Orders.active', true)),
@@ -271,7 +281,8 @@ Configure the returned `WindowExpression` with `partitionBy()` and `orderBy()`:
 use Fyre\DB\Expressions\WindowExpression;
 use Fyre\DB\Query;
 
-$query = $db->select([
+$query = $db
+    ->select([
         'previous_total' => static fn(Query $query): WindowExpression => $query->func()
             ->lag('Orders.total', default: 0)
             ->partitionBy('Orders.customer_id')
@@ -296,7 +307,8 @@ Use `excludeCurrent()`, `excludeGroup()`, or `excludeTies()` to add an exclusion
 use Fyre\DB\Expressions\WindowExpression;
 use Fyre\DB\Query;
 
-$query = $db->select([
+$query = $db
+    ->select([
         'running_total' => static fn(Query $query): WindowExpression => $query->func()
             ->sum('Orders.total')
             ->over()

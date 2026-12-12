@@ -1,6 +1,14 @@
 # Test configuration
 
-The application test bootstrap owns test credentials, configuration loading, schema creation, and application boot. Load test settings before resolving services or models; the framework does not detect PHPUnit or switch connections automatically.
+Load test settings before you resolve services or models. Set up separate test databases and prepare their schemas in your test bootstrap. Fyre uses the connections you configure, even when you run PHPUnit.
+
+## Table of Contents
+
+- [Database connections](#database-connections)
+- [Queued jobs](#queued-jobs)
+- [Cache](#cache)
+- [Error handling](#error-handling)
+- [Related](#related)
 
 ## Database connections
 
@@ -18,12 +26,14 @@ This maps `default` to `test` and, for example, `reporting` to `test_reporting`.
 For custom names, use `ConnectionManager::alias($source, $alias)` directly:
 
 ```php
+use Fyre\DB\ConnectionManager;
+
 $app->use(ConnectionManager::class)->alias('test_reporting', 'reporting');
 ```
 
 Automatic fixtures require their models' write connections to resolve to configured `test` or `test_*` connections. Setup checks every affected connection before changing data. Cleanup truncates each table through its own write connection, including associated and junction tables.
 
-The application must supply separate test databases and prepare their schemas. A test name does not verify the credentials or database contents.
+Check that each connection points to a test database before loading fixtures. A `test_` prefix alone cannot verify the target database.
 
 ## Queued jobs
 
@@ -49,15 +59,15 @@ final class EmailJobTest extends TestCase
 }
 ```
 
-The trait replaces every configured queue with `Fyre\TestSuite\Queue\Handlers\TestQueue`, clears captured messages between tests, and restores the original configuration afterward. When no queue is configured, it supplies a default capture handler. `getQueuedMessages()` returns the captured `Message` objects; `assertNoJobsQueued()` checks that no dispatches occurred.
+`QueueTestTrait` captures jobs in memory, even if you have no configured queues. It clears captured messages between tests and restores the original configuration afterward. Use `getQueuedMessages()` to inspect the captured `Message` objects or `assertNoJobsQueued()` to check that nothing was dispatched.
 
-`assertJobQueued()` compares the class, optional exact arguments, and any supplied message options. Delay and expiry options are normalized to `after` and `before` timestamps. The capture handler does not simulate processing, retries, or uniqueness. Test job execution directly, and use a real isolated broker for queue behavior tests.
+`assertJobQueued()` compares the class, optional exact arguments, and any supplied message options. Delay and expiry options are normalized to `after` and `before` timestamps. The capture handler does not simulate processing, retries, or uniqueness. Test job execution directly, and use an isolated Redis instance to test queue behavior.
 
 For real Redis tests, the application configures a dedicated Redis database and an optional `prefix`. The prefix applies to messages, reservations, failures, uniqueness keys, statistics, and queue discovery. Use a distinct prefix per parallel test process.
 
 ## Cache
 
-To disable cache in the application test bootstrap:
+To disable caching for a test run, call `disable()` in the test bootstrap.
 
 ```php
 use Fyre\Cache\CacheManager;
@@ -67,7 +77,7 @@ $app->use(CacheManager::class)->disable();
 
 Subsequent `use()` calls return a null handler even if a real handler was loaded earlier. Re-enabling restores the loaded handler. Previously obtained handler references retain their behavior.
 
-For tests that need functioning cache, add `Fyre\TestSuite\Traits\CacheTestTrait` to a framework `TestCase`. It replaces configured caches with enabled, isolated `ArrayCacher` instances and restores the original configuration and enabled state afterward.
+For tests that need a working cache, add `Fyre\TestSuite\Traits\CacheTestTrait` to a framework `TestCase`. It replaces configured caches with enabled, isolated `ArrayCacher` instances and restores the original configuration and enabled state afterward.
 
 Queue and cache traits run after `TestCase::setUp()`. If application boot or fixture setup uses these services, the application bootstrap must configure test handlers before that work starts. Traits cannot replace references already held by other services.
 

@@ -124,7 +124,7 @@ An `afterRender` listener may replace the output by setting a string event resul
 
 | API | Purpose |
 | --- | --- |
-| `View::cell($name, $args = [])` | create a new cell and select an optional `::action` |
+| `View::cell($cell, $args = [])` | create a new cell and select an optional `::action` |
 | `Cell::render()` | invoke the action and render the selected template |
 | `Cell::set($name, $value)` | set one child-view value |
 | `Cell::setData($data)` | merge child-view values |

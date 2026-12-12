@@ -1,8 +1,6 @@
 # Queue Worker
 
-Use `Fyre\Queue\Worker` when you want a long-running process that consumes queued jobs.
-
-Most applications start workers through the built-in `queue:worker` console command rather than constructing `Worker` directly.
+Run `Fyre\Queue\Worker` to process queued jobs outside the request that created them. Use the `queue:worker` command to run a worker from the terminal or under a process supervisor.
 
 ## Table of Contents
 
@@ -16,46 +14,32 @@ Most applications start workers through the built-in `queue:worker` console comm
 
 ## Start here
 
-The usual worker flow is:
-
-1. Configure a queue handler and start pushing jobs.
-2. Run `queue:worker` for the handler config and queue name you want to process.
-3. Keep workers under a process supervisor so they restart on failure or after rotation.
-4. Use `maxJobs` or `maxRuntime` to rotate workers periodically.
-
-For queue setup and enqueueing, see [Queue](index.md).
+[Configure a queue](index.md#configuring-queue-handlers) and [push a job](index.md#pushing-jobs). Start a worker with the same `config` and `queue` values as the job. Workers require `ext-pcntl` for signal handling.
 
 ## Running the worker
 
-The built-in way to start a worker is the `queue:worker` console command; see [Console Commands](../console/commands.md#queueworker).
+Run [`queue:worker`](../console/commands.md#queueworker) from your application root. With no options, it processes the `default` queue on the `default` handler.
 
-The command runs in the foreground until it receives a stop signal or reaches its configured job or runtime limit. Use a process supervisor to run and restart it in production.
-
-The command prints a message when the worker starts and when it stops normally.
-
-The command accepts the main worker options:
-
-- `config` - queue handler config key
-- `queue` - queue name to poll
-- `maxJobs` - maximum jobs before stopping
-- `maxRuntime` - maximum runtime in seconds before stopping
-
-Examples:
-
-```php
-$commandRunner->handle(['app', 'queue:worker']);
-$commandRunner->handle(['app', 'queue:worker', '--queue', 'emails', '--max-runtime', '3600']);
+```bash
+bin/console queue:worker
 ```
 
-`Worker::run()` requires the `pcntl` extension for signal handling, whether it is started directly or through `queue:worker`.
+For a separate email queue, start another process. This worker stops after an hour.
 
-Recommended production setup:
+```bash
+bin/console queue:worker --queue=emails --max-runtime=3600
+```
 
-- Run separate workers for different queue names when workloads have different priorities or runtimes.
-- Set `maxJobs` or `maxRuntime` so a supervisor can rotate workers cleanly.
-- Use more than one worker process for a queue when you need higher throughput.
+| Option | Purpose |
+| --- | --- |
+| `--config` | select a configured queue handler |
+| `--queue` | select the queue name within that handler |
+| `--max-jobs` | stop after this many jobs |
+| `--max-runtime` | stop after this many seconds |
 
-If you need custom polling delays, build and run `Worker` directly instead of going through the command.
+The command runs in the foreground and reports when the worker starts and stops normally. Use a process supervisor to restart it after a failure or a planned stop. Run separate workers for queues with different priorities.
+
+To adjust polling delays, [run a worker directly](#worker-options).
 
 ## Job outcomes
 
@@ -94,7 +78,6 @@ When you register listeners with `EventManager::on()`, the `Event` object is pas
 ```php
 use Fyre\Event\Event;
 use Fyre\Queue\Message;
-use Throwable;
 
 $eventManager->on('Queue.failure', static function(
     Event $event,
@@ -107,7 +90,7 @@ $eventManager->on('Queue.failure', static function(
 $eventManager->on('Queue.exception', static function(
     Event $event,
     Message $message,
-    Throwable $exception,
+    \Throwable $exception,
     bool $shouldRetry,
 ): void {
     log_message('error', 'Queue exception: '.$exception->getMessage());

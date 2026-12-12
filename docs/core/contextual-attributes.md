@@ -47,10 +47,11 @@ For each parameter, the container uses the first available value in this order:
 1. a matching named argument supplied to `build()` or `call()`
 2. the next supplied positional argument
 3. the first contextual attribute on the parameter
-4. the class or interface type-hint
-5. the parameter default value or `null`
+4. the first value of a matching type supplied under an unmatched argument name
+5. a class or interface resolved through the container
+6. the parameter default value or `null` when allowed
 
-An explicit argument therefore overrides the attribute. Once an attribute resolves—even to `null`—the container does not continue to the type-hint or parameter default.
+A matching named or positional argument overrides the attribute. Once the attribute resolves, the container uses its result even if it is `null`. See [Container](container.md) for type matching and fallback rules.
 
 ## Built-in attributes
 
@@ -98,6 +99,8 @@ final class AuditService
 Extend `ContextualAttribute` when an application-specific value should be resolved the same way in several constructors or callbacks:
 
 ```php
+namespace App\Attributes;
+
 use Attribute;
 use Fyre\Core\Container;
 use Fyre\Core\ContextualAttribute;
@@ -128,6 +131,9 @@ final class StorageFile extends ContextualAttribute
 The container instantiates the attribute, then calls `resolve()`:
 
 ```php
+use App\Attributes\StorageFile;
+use Fyre\Utility\FileSystem\File;
+
 $file = $container->call(
     static fn(#[StorageFile('storage/example.txt')] File $file): File => $file
 );

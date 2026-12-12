@@ -1,8 +1,6 @@
 # HTTP Responses
 
-Use `ClientResponse` and its subclasses when you want to return HTML, JSON, redirects, downloads, headers, or cookies from your application.
-
-All response objects are immutable, so every `with*` call returns a new instance.
+Return HTML, JSON, redirects, or downloads with `ClientResponse` and its subclasses. Responses are immutable, so keep the instance returned by each `with*` call when setting headers or cookies.
 
 ## Table of Contents
 

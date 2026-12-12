@@ -80,23 +80,16 @@ JSON request bodies are decoded when `getParsedBody()` or `getData()` is first u
 
 ## Working with uploaded files
 
-Uploaded files are exposed as `UploadedFile` objects and can be retrieved using dot-notation keys. For the current PHP request, `ServerRequestFactory::createFromGlobals()` normalizes `$_FILES` into these objects.
+Use `getUploadedFile()` with a dot-notation key to read a nested upload. For requests created from PHP globals, `ServerRequestFactory::createFromGlobals()` converts entries in `$_FILES` to `UploadedFile` objects.
+
+To store an avatar, create an application-owned directory outside the web root and map each allowed MIME type to a file extension. `store()` checks the bytes it reads and detects the MIME type with `ext-fileinfo`.
 
 ```php
 use Fyre\Http\UploadedFile;
-use const UPLOAD_ERR_OK;
 
 $file = $request->getUploadedFile('profile.avatar');
 
 if ($file instanceof UploadedFile && $file->getError() === UPLOAD_ERR_OK) {
-    $size = $file->getSize();
-}
-```
-
-Use `UploadedFile::store()` to check the actual byte count and detect the MIME type with `ext-fileinfo`. Supply an existing, application-owned directory outside the web root and a map of permitted MIME types to extensions.
-
-```php
-if ($file instanceof UploadedFile) {
     $filename = $file->store(
         '/var/app/uploads',
         allowedTypes: [

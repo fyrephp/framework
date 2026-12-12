@@ -1,8 +1,6 @@
 # Templates
 
-Use templates when you want to render PHP views with data from your application.
-
-Most view work comes down to rendering a template, optionally wrapping it in a layout, and composing smaller pieces with elements, blocks, helpers, and cells.
+A template is a PHP file that renders data from your application. Wrap it in a layout to share page structure or extract an element to reuse a smaller piece of markup.
 
 ## Table of Contents
 

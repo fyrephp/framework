@@ -62,7 +62,7 @@ Use metadata-driven resolution when the type should follow the database column r
 
 ### Result columns
 
-`ResultSet::getType($column)` returns a type when the PDO driver supplies `native_type` metadata for that column. It can return `null` when the metadata is unavailable:
+`ResultSet::getType($name)` returns a type when the PDO driver supplies `native_type` metadata for that column. It can return `null` when the metadata is unavailable:
 
 ```php
 $row = $result->first();
@@ -166,6 +166,8 @@ Encoding flags are stored on the cached handler, so a change affects later JSON 
 Extend `Fyre\DB\Type`, override the conversions you need, and map the class to an identifier:
 
 ```php
+namespace App\DB\Types;
+
 use Fyre\DB\Type;
 use Override;
 

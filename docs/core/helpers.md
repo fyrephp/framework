@@ -21,6 +21,8 @@ Helpers provide concise access to common framework services and small runtime op
 The helper functions are defined in `src/functions.php` and loaded by Composer. In namespaced code, import the helpers you use explicitly:
 
 ```php
+namespace App;
+
 use function logged_in;
 use function redirect;
 use function route;

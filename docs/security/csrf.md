@@ -1,8 +1,6 @@
 # CSRF
 
-Use `Fyre\Security\CsrfProtection` when you want to protect state-changing requests with CSRF tokens.
-
-In Fyre, CSRF protection uses a cookie token plus a matching form field or request header on unsafe HTTP methods.
+`Fyre\Security\CsrfProtection` helps prevent cross-site request forgery (CSRF) by checking a token on state-changing requests.
 
 ## Table of Contents
 
@@ -20,16 +18,10 @@ In Fyre, CSRF protection uses a cookie token plus a matching form field or reque
 
 ## Start here
 
-Use CSRF protection when you want to:
+Enable [CSRF middleware](#middleware-integration) and include a token in each form or AJAX request. The middleware checks two values.
 
-- protect form posts and other unsafe requests from third-party sites
-- send a hidden token in HTML forms or a header in AJAX and JSON requests
-- keep token handling centralized in middleware and form helpers
-
-With CSRF enabled, a checked request must provide:
-
-- **Cookie token**: stored in a cookie and sent automatically by the browser on same-site requests.
-- **Form/header token**: a salted form of the cookie token, safe to embed in HTML and to send back in requests.
+- The browser sends the CSRF cookie with the request.
+- Your form field or request header supplies a salted version of the token from that cookie.
 
 Only `DELETE`, `PATCH`, `POST`, and `PUT` are checked by default. Other methods still initialize CSRF protection and can issue the cookie needed by a later state-changing request.
 

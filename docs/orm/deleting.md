@@ -1,8 +1,6 @@
 # Deleting Data
 
-Use entity deletes when you want relationship-aware deletes, lifecycle events, or soft-delete behavior.
-
-Use `deleteAll()` when you want a direct bulk delete without entities.
+Delete an entity to run lifecycle events, apply relationship rules, or use soft deletes. For a bulk delete by condition, use `deleteAll()`.
 
 ## Table of Contents
 
@@ -135,7 +133,7 @@ class UsersModel extends Model
 
 - `delete()` and `deleteMany()` always run inside a transaction, so cascade failures roll back the whole delete.
 - Exceptions raised during deletion or commit roll back the transaction and propagate to the caller; they are not converted to `false`.
-- Entity deletes return `false` when no rows are affected (they call `deleteAll()` for the entity’s primary key conditions under the hood).
+- Entity deletes return `false` when no rows are affected.
 - Changing primary key values on an existing entity throws an `OrmException` when deleted.
 - `ORM.afterDeleteCommit` is dispatched after the transaction commits (and `deleteMany()` dispatches it once per entity when enabled).
 

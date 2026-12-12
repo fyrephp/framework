@@ -52,8 +52,8 @@ These factories are available on all three classes:
 | --- | --- |
 | `__construct($time = null, $timeZone = null, $locale = null)` | a PHP-compatible time string; `null` means now |
 | `now($timeZone = null, $locale = null)` | the current value in the selected source time zone |
-| `createFromFormat($pattern, $value, $timeZone = null, $locale = null)` | a value matching an ICU pattern |
-| `createFromNativeDateTime($value, $timeZone = null, $locale = null)` | any native `DateTimeInterface` value |
+| `createFromFormat($formatString, $dateString, $timeZone = null, $locale = null)` | a value matching an ICU pattern |
+| `createFromNativeDateTime($dateTime, $timeZone = null, $locale = null)` | any native `DateTimeInterface` value |
 | `createFromTimestamp($timestamp, $timeZone = null, $locale = null)` | a UNIX timestamp in seconds |
 
 Array and ISO input use formats specific to the concrete class:
@@ -95,7 +95,7 @@ $german = $date->format('eeee, d. MMMM yyyy', 'de_DE');
 
 | Method | `Date` | `DateTime` | `Time` |
 | --- | --- | --- | --- |
-| `format($pattern, $locale = null)` | ICU-formatted date fields | ICU-formatted date and time fields | ICU-formatted time fields |
+| `format($formatString, $locale = null)` | ICU-formatted date fields | ICU-formatted date and time fields | ICU-formatted time fields |
 | `toString()` | `eee MMM dd yyyy` | `eee MMM dd yyyy HH:mm:ss xx (VV)` | same as `toIsoString()` |
 | `toIsoString()` | `YYYY-MM-DD` | RFC 3339 with milliseconds in UTC | `HH:mm:ss` or `HH:mm:ss.v` |
 | `toDateString()` | — | `eee MMM dd yyyy` | — |

@@ -33,8 +33,6 @@ $css = $srgb
     ->toString();
 ```
 
-Calling `Color::createFromString()` returns the concrete space represented by the input. Calling the inherited method on `Srgb` or another concrete class converts the parsed value to that class.
-
 ## Supported color spaces
 
 | Family | Classes and `to()` identifiers |
@@ -57,9 +55,11 @@ The methods below use the imports and color instances established above.
 
 #### **Parse a CSS color** (`createFromString()`)
 
-```php
-Color::createFromString(string $string): static
-```
+`Color::createFromString()` returns a color in the parsed color space. Call it on a concrete class to convert the result to that space.
+
+Arguments:
+
+- `$string` (`string`): CSS color to parse.
 
 Supported input includes:
 
@@ -132,11 +132,12 @@ toRgb(), toSrgb(), toSrgbLinear(), toXyzD50(), toXyzD65()
 
 #### **Format as CSS** (`toString()`)
 
-```php
-toString(bool|null $alpha = null, int $precision = 2): string
-```
+`toString()` returns a CSS string in the current color space.
 
-`null` includes alpha only when it is below `1`. Output follows the concrete space:
+Arguments:
+
+- `$alpha` (`bool|null`): whether to include alpha. The default `null` includes it only when it is below `1`.
+- `$precision` (`int`): number of decimal places, defaulting to `2`.
 
 | Class | Output |
 | --- | --- |

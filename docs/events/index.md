@@ -1,8 +1,6 @@
 # Events
 
-Use events when you want your application or framework components to publish hooks that other code can react to.
-
-The events section covers registering callbacks, grouping handlers into listener classes, and dispatching named or object events.
+Events let other parts of your application respond to an action. For example, after creating an account, you can dispatch an event and let a listener send the welcome email.
 
 ## Table of Contents
 

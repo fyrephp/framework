@@ -18,10 +18,10 @@ Use console commands to run framework tasks such as migrations and queue workers
 
 ## Running commands
 
-Commands normally run through the application's CLI entry point:
+The examples use the [CLI entry point](../getting-started.md#cli-entry-point) from Getting Started. Run commands from the application root.
 
 ```bash
-app db:migrate --dry-run
+bin/console db:migrate --dry-run
 ```
 
 With the framework's CLI error handling enabled, an uncaught exception is printed and terminates the process with exit status `1`.
@@ -45,22 +45,22 @@ $exitCode = $commandRunner->run('db:migrate', [
 If no alias is provided, `handle()` displays usage, global options, and the available command list. The same help is available with `--help` or `-h`:
 
 ```bash
-app
-app --help
-app -h
+bin/console
+bin/console --help
+bin/console -h
 ```
 
 Pass `--help` or `-h` after a command alias to display its description, usage, and option metadata without validating arguments or prompting for input:
 
 ```bash
-app db:migrate --help
+bin/console db:migrate --help
 ```
 
 Display the installed framework version with `--version` or `-V`:
 
 ```bash
-app --version
-app -V
+bin/console --version
+bin/console -V
 ```
 
 The `help` and `h` option keys are reserved for command help. The global `--version` and `-V` forms are recognized in the command position, before any command arguments.
@@ -89,7 +89,7 @@ Options:
 - `db` (`string`): connection key (default: `ConnectionManager::DEFAULT`)
 
 ```bash
-app db:lock:purge --db=default
+bin/console db:lock:purge --db=default
 ```
 
 #### `db:lock:setup`
@@ -101,7 +101,7 @@ Options:
 - `db` (`string`): connection key (default: `ConnectionManager::DEFAULT`)
 
 ```bash
-app db:lock:setup --db=default
+bin/console db:lock:setup --db=default
 ```
 
 #### `db:migrate`
@@ -115,8 +115,8 @@ Options:
 - `dryRun` (`bool`): display the ordered `up` plan without executing migrations (default: `false`)
 
 ```bash
-app db:migrate --dry-run
-app db:migrate --lock-expires=600
+bin/console db:migrate --dry-run
+bin/console db:migrate --lock-expires=600
 ```
 
 See [Database migrations](../database/migrations.md) for the migration workflow itself.
@@ -134,8 +134,8 @@ Options:
 - `dryRun` (`bool`): display the ordered `down` plan without executing migrations (default: `false`)
 
 ```bash
-app db:rollback --dry-run
-app db:rollback --lock-expires=600
+bin/console db:rollback --dry-run
+bin/console db:rollback --lock-expires=600
 ```
 
 #### `db:status`
@@ -147,7 +147,7 @@ Options:
 - `db` (`string`): connection key (default: `ConnectionManager::DEFAULT`)
 
 ```bash
-app db:status --db=default
+bin/console db:status --db=default
 ```
 
 ### Queue commands
@@ -163,7 +163,7 @@ Options:
 - `class` (`string|null`): limit output to one job class
 
 ```bash
-app queue:failed --config=default --queue=default
+bin/console queue:failed --config=default --queue=default
 ```
 
 #### `queue:purge`
@@ -179,10 +179,10 @@ Options:
 - `force` (`bool`): skip confirmation (default: `false`)
 
 ```bash
-app queue:purge 0123456789abcdef0123456789abcdef,abcdef0123456789abcdef0123456789 --queue=emails
-app queue:purge --ids=0123456789abcdef0123456789abcdef,abcdef0123456789abcdef0123456789 --queue=emails
-app queue:purge --queue=emails --class='App\Jobs\SendEmailJob'
-app queue:purge --queue=emails --force
+bin/console queue:purge 0123456789abcdef0123456789abcdef,abcdef0123456789abcdef0123456789 --queue=emails
+bin/console queue:purge --ids=0123456789abcdef0123456789abcdef,abcdef0123456789abcdef0123456789 --queue=emails
+bin/console queue:purge --queue=emails --class='App\Jobs\SendEmailJob'
+bin/console queue:purge --queue=emails --force
 ```
 
 #### `queue:retry`
@@ -198,10 +198,10 @@ Options:
 - `force` (`bool`): skip confirmation (default: `false`)
 
 ```bash
-app queue:retry 0123456789abcdef0123456789abcdef,abcdef0123456789abcdef0123456789 --queue=emails
-app queue:retry --ids=0123456789abcdef0123456789abcdef,abcdef0123456789abcdef0123456789 --queue=emails
-app queue:retry --queue=emails --class='App\Jobs\SendEmailJob'
-app queue:retry --queue=emails --force
+bin/console queue:retry 0123456789abcdef0123456789abcdef,abcdef0123456789abcdef0123456789 --queue=emails
+bin/console queue:retry --ids=0123456789abcdef0123456789abcdef,abcdef0123456789abcdef0123456789 --queue=emails
+bin/console queue:retry --queue=emails --class='App\Jobs\SendEmailJob'
+bin/console queue:retry --queue=emails --force
 ```
 
 #### `queue:worker`
@@ -216,8 +216,8 @@ Options:
 - `maxRuntime` (`int`): maximum runtime in seconds before stopping (default: `0`)
 
 ```bash
-app queue:worker
-app queue:worker --max-runtime=60
+bin/console queue:worker
+bin/console queue:worker --max-runtime=60
 ```
 
 See [Queue Worker](../queue/worker.md) for worker behavior and lifecycle details.
@@ -232,8 +232,8 @@ Options:
 - `queue` (`string|null`): limit output to one queue name
 
 ```bash
-app queue:stats
-app queue:stats --config=default
+bin/console queue:stats
+bin/console queue:stats --config=default
 ```
 
 ### Make commands
@@ -278,12 +278,12 @@ Source binding keys come from the foreign key constraints. When the target key r
 Unresolved alias conflicts produce warnings and omit those relationships. Define ambiguous relationships and junctions with more than two foreign keys manually. Composite relationship keys are unsupported.
 
 ```bash
-app make:controller Posts
-app make:enum Status --cases=Draft:draft,Published:published
-app make:enum State --cases=Draft,Published
-app make:fixture Items --data --limit=25
-app make:migration CreatePosts
-app make:template admin.posts.index
+bin/console make:controller Posts
+bin/console make:enum Status --cases=Draft:draft,Published:published
+bin/console make:enum State --cases=Draft,Published
+bin/console make:fixture Items --data --limit=25
+bin/console make:migration CreatePosts
+bin/console make:template admin.posts.index
 ```
 
 `make:enum` defaults to `App\Enums`. The `--cases` option accepts comma-separated case names for unit enums, or `Case:value` pairs for string-backed enums.
@@ -367,7 +367,7 @@ class ClearCacheCommand extends Command
 Run it through the CLI:
 
 ```bash
-app app:clear-cache --cache=default --key=posts.42
+bin/console app:clear-cache --cache=default --key=posts.42
 ```
 
 ### Defining options

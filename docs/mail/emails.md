@@ -1,6 +1,6 @@
 # Emails
 
-Use `Fyre\Mail\Email` when you want to build a message, set recipients, and send it through a configured mailer.
+Build a message with `Fyre\Mail\Email`, set its recipients, and send it through a configured mailer.
 
 ## Table of Contents
 

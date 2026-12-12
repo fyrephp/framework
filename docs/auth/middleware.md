@@ -40,6 +40,8 @@ Register `auth` as global middleware so the current user is available throughout
 In a typical `Engine::middleware()` queue, place it after `session` (so session-based authenticators can read the session):
 
 ```php
+namespace App;
+
 use Fyre\Core\Engine;
 use Fyre\Http\MiddlewareQueue;
 use Override;

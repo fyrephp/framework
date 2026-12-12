@@ -62,7 +62,7 @@ composer require fyre/framework
 
 ## Application bootstrap
 
-A common bootstrap extends `Fyre\Core\Engine`, customizes the middleware queue, and shares the application instance with the framework helpers.
+Create `bootstrap.php` in your application root. Extend `Fyre\Core\Engine` to configure middleware and share the application instance with framework helpers.
 
 ```php
 <?php
@@ -103,7 +103,7 @@ Continue with [Engine](docs/core/engine.md), [HTTP Middleware](docs/http/middlew
 
 ## Hello world
 
-The [Hello world application](docs/getting-started.md#hello-world-application) combines the bootstrap, route, HTTP request pipeline, response emitter, CLI entry point, and web-server rewrites into one copy-paste example.
+Add an HTTP front controller and a CLI entry point to the bootstrap above. The [Hello world application](docs/getting-started.md#hello-world-application) shows both files and how to run them.
 
 ## Documentation
 
@@ -127,35 +127,7 @@ directly to the area you need:
 
 ## Repository development
 
-Install the repository's dev dependencies and run the baseline checks:
-
-```bash
-composer validate --strict
-composer install
-composer audit --no-interaction
-composer cs
-composer stan
-composer stan:tests
-composer test:core
-```
-
-Additional local suites cover SQLite and external runtime integrations:
-
-```bash
-composer test:sqlite
-composer test:external
-```
-
-The SQLite suite requires `ext-pdo` and `ext-pdo_sqlite`. The external suite requires `ext-curl` and a `google-chrome` executable for PDF rendering.
-
-Service-backed suites are available for dependencies defined in `docker-compose.yml`:
-
-```bash
-docker compose up -d mysql
-composer test:mysql
-```
-
-Available service-backed suites include `mariadb`, `mysql`, `postgres`, `redis`, `memcached`, and `smtp`.
+To work on the framework itself, follow [Contributing](docs/contributing/index.md) for setup, code style, static analysis, and the PHPUnit suites.
 
 ## License
 

@@ -1,8 +1,6 @@
 # ORM Traits
 
-Use ORM traits when you want reusable model behavior such as soft deletes or automatic timestamps.
-
-You can also write your own traits to share model helpers or event-based behavior across models.
+Share behavior across models with traits. Fyre includes traits for soft deletes and automatic timestamps. You can also write your own to share methods or event handlers.
 
 ## Table of Contents
 
@@ -119,6 +117,8 @@ Set these properties in your model's `initialize()` method to change column name
 - `$deletedField` (default: `'deleted'`)
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Model;
 use Fyre\ORM\Traits\SoftDeleteTrait;
 use Override;
@@ -158,6 +158,8 @@ Set these properties in your model's `initialize()` method to change column name
 - `$modifiedField` (default: `'modified'`)
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Model;
 use Fyre\ORM\Traits\TimestampsTrait;
 use Override;

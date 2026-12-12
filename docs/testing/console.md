@@ -1,8 +1,6 @@
 # Console Testing
 
-Use `ConsoleTestTrait` when you want to run console commands in tests and assert on stdout, stderr, and exit codes.
-
-The trait captures command I/O in memory so you can test commands without spawning a separate process.
+Run commands in your test process with `ConsoleTestTrait`. The trait captures standard output, standard error, and the exit code for assertions.
 
 ## Table of Contents
 

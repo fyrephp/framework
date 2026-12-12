@@ -1,10 +1,9 @@
 # Entities
 
-Use entities when you want record objects with fields, dirty tracking, errors, and serialization.
+An entity represents a single record. It tracks field changes and validation errors and lets you control which fields appear when you serialize the record.
 
 ## Table of Contents
 
-- [Start here](#start-here)
 - [Creating entities](#creating-entities)
 - [Field access and guarding](#field-access-and-guarding)
 - [Change tracking and original values](#change-tracking-and-original-values)
@@ -12,24 +11,13 @@ Use entities when you want record objects with fields, dirty tracking, errors, a
 - [Serialization](#serialization)
 - [Related](#related)
 
-## Start here
-
-Entities are a good fit when you want to:
-
-- work with records as objects instead of arrays
-- track which fields changed
-- attach validation errors to a record
-- serialize a record back to an array or JSON
-
-In normal ORM usage, create and patch entities through a model so schema parsing, guarding, validation, and relationship handling all run in one place.
-
 ## Creating entities
 
-In normal ORM usage, you don’t manually construct entities. Instead, create and hydrate them through a model:
+Create and update entities through a [model](models.md) so it can apply the table schema, validation rules, and field restrictions.
 
-- `find()` returns entities when results are hydrated.
+- `find()->all()` returns a result you can iterate over to read entities.
 - `newEmptyEntity()` creates a blank entity for a model.
-- `newEntity()` and `patchEntity()` apply input workflows (schema parsing, guarding, mutation hooks, and validation).
+- `newEntity()` and `patchEntity()` parse input, check field access, run mutation hooks, and validate the data.
 
 For the full workflows, see [Models](models.md), [Finding Data](finding.md), and [Saving Data](saving.md).
 

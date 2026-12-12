@@ -1,13 +1,10 @@
 # ORM Events
 
-Use ORM events when you want model behavior to run around finding, parsing, saving, or deleting records.
-
-They are a good fit for timestamps, defaults, audit fields, and save or delete guards.
+ORM events let you run code when a model finds, parses, saves, or deletes records. For example, you can set an audit field before a save or prevent a delete.
 
 ## Table of Contents
 
 - [Start here](#start-here)
-- [Common event patterns](#common-event-patterns)
 - [Registering listeners](#registering-listeners)
 - [Using event attributes](#using-event-attributes)
 - [Built-in ORM events](#built-in-orm-events)
@@ -21,29 +18,17 @@ They are a good fit for timestamps, defaults, audit fields, and save or delete g
 
 ## Start here
 
-Use ORM events when you want to:
+Keep listeners that apply to one model on that model. To share behavior such as timestamps across models, put methods with [event attributes](#using-event-attributes) in a [trait](traits.md).
 
-- normalize or default input during parsing
-- block invalid saves or deletes
-- add reusable model behavior such as timestamps or soft deletes
-- observe model activity for logging or metrics
-
-For the underlying event system, see [Events](../events/index.md). For ORM basics, see [Models](models.md) and [Entities](entities.md).
-
-## Common event patterns
-
-Two patterns are common:
-
-- **Model-local behavior**: keep listeners on the model for defaults, invariants, and model-specific policy.
-- **Reusable behavior**: put annotated listener methods in a trait and apply that trait to multiple models.
+For the underlying event system, see [Events](../events/index.md).
 
 ## Registering listeners
 
-The most direct entry point is `Model::getEventManager()`.
-
-Registering listeners directly on the model is a straightforward way to keep behavior close to the data:
+Register callbacks with `getEventManager()->on()` in the model's `initialize()` method. This example updates a Unix timestamp before each save.
 
 ```php
+namespace App\Models;
+
 use Fyre\Event\Event;
 use Fyre\ORM\Entity;
 use Fyre\ORM\Model;
@@ -71,6 +56,8 @@ Listener methods receive:
 - the event arguments in the documented order
 
 ```php
+namespace App\Models;
+
 use ArrayObject;
 use Fyre\Event\Event;
 use Fyre\ORM\Entity;

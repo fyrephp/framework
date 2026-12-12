@@ -1,8 +1,6 @@
 # Event Listeners
 
-Use listener classes when you want to group related event handlers and register them with one call.
-
-Listener classes work with `EventManager`: you implement `EventListenerInterface`, mark methods with `#[On]`, and register the object with `addListener()`.
+A listener class groups related event handlers so you can register them together. Implement `EventListenerInterface`, mark the methods with `#[On]`, and pass the listener to `EventManager::addListener()`.
 
 ## Table of Contents
 

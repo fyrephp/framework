@@ -1,13 +1,10 @@
 # ORM Relationships
 
-Use relationships when you want the ORM to understand how your models connect.
-
-Relationships drive `contain()`, relationship-aware joins, related saves, and delete cascades.
+Relationships describe how records in different models connect. Define them to load related data with `contain()`, filter across tables, save related entities, and cascade deletes.
 
 ## Table of Contents
 
 - [Start here](#start-here)
-- [Relationship overview](#relationship-overview)
 - [Defining relationships](#defining-relationships)
   - [Using `initialize()` helpers](#using-initialize-helpers)
   - [Using model attributes](#using-model-attributes)
@@ -35,22 +32,11 @@ Relationships drive `contain()`, relationship-aware joins, related saves, and de
 
 ## Start here
 
-Use relationships when you want to:
+Define a relationship on the model you query (the source) and name the related model (the target). For example, if each user can write several posts, define `hasMany('Posts')` on `UsersModel`.
 
-- load related records with `contain()`
-- join through related tables with `matching()` or `leftJoinWith()`
-- save nested data through a model
-- control how deletes and unlinking work across related records
-
-Most examples on this page assume you already have a model instance such as `$Users`.
-
-## Relationship overview
-
-- A relationship is a model-level definition that ties a **source** model to a **target** model.
-- Relationships drive:
-  - `contain()` loading for queries (see [Finding Data](finding.md))
-  - relationship-aware joins for filtering (`matching()`, `notMatching()`, `leftJoinWith()`, `innerJoinWith()`)
-  - saving and unlinking related records when you save or delete entities (see [Saving Data](saving.md) and [Deleting Data](deleting.md))
+- [Load related records](finding.md) with `contain()` or filter results with `matching()`.
+- [Save related records](saving.md) by passing nested data to the model.
+- [Configure cascading deletes](deleting.md) to remove dependent records.
 
 ## Defining relationships
 
@@ -59,6 +45,8 @@ Most examples on this page assume you already have a model instance such as `$Us
 Define relationships in a model’s `initialize()` method using the relationship helpers:
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Model;
 use Override;
 
@@ -78,6 +66,8 @@ class UsersModel extends Model
 You can also define relationships using model attributes. Attributes are loaded when the model is constructed, before `initialize()` runs, so you can mix both approaches.
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Attributes\HasMany;
 use Fyre\ORM\Attributes\HasOne;
 use Fyre\ORM\Model;
@@ -90,7 +80,6 @@ class UsersModel extends Model
     #[Override]
     public function initialize(): void
     {
-        // Additional configuration is still fine here.
         $this->hasMany('Comments', [
             'dependent' => true,
         ]);
@@ -113,6 +102,8 @@ By default, property names are derived from the relationship name:
 Override the property name with `propertyName`:
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Model;
 use Override;
 
@@ -141,6 +132,8 @@ Use `belongsTo()` when the **source** model stores the foreign key and the relat
 Define it using `initialize()`:
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Model;
 use Override;
 
@@ -177,6 +170,8 @@ Use `hasOne()` when the **target** model stores the foreign key and the related 
 Define it using `initialize()`:
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Model;
 use Override;
 
@@ -214,6 +209,8 @@ Use `hasMany()` when the **target** model stores the foreign key and the related
 Define it using `initialize()`:
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Model;
 use Override;
 
@@ -254,6 +251,8 @@ Use `manyToMany()` when the source and target are linked through a junction (lin
 Define it using `initialize()`:
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Model;
 use Override;
 
@@ -445,6 +444,8 @@ Valid eager-loading strategies depend on relationship type:
 Set a default strategy on the relationship:
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Model;
 use Override;
 

@@ -98,23 +98,21 @@ The setup above applies to every method in this trait.
 
 #### **Create a client response** (`createResponse()`)
 
-```php
-createResponse(
-    int $statusCode = 200,
-    array $headers = [],
-    string $body = ''
-): Fyre\Http\Client\Response
-```
+`createResponse()` returns a `Fyre\Http\Client\Response` you can reuse across mocks.
 
-`$headers` accepts string values or lists of strings. The returned response can be reused by more than one mock.
+Arguments:
+
+- `$statusCode` (`int`): HTTP status code, defaulting to `200`.
+- `$headers` (`array`): header names mapped to strings or lists of strings. Defaults to `[]`.
+- `$body` (`string`): response body, defaulting to an empty string.
 
 #### **Register responses by method** (`mockClientGet()`, `mockClientPost()`, `mockClientPut()`, `mockClientPatch()`, `mockClientDelete()`)
 
-Every verb helper has the same arguments:
+Arguments:
 
 - `$url` (`string`): exact URL or a pattern containing `*` wildcards.
 - `$response` (`Fyre\Http\Client\Response`): response returned when the mock matches.
-- `$match` (`Closure|null`): optional request predicate.
+- `$match` (`Closure|null`): optional request predicate, defaulting to `null`.
 
 | Request method | Helper |
 | --- | --- |

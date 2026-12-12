@@ -1,11 +1,10 @@
 # Database
 
-Use the database layer when you want to connect to SQL databases, run queries, inspect schema, or manage schema changes from code.
+Connect to a SQL database to run queries, inspect tables, and manage schema changes. To work with records as entities, see the [ORM](../orm/index.md).
 
 ## Table of Contents
 
 - [Database workflow](#database-workflow)
-- [Database overview](#database-overview)
 - [Pages in this section](#pages-in-this-section)
 - [Related](#related)
 
@@ -14,10 +13,6 @@ Use the database layer when you want to connect to SQL databases, run queries, i
 Configure a named [database connection](connections.md), then use the [query builder](queries.md) for reads and writes. [Query expressions](expressions.md) cover conditions, calculated values, aggregates, and windows that are shared across query types.
 
 Use [Schema](schema.md) to inspect existing structures and [Forge](forge.md) to create or modify them. Put versioned application changes in [Database migrations](migrations.md). [Database types](types.md) control value conversion, and [database locks](connections.md#database-locks) coordinate database-backed work across processes.
-
-## Database overview
-
-The database layer provides lower-level SQL and schema APIs. Use it directly when you need explicit queries or schema control; use the [ORM](../orm/index.md) when records are better represented as models, entities, and relationships.
 
 ## Pages in this section
 

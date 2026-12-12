@@ -96,7 +96,7 @@ return [
 
 ### Session + cookie “remember me”
 
-If you want “remember me”, add a cookie authenticator after the session authenticator so the session remains the primary source when present:
+For “remember me”, register the cookie authenticator after the session authenticator. An existing session takes precedence.
 
 ```php
 use Fyre\Auth\Authenticators\CookieAuthenticator;
@@ -123,7 +123,7 @@ return [
 ];
 ```
 
-This example requires a stable, random secret in `AUTH_COOKIE_SALT`. Use the same secret on every application instance. The cookie lasts 30 days and defaults to HTTPS only. For local development over plain HTTP, set `cookieOptions.secure` to `false` in your local configuration.
+The example stops startup if `AUTH_COOKIE_SALT` is missing. Use the same random secret on every application instance. The cookie lasts 30 days and defaults to HTTPS only. For local development over plain HTTP, set `cookieOptions.secure` to `false` in your local configuration.
 
 ### Token auth (typical JSON API)
 
@@ -254,7 +254,7 @@ Call `Auth::impersonate(Entity $user): static` with the user that should become 
 $auth->access()->authorize('impersonate', $targetUser);
 $auth->impersonate($targetUser);
 
-return $response->withLocation('/dashboard');
+return redirect('/dashboard');
 ```
 
 The session ID is rotated, the original user identifier is stored under `impersonatorSessionKey`, and the target identifier replaces the value under `sessionKey`.
@@ -281,7 +281,7 @@ Call `Auth::stopImpersonating(): static` to restore the original session identit
 ```php
 $auth->stopImpersonating();
 
-return $response->withLocation('/admin/users');
+return redirect('/admin/users');
 ```
 
 The session ID is rotated and the original user becomes current on the next request. Calling `stopImpersonating()` when impersonation is not active has no effect.

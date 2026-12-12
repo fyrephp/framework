@@ -54,6 +54,8 @@ When ORM events are enabled, `ORM.beforeRules` runs before the rule set. `ORM.af
 Override `Model::buildRules(RuleSet $rules): RuleSet` in your model to register the rules you want. The model builds the `RuleSet` the first time it needs it.
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Model;
 use Fyre\ORM\RuleSet;
 use Override;
@@ -84,6 +86,8 @@ Custom rules usually:
 - return `false` to block the save
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Entity;
 use Fyre\ORM\Model;
 use Fyre\ORM\RuleSet;
@@ -118,6 +122,8 @@ class UsersModel extends Model
 Rule closures are executed via the container. The ORM provides `entity` and `model` arguments, and the container can resolve additional dependencies by type (for example `Lang`).
 
 ```php
+namespace App\Models;
+
 use Fyre\Core\Lang;
 use Fyre\ORM\Entity;
 use Fyre\ORM\Model;

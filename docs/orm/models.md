@@ -1,6 +1,6 @@
 # Models
 
-Use a model when you want one place to query a table, build entities, define relationships, and save or delete records.
+A model represents a database table. Use it to query records, build and save entities, and define relationships with other tables.
 
 ## Table of Contents
 
@@ -16,14 +16,7 @@ Use a model when you want one place to query a table, build entities, define rel
 
 ## Start here
 
-Use a model when you want to:
-
-- start queries with `find()` or `get()`
-- build new or patched entities through `newEntity()` and `patchEntity()`
-- define relationships in one place
-- save or delete records through model methods
-
-Most examples on this page assume you already have a model instance such as `$Users`.
+Resolve a model by its alias with the `model()` helper.
 
 ```php
 $Users = model('Users');
@@ -32,8 +25,6 @@ $Users = model('Users');
 For record objects and field state, see [Entities](entities.md).
 
 ## Working with models
-
-A model is the main ORM entry point for a table.
 
 ### Model identity
 
@@ -55,6 +46,8 @@ Relationship properties must not use the same names as table columns.
 If you need to override the table name, use `setTable()`.
 
 ```php
+namespace App\Models;
+
 use Fyre\ORM\Model;
 use Override;
 
@@ -124,6 +117,8 @@ Models define validation by overriding `buildValidator(Validator $validator): Va
 Use model validation for input-shape and field-level checks such as required fields, lengths, formats, and custom per-field rules. Use [Rule Sets](rulesets.md) for integrity checks that depend on database state.
 
 ```php
+namespace App\Models;
+
 use Fyre\Form\Rule;
 use Fyre\Form\Validator;
 use Fyre\ORM\Model;

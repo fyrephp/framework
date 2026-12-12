@@ -1,8 +1,6 @@
 # Constraints
 
-Use these constraints when you want to build custom PHPUnit assertions with `assertThat()`.
-
-Most tests should prefer the higher-level trait helpers, but the constraints are useful when you already have a response, console output, session snapshot, captured email, or log messages in hand.
+Use PHPUnit’s `assertThat()` with a constraint to check a response, console output, session data, email, or log messages you already have. For tests that capture these values through a test trait, start with the trait’s assertion methods.
 
 ## Table of Contents
 
@@ -18,7 +16,7 @@ Most tests should prefer the higher-level trait helpers, but the constraints are
 
 ## Start here
 
-Use constraints directly when you already have the value under test and do not need the state managed by a testing trait:
+The following test checks a successful response and a locale stored in `$_SESSION['preferences']['locale']`.
 
 ```php
 use Fyre\TestSuite\Constraint\Response\StatusCode;
@@ -28,7 +26,7 @@ $this->assertThat($response, new StatusCode(200));
 
 $this->assertThat(
     $_SESSION,
-    new SessionEquals(1, 'Auth.user_id')
+    new SessionEquals('en_US', 'preferences.locale')
 );
 ```
 

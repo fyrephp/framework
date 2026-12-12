@@ -1,8 +1,6 @@
 # Event Manager
 
-Use `Fyre\Event\EventManager` when you want to register callbacks and dispatch events across your application.
-
-It supports direct callbacks, listener classes that use `#[On]`, the framework's named `Event` object, and arbitrary event objects.
+`Fyre\Event\EventManager` dispatches named events and event objects. Register a callback for a single event or group related handlers in a listener class.
 
 ## Table of Contents
 

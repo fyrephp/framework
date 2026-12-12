@@ -1,11 +1,10 @@
 # Finding Data
 
-Use the ORM finding APIs when you want model-aware queries and entity results.
+Query a model to retrieve records as [entities](entities.md). Use `get()` for a primary key lookup or `find()` to filter, sort, and load related records.
 
 ## Table of Contents
 
-- [Start here](#start-here)
-- [Finding overview](#finding-overview)
+- [Building a query](#building-a-query)
 - [Finding many records](#finding-many-records)
   - [Building a `SelectQuery`](#building-a-selectquery)
   - [Common query options](#common-query-options)
@@ -22,18 +21,13 @@ Use the ORM finding APIs when you want model-aware queries and entity results.
 - [Find events](#find-events)
 - [Related](#related)
 
-## Start here
+## Building a query
 
-Use the ORM finding APIs when you want to:
+The examples use the `Users` [model](models.md).
 
-- query through a model instead of writing table names directly
-- return entities instead of raw database rows
-- load related data with `contain()`
-- filter through relationship-aware joins like `matching()`
-
-The examples use a model instance named `$Users`; see [Models](models.md) for model resolution and configuration.
-
-## Finding overview
+```php
+$Users = model('Users');
+```
 
 - `Model::find()` returns an ORM-aware `SelectQuery`.
 - `SelectQuery::all()` and `SelectQuery::getResult()` return a `Fyre\ORM\Result` that maps rows into entities.
@@ -191,7 +185,14 @@ $cursorPage = $Users->find()
 
 Use `paginate()` to avoid a count query, `paginateWithTotal()` for exact totals, and `paginateByCursor()` for ordered keyset traversal.
 
-Cursor-ordered fields are selected internally, including fields from joined `contain()` relationships, and must contain non-null scalar database values. Selected aliases are supported when they resolve to fields or value expressions. `DISTINCT` queries require all ordered fields to be explicitly selected, and set-operation queries are not supported. The final ordered field should normally be the model primary key. See [Database query pagination](../database/queries.md#pagination) for the result APIs and cursor contract.
+When ordering results for cursor pagination, keep these requirements in mind.
+
+- Order by fields with non-null scalar values. Use the primary key as the last field to break ties.
+- The query selects ordered fields automatically, including fields from joined `contain()` relationships. With `DISTINCT`, select each ordered field explicitly.
+- Selected aliases must refer to fields or value expressions.
+- Cursor pagination does not support set operations.
+
+See [Database query pagination](../database/queries.md#pagination) for details on reading results and passing cursors between requests.
 
 ## Finding one record
 

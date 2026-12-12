@@ -1,8 +1,6 @@
 # Integration Testing
 
-Use `IntegrationTestTrait` when you want to send in-process HTTP requests through your application and assert on the captured response.
-
-It is a good fit for request and response testing, redirects, cookies, session state, and controller or middleware flows that should run through the full HTTP stack.
+`IntegrationTestTrait` sends HTTP requests through your application without starting a web server. Use it to check responses, redirects, cookies, and session changes.
 
 ## Table of Contents
 
@@ -25,12 +23,15 @@ It is a good fit for request and response testing, redirects, cookies, session s
 
 ## Start here
 
-The usual workflow is:
+The first example assumes your application has a `GET /health` route that returns `OK`. For a minimal setup, register the route in your test bootstrap after loading [the application](../getting-started.md#application-bootstrap).
 
-1. Use `IntegrationTestTrait` in a `TestCase`.
-2. Set any request state you need such as session, cookies, JSON headers, or CSRF tokens.
-3. Send a request with `get()`, `post()`, or the other verb helpers.
-4. Assert on the last captured response.
+```php
+use Fyre\Router\Router;
+
+$app->use(Router::class)->get('/health', static fn(): string => 'OK');
+```
+
+Add `IntegrationTestTrait` to your test case and check the response after each request.
 
 ```php
 use Fyre\TestSuite\TestCase;

@@ -79,6 +79,8 @@ These methods accept the matching `Fyre\Utility\DateTime` value classes and use 
 When `$format` is omitted, `IntlDatePatternGenerator` converts the skeleton into a locale-appropriate pattern. An explicit pattern produces predictable fields while the locale still controls localized names and symbols:
 
 ```php
+use Fyre\Utility\DateTime\DateTime;
+
 $value = new DateTime('2026-02-01 11:59:59', 'Australia/Brisbane');
 
 $result = $formatter->datetime(
@@ -95,22 +97,14 @@ Locale and time-zone overrides are applied to immutable clones; the supplied val
 
 #### **Format a localized list** (`list()`)
 
-```php
-list(
-    array $data,
-    string|null $conjunction = 'and',
-    string $width = 'wide',
-    string|null $locale = null
-): string
-```
+`list()` returns a localized string. For example, `$formatter->list(['tea', 'coffee'], 'or', locale: 'en_US')` returns `tea or coffee`.
 
-| Argument | Accepted behavior |
-| --- | --- |
-| `$conjunction` | `and`, `or`, or any other value (including `null`) for units-style formatting |
-| `$width` | `short`, `narrow`, or any other value for wide formatting |
-| `$locale` | explicit locale or `null` for the formatter default |
+Arguments:
 
-The input must be an array of strings.
+- `$data` (`string[]`): items to join.
+- `$conjunction` (`string|null`): `and` (default), `or`, or any other value, including `null`, for a list of units.
+- `$width` (`string`): `short`, `narrow`, or `wide` (default). Other values use the wide format.
+- `$locale` (`string|null`): locale to use. The default `null` uses the formatter's locale.
 
 ### Defaults
 

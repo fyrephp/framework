@@ -1,8 +1,6 @@
 # Queue
 
-Use queue handlers when you want to move slow or retryable work out of the main request or command flow.
-
-Queue lets you push jobs, delay them, retry them with backoff, retain terminal failures, enforce uniqueness, and process them with long-running workers.
+Move slow or retryable work, such as sending email or generating reports, to a queue. A worker processes each job separately from the request or command that submitted it.
 
 ## Table of Contents
 
@@ -26,44 +24,30 @@ Queue lets you push jobs, delay them, retry them with backoff, retain terminal f
 
 ## Start here
 
-The usual queue workflow is:
+1. [Configure a queue handler](#configuring-queue-handlers) in your application.
+2. [Write a job](#writing-jobs) with a `run()` method that your workers can autoload.
+3. [Push the job](#pushing-jobs) with `QueueManager::push()` or `queue()`.
+4. [Start a worker](worker.md#running-the-worker) for the same queue.
+5. [Inspect queue statistics](#inspecting-queues) and [recover failed jobs](#recovering-failed-jobs).
 
-1. Configure a handler under the `Queue` config key.
-2. Write a job class with a `run()` method.
-3. Push jobs with `QueueManager::push()` or `queue()`.
-4. Run a worker to process jobs.
-5. Inspect queue health with `stats()` or `queue:stats`, and recover terminal failures with the `queue:failed`, `queue:retry`, and `queue:purge` commands.
+## Queue overview
+
+Use `config` to choose a handler and `queue` to separate workloads on that handler. Each option defaults to `default`. This example sends a [welcome email job](#writing-jobs) to the `emails` queue on the default handler.
 
 ```php
+use App\Jobs\SendWelcomeEmailJob;
 use Fyre\Queue\QueueManager;
-
-class SendWelcomeEmailJob
-{
-    public function run(Mailer $mailer, string $email): void
-    {
-        $mailer->sendWelcome($email);
-    }
-}
 
 $queues = app(QueueManager::class);
 
 $queues->push(SendWelcomeEmailJob::class, [
     'email' => 'user@example.com',
+], [
+    'queue' => 'emails',
 ]);
 ```
 
-The `queue($className, $arguments, $options)` helper pushes a job through the shared `QueueManager`; see [Helpers](../core/helpers.md).
-
-## Queue overview
-
-A queue setup has four parts: a configured handler, logical queue names such as `emails` or `search`, PHP job classes with their delivery options, and workers that consume those jobs.
-
-Two queue settings are easy to confuse:
-
-- `config` selects which configured handler to use
-- `queue` selects which logical queue name inside that handler to use
-
-Use `config` when you need different backends or connections. Use `queue` when you want to separate workloads within the same backend.
+The [`queue()` helper](../core/helpers.md) accepts the same class name, arguments, and options.
 
 ## Configuring queue handlers
 
@@ -104,13 +88,9 @@ If you need a one-off handler without storing it under a config key, pass its op
 
 ## Built-in queue handlers
 
-The framework ships built-in handlers under `Fyre\Queue\Handlers\*`.
-
 ### Redis
 
-`RedisQueue` stores queued messages in Redis and is a good fit when you need delayed jobs, retries, and simple queue inspection.
-
-It requires the `redis` PHP extension.
+`RedisQueue` requires `ext-redis` and supports delayed jobs, retries, and queue inspection.
 
 Options:
 
@@ -126,20 +106,22 @@ Options:
 - `tls` (`bool`) - whether to connect using `tls://` (default: `false`)
 - `ssl` (`array`) - TLS client settings (`key`, `cert`, `ca`)
 
-`RedisQueue` stores `Message` objects using PHP serialization, so treat the Redis instance as trusted infrastructure and lock it down accordingly.
+`RedisQueue` uses PHP serialization. Restrict access to trusted applications and workers.
 
 ### Signing Redis messages
 
-To require signed jobs, load the same secret on every producer and worker. Generate it once, for example with `bin2hex(random_bytes(32))`, and keep it outside Redis. This configuration stops startup if the secret is missing.
+Load the same secret on every producer and worker. Generate it once with `bin2hex(random_bytes(32))` and keep it outside Redis. This example stops startup if the secret is missing.
 
 ```php
 use Fyre\Queue\Handlers\RedisQueue;
+
+$signingKey = getenv('QUEUE_SIGNING_KEY') ?: throw new RuntimeException('QUEUE_SIGNING_KEY is required.');
 
 return [
     'Queue' => [
         'default' => [
             'className' => RedisQueue::class,
-            'signingKey' => getenv('QUEUE_SIGNING_KEY') ?: throw new RuntimeException('QUEUE_SIGNING_KEY is required.'),
+            'signingKey' => $signingKey,
         ],
     ],
 ];
@@ -147,37 +129,42 @@ return [
 
 With a key configured, the queue verifies HMAC-SHA256 signatures before deserialization. Workers discard jobs with missing or invalid signatures. Invalid retained failures are excluded from `getFailed()` and cannot be retried. Automatic and manual retries are signed again.
 
-Before enabling signing or changing keys, drain pending, delayed and in-flight jobs and resolve retained failures. Alternatively, switch producers and workers to a fresh `prefix` and drain the old queue separately. A missing or `null` option keeps the unsigned format. An empty key is invalid.
+Before enabling signing or changing keys, drain pending, delayed and in-flight jobs and resolve retained failures. Alternatively, switch producers and workers to a fresh `prefix` and drain the old queue separately. A missing or `null` option keeps the unsigned format. An empty string is invalid.
 
 Signing protects message integrity. Keep Redis access restricted because signing leaves job contents readable and cannot prevent deletion or replay.
 
 ## Writing jobs
 
-Jobs are plain classes with a method that the worker can call. The default method name is `run`.
-
-Prefer named arguments when you push jobs so the call stays readable and stable if you reorder parameters later. You can also type-hint services, and the container will resolve them when the job runs.
+Put the job class in a namespace your application and worker can both autoload. The worker supplies the named `email` argument from the job and resolves `MailManager` from the container. This example uses the [default mailer](../mail/index.md).
 
 ```php
-class GenerateReportJob
+namespace App\Jobs;
+
+use Fyre\Mail\MailManager;
+
+class SendWelcomeEmailJob
 {
-    public function run(ReportService $reports, int $reportId): void
+    public function run(MailManager $mail, string $email): void
     {
-        $reports->generate($reportId);
+        $mail->use()->email()
+            ->setFrom('no-reply@example.com')
+            ->setTo($email)
+            ->setSubject('Welcome')
+            ->setBodyText('Your account is ready.')
+            ->send();
     }
 }
-
-$queues->push(GenerateReportJob::class, [
-    'reportId' => $reportId,
-]);
 ```
 
 A job is treated as failed when it returns `false` or throws an exception. Any other return value is treated as success.
 
 ## Pushing jobs
 
-Use `QueueManager::push()` to enqueue a job class and method call.
+Pass job arguments in the second array and delivery options in the third. This example delays indexing for one minute and asks the handler to reject duplicates.
 
 ```php
+use App\Jobs\SearchIndexJob;
+
 $queues->push(SearchIndexJob::class, [
     'postId' => $postId,
 ], [
@@ -191,6 +178,8 @@ $queues->push(SearchIndexJob::class, [
 To call a method other than `run`, set the `method` option:
 
 ```php
+use App\Jobs\CacheWarmupJob;
+
 $queues->push(CacheWarmupJob::class, [
     'userId' => $userId,
 ], [
@@ -216,9 +205,11 @@ For more direct control, you can also set absolute `after` and `before` timestam
 
 ## Processing jobs
 
-Jobs are processed by a [Queue Worker](worker.md). The worker pops the next available message, executes the job, and marks it as complete or failed.
+To process the welcome email from the [queue overview](#queue-overview), start a [Queue Worker](worker.md) in a separate terminal from your application root.
 
-The built-in way to run a worker is the `queue:worker` console command; see [Console Commands](../console/commands.md#queueworker).
+```bash
+bin/console queue:worker --queue=emails
+```
 
 Queues are designed for at-least-once processing. `RedisQueue` reserves each popped job until it is completed, failed, or discarded. If the worker stops first, the job becomes available again after `visibilityTimeout` seconds.
 
@@ -250,8 +241,8 @@ $stats = $queue->stats('search');
 You can also inspect queue stats from the CLI using `queue:stats`; see [Console Commands](../console/commands.md#queuestats).
 
 ```bash
-app queue:stats
-app queue:stats --config=default --queue=search
+bin/console queue:stats
+bin/console queue:stats --config=default --queue=search
 ```
 
 ## Recovering failed jobs
@@ -265,18 +256,18 @@ The same operations are available through the console. `queue:failed` displays t
 `queue:retry` and `queue:purge` request confirmation whenever at least one failure matches, including when explicit IDs are supplied. Use `--force` to skip confirmation in non-interactive scripts.
 
 ```bash
-app queue:failed --config=default --queue=search --class='App\Jobs\SearchIndexJob'
-app queue:retry 0123456789abcdef0123456789abcdef --config=default --queue=search
-app queue:retry --config=default --queue=search --class='App\Jobs\SearchIndexJob'
-app queue:purge 0123456789abcdef0123456789abcdef --config=default --queue=search
-app queue:purge --config=default --queue=search --class='App\Jobs\SearchIndexJob'
+bin/console queue:failed --config=default --queue=search --class='App\Jobs\SearchIndexJob'
+bin/console queue:retry 0123456789abcdef0123456789abcdef --config=default --queue=search
+bin/console queue:retry --config=default --queue=search --class='App\Jobs\SearchIndexJob'
+bin/console queue:purge 0123456789abcdef0123456789abcdef --config=default --queue=search
+bin/console queue:purge --config=default --queue=search --class='App\Jobs\SearchIndexJob'
 ```
 
 Retained exception metadata includes the exception class, message, code, file, line, and stack trace. `FailedMessage::getExceptionCode()` returns `int|string|null`, preserving string SQLSTATE codes from PDO exceptions. It returns `null` when no exception was recorded. Treat access to the queue backend and command output as sensitive.
 
 ## Lifecycle events
 
-The worker dispatches queue lifecycle events through the event system:
+Listen for these events to track job outcomes.
 
 - `Queue.start` - `message`
 - `Queue.success` - `message`

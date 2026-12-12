@@ -1,8 +1,6 @@
 # Database connections
 
-Use database connections to configure one or more databases and resolve the one a given piece of code should use.
-
-Most applications define a single `default` connection and only add more when they need separate databases, credentials, or drivers.
+Configure a `default` database connection for your application. Add named connections when you need a different database, driver, or set of credentials.
 
 ## Table of Contents
 
@@ -27,8 +25,6 @@ Most applications define a single `default` connection and only add more when th
 - [Related](#related)
 
 ## Start here
-
-For the common application path:
 
 1. Define a `default` entry under the `Database` config key.
 2. Resolve it with `db()` or `ConnectionManager::use()`.
@@ -295,7 +291,7 @@ For an ORM lookup, `$Users->find(retrySafe: true)->where(['Users.id' => $id])->f
 Use `Connection::lock()` when work must not run concurrently for the same name. Initialize lock storage once for each connection that uses locks outside the migration runner:
 
 ```bash
-app db:lock:setup --db=default
+bin/console db:lock:setup --db=default
 ```
 
 Then acquire the lease and always release it in a `finally` block:
@@ -316,7 +312,7 @@ The second argument to `lock()` is the lease lifetime in seconds and defaults to
 
 Call `refresh()` and check its return value before long-running work exceeds the lease. Only the current owner can refresh or release an active lock, and both methods return whether the operation succeeded.
 
-`Lock::acquire()` never performs DDL. The migration runner initializes lock storage before an actual migrate or rollback operation, but planning, status, and dry runs do not. Expired rows no longer block acquisition but remain stored until `app db:lock:purge --db=default` removes them. Run that command manually or on a schedule; see [Database commands](migrations.md#database-commands).
+`Lock::acquire()` never performs DDL. The migration runner initializes lock storage before an actual migrate or rollback operation, but planning, status, and dry runs do not. Expired rows no longer block acquisition but remain stored until `bin/console db:lock:purge --db=default` removes them. Run that command manually or on a schedule; see [Database commands](migrations.md#database-commands).
 
 ## Connection utilities
 

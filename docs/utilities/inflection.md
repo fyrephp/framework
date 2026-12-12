@@ -58,11 +58,12 @@ The methods below use the `$inflector` created in [Common operations](#common-op
 
 #### **Add or replace rules** (`rules()`)
 
-```php
-rules(string $type, array $rules): static
-```
+`rules()` updates the inflector and returns the same instance.
 
-`$type` must be one of `irregular`, `plural`, `singular`, or `uncountable`.
+Arguments:
+
+- `$type` (`string`): rule group to update.
+- `$rules` (`array`): entries for that group, in the format shown below.
 
 | Type | Expected values |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Route Discovery
 
-Use `Fyre\Router\Router::discoverRoutes()` when you want controller attributes and conventions to define routes for you.
+Call `Fyre\Router\Router::discoverRoutes()` to register routes from controller attributes and naming conventions.
 
 ## Table of Contents
 

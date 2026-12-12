@@ -66,9 +66,7 @@ The methods below use the imported `Math` class from [Common operations](#common
 | `toStep(float\|int $number, float\|int $step = 0.01): float` | round to the nearest multiple of the absolute step |
 
 ```php
-use RoundingMode;
-
-Math::round(12.5, mode: RoundingMode::HalfEven); // 12.0
+Math::round(12.5, mode: \RoundingMode::HalfEven); // 12.0
 Math::toStep(12.37, 0.25); // 12.25
 ```
 
@@ -118,23 +116,21 @@ Every method in this group returns `float` and follows the domain and special-va
 
 #### **Generate a random float** (`random()`)
 
-```php
-random(float|null $a = null, float|null $b = null): float
-```
+`Math::random()` returns a float between `0` and `1` when called without arguments. Both endpoints are possible.
 
-- With no bounds, the range is `0..1`.
-- With one bound, the range is between that value and `0`.
-- With two bounds, their order does not matter.
+Arguments:
 
-The method derives a fraction from `random_int(0, PHP_INT_MAX)`, so either endpoint can be returned.
+- `$a` (`float|null`): first bound. With one argument, the other bound is `0`.
+- `$b` (`float|null`): second bound. You can supply the two bounds in either order.
 
 #### **Generate a random integer** (`randomInt()`)
 
-```php
-randomInt(int $a, int|null $b = null): int
-```
+`Math::randomInt()` returns an integer in the inclusive range.
 
-With one bound, the range is between it and `0`. With two bounds, the values are passed directly to `random_int()`: `$a` must not exceed `$b`. Both endpoints are inclusive.
+Arguments:
+
+- `$a` (`int`): first bound. With one argument, the other bound is `0`.
+- `$b` (`int|null`): optional upper bound. When supplied, it must be at least `$a`.
 
 ### Bases, powers, and logarithms
 

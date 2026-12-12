@@ -19,6 +19,8 @@ Use middleware for request logic that should run before or after a route or hand
 Override `Engine::middleware()` to define the global middleware order (see [Engine](../core/engine.md)):
 
 ```php
+namespace App;
+
 use Fyre\Core\Engine;
 use Fyre\Http\MiddlewareQueue;
 use Override;

@@ -52,6 +52,8 @@ The model alias defaults to the fixture's short class name without `Fixture`, so
 Set the `$fixtures` property once on the test class to load those aliases before every test:
 
 ```php
+namespace Tests;
+
 use Fyre\TestSuite\TestCase;
 use Override;
 
@@ -101,9 +103,14 @@ Namespaces are trimmed, normalized to a trailing `\`, and deduplicated. Pass ali
 
 ## Load associated data
 
-Fixtures ignore nested relationship data by default. Set `$associated` to the relationships that may be built:
+Fixtures ignore nested relationship data by default. To include comments, replace the earlier `ItemsFixture` definition with this one.
 
 ```php
+namespace Tests\Fixtures;
+
+use Fyre\TestSuite\Fixture\Fixture;
+use Override;
+
 final class ItemsFixture extends Fixture
 {
     #[Override]
@@ -130,13 +137,13 @@ final class ItemsFixture extends Fixture
 Generate an empty fixture with `make:fixture`:
 
 ```bash
-app make:fixture Items
+bin/console make:fixture Items
 ```
 
 Add `--data` to populate it from existing model rows. Rows are ordered by primary key, database values are converted through schema types, and `--limit` defaults to `10`:
 
 ```bash
-app make:fixture Items --data --limit=25
+bin/console make:fixture Items --data --limit=25
 ```
 
 ## Method guide

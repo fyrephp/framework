@@ -1,6 +1,6 @@
 # Form
 
-Use the form subsystem when you want to parse, validate, and process structured input on the server.
+Forms parse and validate submitted data on the server. Define the fields and validation rules for each form, then decide what to do with valid input.
 
 ## Table of Contents
 
@@ -9,11 +9,9 @@ Use the form subsystem when you want to parse, validate, and process structured 
 
 ## Form workflow
 
-Use a server-side [Form](forms.md) when input needs a reusable parse, validate, and process workflow. A form can define its own schema and validator, then expose submitted values and errors to the view [Form helper](../view/forms.md).
+Define a [Form](forms.md) when you want to reuse the same steps to parse, validate, and process input. The view [Form helper](../view/forms.md) can display the submitted values and any errors.
 
-Use [Validators](validators.md) and [Validation Rules](rules.md) directly when validation belongs to another workflow, such as ORM input or an application service. The view [Form helper](../view/forms.md) generates HTML; it does not replace server-side validation.
-
-`Fyre\Form\Form` is not an ORM entity form abstraction. For entity/model validation workflows, use validators and rules directly; see [ORM](../orm/index.md).
+For [ORM](../orm/index.md) entities and application services, apply [Validators](validators.md) and [Validation Rules](rules.md) directly.
 
 ## Pages in this section
 
