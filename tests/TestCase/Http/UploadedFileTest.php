@@ -7,13 +7,22 @@ use Closure;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Http\Stream;
 use Fyre\Http\UploadedFile;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 
+use function bin2hex;
 use function class_uses;
 use function file_get_contents;
 use function file_put_contents;
+use function mkdir;
+use function random_bytes;
+use function rmdir;
+use function scandir;
+use function str_repeat;
 use function sys_get_temp_dir;
 use function tempnam;
 use function unlink;
@@ -23,6 +32,30 @@ use const UPLOAD_ERR_OK;
 
 final class UploadedFileTest extends TestCase
 {
+    /**
+     * @return array<string, array{array<string, string>, int, string}>
+     */
+    public static function invalidStoreOptionsProvider(): array
+    {
+        return [
+            'empty types' => [
+                [],
+                1024,
+                'Allowed upload types must not be empty.',
+            ],
+            'invalid extension' => [
+                ['text/plain' => '../txt'],
+                1024,
+                'Upload extensions must be alphanumeric.',
+            ],
+            'zero maximum size' => [
+                ['text/plain' => 'txt'],
+                0,
+                'Maximum upload size must be greater than 0.',
+            ],
+        ];
+    }
+
     public function testDebug(): void
     {
         $this->assertContains(
@@ -311,6 +344,170 @@ final class UploadedFileTest extends TestCase
             );
         } finally {
             @unlink($targetPath);
+        }
+    }
+
+    #[RequiresPhpExtension('fileinfo')]
+    public function testStoreFile(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'uploaded-file');
+
+        $this->assertIsString($path);
+
+        file_put_contents($path, 'This is a test.');
+
+        $file = new UploadedFile(
+            $path,
+            clientFilename: 'client.jpg',
+            clientMediaType: 'image/jpeg'
+        );
+
+        try {
+            $name = $file->store(sys_get_temp_dir(), ['text/plain' => 'txt'], 15);
+
+            $this->assertMatchesRegularExpression('/\A[a-f0-9]{32}\.txt\z/', $name);
+            $this->assertFileDoesNotExist($path);
+            $this->assertStringEqualsFile(
+                sys_get_temp_dir().'/'.$name,
+                'This is a test.'
+            );
+        } finally {
+            @unlink($path);
+
+            if (isset($name)) {
+                @unlink(sys_get_temp_dir().'/'.$name);
+            }
+        }
+    }
+
+    public function testStoreInvalidDirectory(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Upload directory must exist.');
+
+        $file = new UploadedFile(Stream::createFromString('This is a test.'));
+
+        $file->store('', ['text/plain' => 'txt'], 1024);
+    }
+
+    /**
+     * @param array<string, string> $allowedTypes
+     */
+    #[DataProvider('invalidStoreOptionsProvider')]
+    public function testStoreInvalidOptions(array $allowedTypes, int $maxSize, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs($message);
+
+        $file = new UploadedFile(Stream::createFromString('This is a test.'));
+
+        $file->store(sys_get_temp_dir(), $allowedTypes, $maxSize);
+    }
+
+    public function testStoreInvalidUpload(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Upload is not valid: test.txt');
+
+        $file = new UploadedFile(
+            '',
+            error: UPLOAD_ERR_NO_FILE,
+            clientFilename: 'test.txt'
+        );
+
+        $file->store(sys_get_temp_dir(), ['text/plain' => 'txt'], 1024);
+    }
+
+    #[RequiresPhpExtension('fileinfo')]
+    public function testStoreRejectsClientMediaType(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Upload type is not allowed.');
+
+        $file = new UploadedFile(
+            Stream::createFromString('This is a test.'),
+            clientMediaType: 'image/png'
+        );
+
+        $file->store(sys_get_temp_dir(), ['image/png' => 'png'], 1024);
+    }
+
+    public function testStoreSizeLimitCleansUp(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Upload exceeds the size limit.');
+
+        $suffix = random_bytes(8) |> bin2hex(...);
+        $directory = sys_get_temp_dir().'/fyre-upload-'.$suffix;
+
+        mkdir($directory, 0700);
+
+        $stream = Stream::createFromString(str_repeat('a', 8193));
+        $file = new UploadedFile($stream, 1);
+
+        try {
+            $file->store($directory, ['text/plain' => 'txt'], 8192);
+        } finally {
+            $this->assertSame(
+                ['.', '..'],
+                scandir($directory)
+            );
+
+            rmdir($directory);
+        }
+    }
+
+    #[RequiresPhpExtension('fileinfo')]
+    public function testStoreSourceCloseFailureCleansUp(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Failed to close source.');
+
+        $stream = $this->createStub(StreamInterface::class);
+        $stream->method('read')
+            ->willReturn('This is a test.');
+        $stream->method('eof')
+            ->willReturn(true);
+        $stream->method('close')
+            ->willThrowException(new RuntimeException('Failed to close source.'));
+
+        $file = new UploadedFile($stream, 15);
+        $suffix = random_bytes(8) |> bin2hex(...);
+        $directory = sys_get_temp_dir().'/fyre-upload-'.$suffix;
+
+        mkdir($directory, 0700);
+
+        try {
+            $file->store($directory, ['text/plain' => 'txt'], 1024);
+        } finally {
+            $this->assertSame(
+                ['.', '..'],
+                scandir($directory)
+            );
+
+            rmdir($directory);
+        }
+    }
+
+    #[RequiresPhpExtension('fileinfo')]
+    public function testStoreStream(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Upload already moved: test.txt');
+
+        $stream = Stream::createFromString('This is a test.');
+        $stream->read(5);
+
+        $file = new UploadedFile($stream, clientFilename: 'test.txt');
+        $name = $file->store(sys_get_temp_dir(), ['text/plain' => 'txt'], 1024);
+        $path = sys_get_temp_dir().'/'.$name;
+
+        try {
+            $this->assertStringEqualsFile($path, 'This is a test.');
+
+            $file->getStream();
+        } finally {
+            @unlink($path);
         }
     }
 }

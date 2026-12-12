@@ -44,6 +44,7 @@ Some features require additional extensions:
 
 - `ext-curl` for HTTP client requests
 - `ext-exif` for EXIF orientation detection during image manipulation
+- `ext-fileinfo` for MIME type detection
 - `ext-gd` for image manipulation
 - `ext-memcached` for the Memcached cache handler
 - `ext-openssl` for the OpenSSL encryption handler

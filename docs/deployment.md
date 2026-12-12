@@ -229,9 +229,8 @@ Keep the session cookie restricted to HTTPS and select a `SameSite` value approp
 application. Fyre enables HTTP-only session cookies and strict session mode; the default session
 cookie is also `Secure`.
 
-For `CookieAuthenticator`, explicitly set `cookieOptions.secure` to `true` for HTTPS and use a
-stable secret `salt`. The authenticator's default cookie options enable `HttpOnly`, but do not
-enable `Secure`. Review the cookie domain, path, lifetime, and `SameSite` behavior as well.
+For `CookieAuthenticator`, keep the default `Secure` and `HttpOnly` flags enabled and configure a
+stable secret `salt`. Review the cookie domain, path, lifetime, and `SameSite` behavior as well.
 
 Prefer bearer-token request headers over query-string tokens. Query parameters can be recorded
 in URLs, logs, browser history, and referrer headers. See [Sessions](http/sessions.md) and

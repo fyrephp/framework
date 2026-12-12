@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace Fyre\Http;
 
+use finfo;
 use Fyre\Core\Traits\DebugTrait;
+use InvalidArgumentException;
 use Override;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
@@ -11,15 +13,22 @@ use RuntimeException;
 use Throwable;
 
 use function bin2hex;
+use function chmod;
+use function is_dir;
+use function is_string;
 use function is_uploaded_file;
+use function link;
 use function move_uploaded_file;
+use function preg_match;
 use function random_bytes;
+use function realpath;
 use function rename;
 use function sprintf;
 use function strlen;
 use function substr;
 use function unlink;
 
+use const FILEINFO_MIME_TYPE;
 use const UPLOAD_ERR_OK;
 
 /**
@@ -133,19 +142,7 @@ class UploadedFile implements UploadedFileInterface
     #[Override]
     public function moveTo(string $targetPath): void
     {
-        if ($this->hasMoved) {
-            throw new RuntimeException(sprintf(
-                'Upload already moved: %s',
-                $this->clientFilename ?? ''
-            ));
-        }
-
-        if ($this->error !== UPLOAD_ERR_OK) {
-            throw new RuntimeException(sprintf(
-                'Upload is not valid: %s',
-                $this->clientFilename ?? ''
-            ));
-        }
+        $this->checkUpload();
 
         if ($this->file === null) {
             $this->moveStream($targetPath);
@@ -173,6 +170,127 @@ class UploadedFile implements UploadedFileInterface
     }
 
     /**
+     * Stores an upload in an existing, application-controlled directory outside the web root.
+     *
+     * @param string $directory The destination directory.
+     * @param array<string, string> $allowedTypes The allowed MIME types and file extensions.
+     * @param int $maxSize The maximum size in bytes.
+     * @return string The generated filename, without the directory.
+     *
+     * @throws InvalidArgumentException If the storage options are invalid.
+     * @throws RuntimeException If the upload is invalid or cannot be stored.
+     */
+    public function store(string $directory, array $allowedTypes, int $maxSize): string
+    {
+        $this->checkUpload();
+
+        $path = static::validateStoreOptions($directory, $allowedTypes, $maxSize);
+        $source = $this->getStream();
+
+        $suffix = random_bytes(16) |> bin2hex(...);
+        $temporaryPath = $path.'/.'.$suffix.'.tmp';
+        $target = @Stream::createFromFile($temporaryPath, 'xb');
+
+        try {
+            if (!@chmod($temporaryPath, 0600)) {
+                throw new RuntimeException('Failed to secure upload permissions.');
+            }
+
+            $this->copyStream($source, $target, $maxSize);
+            $target->close();
+            $target = null;
+
+            $type = new finfo(FILEINFO_MIME_TYPE)->file($temporaryPath);
+
+            if ($type === false || !isset($allowedTypes[$type])) {
+                throw new RuntimeException('Upload type is not allowed.');
+            }
+
+            $id = random_bytes(16) |> bin2hex(...);
+            $name = $id.'.'.$allowedTypes[$type];
+
+            $this->publishUpload($source, $temporaryPath, $path.'/'.$name);
+            $this->hasMoved = true;
+
+            return $name;
+        } finally {
+            $target?->close();
+            @unlink($temporaryPath);
+        }
+    }
+
+    /**
+     * Checks whether the upload can be moved.
+     *
+     * @throws RuntimeException If the upload has already moved or has an upload error.
+     */
+    protected function checkUpload(): void
+    {
+        if ($this->hasMoved) {
+            throw new RuntimeException(sprintf(
+                'Upload already moved: %s',
+                $this->clientFilename ?? ''
+            ));
+        }
+
+        if ($this->error !== UPLOAD_ERR_OK) {
+            throw new RuntimeException(sprintf(
+                'Upload is not valid: %s',
+                $this->clientFilename ?? ''
+            ));
+        }
+    }
+
+    /**
+     * Copies the upload while enforcing the size limit on the bytes read.
+     *
+     * @param StreamInterface $source The upload stream.
+     * @param StreamInterface $target The destination stream.
+     * @param int|null $maxSize The maximum size in bytes, or null for no limit.
+     *
+     * @throws RuntimeException If the size limit is exceeded or the copy fails.
+     */
+    protected function copyStream(StreamInterface $source, StreamInterface $target, int|null $maxSize = null): void
+    {
+        if ($source->isSeekable()) {
+            $source->rewind();
+        }
+
+        $size = 0;
+
+        do {
+            $data = $source->read(8192);
+
+            if ($data === '') {
+                if ($source->eof()) {
+                    break;
+                }
+
+                throw new RuntimeException('Failed to read upload.');
+            }
+
+            $length = strlen($data);
+            $size += $length;
+
+            if ($maxSize !== null && $size > $maxSize) {
+                throw new RuntimeException('Upload exceeds the size limit.');
+            }
+
+            $written = 0;
+
+            while ($written < $length) {
+                $result = substr($data, $written) |> $target->write(...);
+
+                if ($result === 0) {
+                    throw new RuntimeException('Failed to write upload.');
+                }
+
+                $written += $result;
+            }
+        } while (!$source->eof());
+    }
+
+    /**
      * Moves a stream-backed upload.
      *
      * @param string $targetPath The target path.
@@ -188,30 +306,7 @@ class UploadedFile implements UploadedFileInterface
             $temporaryPath = $targetPath.'.'.$suffix.'.tmp';
             $target = Stream::createFromFile($temporaryPath, 'x');
 
-            if ($source->isSeekable()) {
-                $source->rewind();
-            }
-
-            while (!$source->eof()) {
-                $data = $source->read(8192);
-
-                if ($data === '') {
-                    break;
-                }
-
-                $length = strlen($data);
-                $written = 0;
-                while ($written < $length) {
-                    $result = substr($data, $written)
-                        |> $target->write(...);
-
-                    if ($result === 0) {
-                        throw new RuntimeException();
-                    }
-
-                    $written += $result;
-                }
-            }
+            $this->copyStream($source, $target);
 
             $target->close();
             $target = null;
@@ -239,5 +334,71 @@ class UploadedFile implements UploadedFileInterface
                 $targetPath
             ), 0, $exception);
         }
+    }
+
+    /**
+     * Links the validated upload without overwriting an existing file.
+     *
+     * Removes the destination if the source cannot be closed or removed.
+     *
+     * @param StreamInterface $source The upload stream.
+     * @param string $temporaryPath The validated temporary file path.
+     * @param string $destination The destination file path.
+     *
+     * @throws RuntimeException If the file cannot be linked or the source cannot be removed.
+     */
+    protected function publishUpload(StreamInterface $source, string $temporaryPath, string $destination): void
+    {
+        if (!@link($temporaryPath, $destination)) {
+            throw new RuntimeException('Failed to store upload.');
+        }
+
+        try {
+            $source->close();
+            $this->stream = null;
+
+            if ($this->file !== null && !@unlink($this->file)) {
+                throw new RuntimeException('Failed to remove upload source.');
+            }
+        } catch (Throwable $exception) {
+            @unlink($destination);
+
+            throw $exception;
+        }
+    }
+
+    /**
+     * Validates the upload storage options and resolves the destination directory.
+     *
+     * @param string $directory The destination directory.
+     * @param array<string, string> $allowedTypes The allowed MIME types and file extensions.
+     * @param int $maxSize The maximum size in bytes.
+     * @return string The absolute directory path.
+     *
+     * @throws InvalidArgumentException If the storage options are invalid.
+     */
+    protected static function validateStoreOptions(string $directory, array $allowedTypes, int $maxSize): string
+    {
+        if ($maxSize < 1) {
+            throw new InvalidArgumentException('Maximum upload size must be greater than 0.');
+        }
+
+        if ($allowedTypes === []) {
+            throw new InvalidArgumentException('Allowed upload types must not be empty.');
+        }
+
+        foreach ($allowedTypes as $extension) {
+            if (!is_string($extension) || !preg_match('/\A[a-zA-Z0-9]+\z/', $extension)) {
+                throw new InvalidArgumentException('Upload extensions must be alphanumeric.');
+            }
+        }
+
+        $path = realpath($directory);
+
+        if ($directory === '' || $path === false || !is_dir($path)) {
+            throw new InvalidArgumentException('Upload directory must exist.');
+        }
+
+        return $path;
     }
 }

@@ -27,12 +27,16 @@ use Psr\Http\Message\UriInterface;
 use RuntimeException;
 use Throwable;
 
+use function array_intersect;
 use function array_intersect_key;
+use function array_is_list;
 use function array_merge;
 use function array_merge_recursive;
 use function array_replace_recursive;
 use function array_unique;
+use function array_values;
 use function in_array;
+use function is_array;
 use function is_string;
 use function parse_str;
 use function sprintf;
@@ -57,6 +61,7 @@ class Client implements ClientInterface
     protected static array $defaults = [
         'handler' => CurlHandler::class,
         'baseUrl' => null,
+        'allowedHosts' => null,
         'auth' => [
             'type' => 'basic',
             'username' => null,
@@ -120,6 +125,7 @@ class Client implements ClientInterface
     {
         $this->requestFactory = $requestFactory ?? new RequestFactory();
         $this->config = array_replace_recursive(static::$defaults, $options);
+        $this->config['allowedHosts'] = static::normalizeAllowedHosts($this->config['allowedHosts']);
 
         if ($this->config['timeout'] < 0) {
             throw new InvalidArgumentException('Client option `timeout` must not be negative.');
@@ -175,7 +181,7 @@ class Client implements ClientInterface
      */
     public function delete(string $url, array|string $data = [], array $options = []): Response
     {
-        $options = array_replace_recursive($this->config, $options);
+        $options = $this->prepareOptions($options);
 
         return $this->buildRequest('DELETE', $url, $data, $options)
             |> $this->sendPrepared(?, $options);
@@ -191,7 +197,7 @@ class Client implements ClientInterface
      */
     public function get(string $url, array|string $data = [], array $options = []): Response
     {
-        $options = array_replace_recursive($this->config, $options);
+        $options = $this->prepareOptions($options);
 
         return $this->buildRequest('GET', $url, $data, $options)
             |> $this->sendPrepared(?, $options);
@@ -217,7 +223,7 @@ class Client implements ClientInterface
      */
     public function head(string $url, array|string $data = [], array $options = []): Response
     {
-        $options = array_replace_recursive($this->config, $options);
+        $options = $this->prepareOptions($options);
 
         return $this->buildRequest('HEAD', $url, $data, $options)
             |> $this->sendPrepared(?, $options);
@@ -233,7 +239,7 @@ class Client implements ClientInterface
      */
     public function options(string $url, array|string $data = [], array $options = []): Response
     {
-        $options = array_replace_recursive($this->config, $options);
+        $options = $this->prepareOptions($options);
 
         return $this->buildRequest('OPTIONS', $url, $data, $options)
             |> $this->sendPrepared(?, $options);
@@ -249,7 +255,7 @@ class Client implements ClientInterface
      */
     public function patch(string $url, array|string $data = [], array $options = []): Response
     {
-        $options = array_replace_recursive($this->config, $options);
+        $options = $this->prepareOptions($options);
 
         return $this->buildRequest('PATCH', $url, $data, $options)
             |> $this->sendPrepared(?, $options);
@@ -265,7 +271,7 @@ class Client implements ClientInterface
      */
     public function post(string $url, array|string $data = [], array $options = []): Response
     {
-        $options = array_replace_recursive($this->config, $options);
+        $options = $this->prepareOptions($options);
 
         return $this->buildRequest('POST', $url, $data, $options)
             |> $this->sendPrepared(?, $options);
@@ -281,7 +287,7 @@ class Client implements ClientInterface
      */
     public function put(string $url, array|string $data = [], array $options = []): Response
     {
-        $options = array_replace_recursive($this->config, $options);
+        $options = $this->prepareOptions($options);
 
         return $this->buildRequest('PUT', $url, $data, $options)
             |> $this->sendPrepared(?, $options);
@@ -307,7 +313,7 @@ class Client implements ClientInterface
      */
     public function send(RequestInterface $request, array $options = []): Response
     {
-        $options = array_replace_recursive($this->config, $options);
+        $options = $this->prepareOptions($options);
 
         return $this->sendPrepared($request, $options);
     }
@@ -328,6 +334,8 @@ class Client implements ClientInterface
     #[Override]
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
+        static::checkHost($request, $this->config['allowedHosts']);
+
         return $this->handler->send($request);
     }
 
@@ -341,7 +349,7 @@ class Client implements ClientInterface
      */
     public function trace(string $url, array|string $data = [], array $options = []): Response
     {
-        $options = array_replace_recursive($this->config, $options);
+        $options = $this->prepareOptions($options);
 
         return $this->buildRequest('TRACE', $url, $data, $options)
             |> $this->sendPrepared(?, $options);
@@ -362,6 +370,8 @@ class Client implements ClientInterface
      * @return Request The new Request instance.
      *
      * @throws JsonException If JSON encoding fails.
+     * @throws NetworkException If a network error occurs during the digest challenge.
+     * @throws RequestException If the digest challenge request is blocked or fails.
      */
     protected function buildRequest(string $method, string $url, array|string $data = [], array $options = []): Request
     {
@@ -401,6 +411,7 @@ class Client implements ClientInterface
                     $request = $request->withAuthBasic($auth['username'], $auth['password']);
                     break;
                 case 'digest':
+                    static::checkHost($request, $options['allowedHosts']);
                     $response = $this->handler->send($request, ['proxy' => $options['proxy'] ?? []]);
 
                     if ($response->getStatusCode() === 401) {
@@ -416,6 +427,33 @@ class Client implements ClientInterface
         }
 
         return $request;
+    }
+
+    /**
+     * Merges request options with the client defaults, allowing requests to narrow the host list.
+     *
+     * @param array<string, mixed> $options The request options.
+     * @return array<string, mixed> The prepared options.
+     *
+     * @throws InvalidArgumentException If the allowed hosts are not valid.
+     */
+    protected function prepareOptions(array $options): array
+    {
+        $hosts = $this->config['allowedHosts'];
+        $requested = static::normalizeAllowedHosts($options['allowedHosts'] ?? null);
+
+        if ($requested !== null) {
+            $hosts = $hosts === null ?
+                $requested :
+                array_intersect($hosts, $requested) |> array_values(...);
+        }
+
+        unset($options['allowedHosts']);
+
+        $options = array_replace_recursive($this->config, $options);
+        $options['allowedHosts'] = $hosts;
+
+        return $options;
     }
 
     /**
@@ -478,6 +516,8 @@ class Client implements ClientInterface
         $handler = static::$mockHandler ?? $this->handler;
 
         while (true) {
+            static::checkHost($request, $options['allowedHosts']);
+
             $visitKey = $request->getMethod().' '.(string) $request->getUri()->withFragment('');
 
             if (isset($visited[$visitKey])) {
@@ -715,6 +755,27 @@ class Client implements ClientInterface
     }
 
     /**
+     * Checks the request host before passing the request to the handler.
+     *
+     * @param RequestInterface $request The Request.
+     * @param list<string>|null $hosts The allowed hosts.
+     *
+     * @throws RequestException If the host is not allowed.
+     */
+    protected static function checkHost(RequestInterface $request, array|null $hosts): void
+    {
+        if ($hosts === null) {
+            return;
+        }
+
+        $host = $request->getUri()->getHost() |> Uri::normalizeHost(...);
+
+        if (!in_array($host, $hosts, true)) {
+            throw new RequestException('Request host is not allowed.', $request);
+        }
+    }
+
+    /**
      * Checks whether two URIs have different origins.
      *
      * @param UriInterface $source The source URI.
@@ -726,5 +787,40 @@ class Client implements ClientInterface
         return $source->getScheme() !== $target->getScheme() ||
             $source->getHost() !== $target->getHost() ||
             $source->getPort() !== $target->getPort();
+    }
+
+    /**
+     * Normalizes the allowed hosts.
+     *
+     * @param mixed $hosts The allowed hosts option.
+     * @return list<string>|null The normalized hosts, or null for unrestricted requests.
+     *
+     * @throws InvalidArgumentException If the allowed hosts are not valid.
+     */
+    protected static function normalizeAllowedHosts(mixed $hosts): array|null
+    {
+        if ($hosts === null) {
+            return null;
+        }
+
+        if (!is_array($hosts) || !array_is_list($hosts)) {
+            throw new InvalidArgumentException('Client option `allowedHosts` must be a list of hosts or null.');
+        }
+
+        $normalized = [];
+
+        foreach ($hosts as $host) {
+            $host = is_string($host) ?
+                Uri::normalizeHost($host) :
+                null;
+
+            if ($host === null) {
+                throw new InvalidArgumentException('Client option `allowedHosts` contains an invalid host.');
+            }
+
+            $normalized[] = $host;
+        }
+
+        return $normalized;
     }
 }

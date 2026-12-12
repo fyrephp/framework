@@ -60,7 +60,7 @@ trait DebugTrait
 
         $debug = static function(array $data, array $secretKeys = [], int $depth = 1) use (&$debug): array {
             foreach ($data as $key => $value) {
-                $secret = $secretKeys[$key] ?? false;
+                $secret = $secretKeys[$key] ?? $secretKeys['*'] ?? false;
 
                 if ($secret === true && $value !== null && $value !== '') {
                     $data[$key] = '[*****]';

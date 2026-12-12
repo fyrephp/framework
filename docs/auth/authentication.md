@@ -102,6 +102,8 @@ If you want “remember me”, add a cookie authenticator after the session auth
 use Fyre\Auth\Authenticators\CookieAuthenticator;
 use Fyre\Auth\Authenticators\SessionAuthenticator;
 
+$salt = getenv('AUTH_COOKIE_SALT') ?: throw new RuntimeException('AUTH_COOKIE_SALT is required.');
+
 return [
     'Auth' => [
         'authenticators' => [
@@ -111,9 +113,9 @@ return [
             [
                 'className' => CookieAuthenticator::class,
                 'cookieName' => 'auth',
+                'salt' => $salt,
                 'cookieOptions' => [
                     'expires' => 2_592_000,
-                    'secure' => true,
                 ],
             ],
         ],
@@ -121,7 +123,7 @@ return [
 ];
 ```
 
-This keeps the cookie for 30 days and restricts it to HTTPS. For local development over plain HTTP, set `secure` to `false` or the browser will not send it.
+This example requires a stable, random secret in `AUTH_COOKIE_SALT`. Use the same secret on every application instance. The cookie lasts 30 days and defaults to HTTPS only. For local development over plain HTTP, set `cookieOptions.secure` to `false` in your local configuration.
 
 ### Token auth (typical JSON API)
 
@@ -166,16 +168,16 @@ When login changes the stored identity, the authenticator rotates the session ID
 Reads a remember-me cookie and validates it against the stored user. Login can queue a cookie for the next response, while logout or an invalid payload queues it for deletion. A queued cookie is always generated from the user passed to `login()`, even if the current user changes before the response is sent.
 
 - `cookieName` (`string`): the cookie name (default: `'auth'`).
-- `cookieOptions` (`array<string, mixed>`): options passed to `Cookie` (default: `['httpOnly' => true]`).
+- `cookieOptions` (`array<string, mixed>`): options passed to `Cookie` (default: `['httpOnly' => true, 'secure' => true]`).
 - `identifierField` (`string`): the user field stored in the cookie (default: `'email'`).
 - `passwordField` (`string`): the password-hash field (default: `'password'`). Include it in custom identity queries. Issuing and verifying remember-me cookies requires a non-empty string in this field. A missing or empty hash clears the cookie.
 - `salt` (`string|null`): an optional secret HMAC key included when deriving the cookie token (default: `null`).
 
-Within `CookieAuthenticator`, `cookieOptions.expires` is a lifetime in seconds and is converted to an absolute expiry when the cookie is written. If it is omitted, the result is a browser-session cookie. Set `cookieOptions.secure` to `true` when the application uses HTTPS.
+Within `CookieAuthenticator`, `cookieOptions.expires` is a lifetime in seconds and is converted to an absolute expiry when the cookie is written. If it is omitted, the result is a browser-session cookie.
 
 Cookie authentication is stateful. When `SessionAuthenticator` is also configured, a successful remember-me cookie establishes the session identity used on following requests.
 
-For remember-me cookies, configure `salt` with a stable application secret. Changing the configured identifier field, password hash, or salt invalidates existing cookies; invalid payloads are queued for deletion on the next response.
+Configure `salt` with a stable application secret. Issuing a remember-me cookie without a salt triggers `E_USER_NOTICE`. Changing the configured identifier field, password hash or salt invalidates existing cookies. Invalid payloads are queued for deletion on the next response.
 
 Cookie token hashes must match `PASSWORD_DEFAULT` and its default options before verification. Hashes with a different algorithm or work factor are rejected and queued for deletion. A PHP upgrade that changes these defaults invalidates existing remember-me cookies.
 

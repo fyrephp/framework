@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Fyre\Http\Cookie;
 
 use Fyre\Core\Traits\DebugTrait;
+use Fyre\Http\Uri;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\UriInterface;
@@ -18,7 +19,6 @@ use function str_ends_with;
 use function str_starts_with;
 use function strlen;
 use function strrchr;
-use function substr;
 use function trim;
 use function usort;
 
@@ -339,15 +339,7 @@ class CookieJar
      */
     protected static function normalizeHost(string $host): string|null
     {
-        if (str_ends_with($host, '.')) {
-            $host = substr($host, 0, -1);
-        }
-
-        [$host, $valid] = Cookie::normalizeDomain($host);
-
-        return $valid && $host !== '' ?
-            $host :
-            null;
+        return Uri::normalizeHost($host);
     }
 
     /**

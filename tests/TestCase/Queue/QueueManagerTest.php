@@ -63,6 +63,30 @@ final class QueueManagerTest extends TestCase
         );
     }
 
+    public function testDebugMasksCredentialsForNamedQueues(): void
+    {
+        $options = [
+            'prefix' => 'reports:',
+            'password' => 'password',
+            'signingKey' => 'secret',
+        ];
+
+        $this->queueManager->setConfig('reports', $options);
+
+        $this->assertArraysAreIdentical(
+            [
+                'prefix' => 'reports:',
+                'password' => '[*****]',
+                'signingKey' => '[*****]',
+            ],
+            $this->queueManager->__debugInfo()['config']['reports']
+        );
+        $this->assertSame(
+            $options,
+            $this->queueManager->getConfig('reports')
+        );
+    }
+
     public function testGetConfig(): void
     {
         $config = $this->queueManager->getConfig();

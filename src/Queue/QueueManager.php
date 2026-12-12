@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Fyre\Queue;
 
+use Fyre\Core\Attributes\SensitivePropertyArray;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\Core\Traits\DebugTrait;
@@ -26,6 +27,7 @@ class QueueManager
     /**
      * @var array<string, array<string, mixed>>
      */
+    #[SensitivePropertyArray(['*' => ['password', 'signingKey']])]
     protected array $config = [];
 
     /**

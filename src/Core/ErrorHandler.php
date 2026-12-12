@@ -27,9 +27,13 @@ use function restore_exception_handler;
 use function set_error_handler;
 use function set_exception_handler;
 
+use const E_DEPRECATED;
 use const E_ERROR;
+use const E_NOTICE;
 use const E_PARSE;
+use const E_USER_DEPRECATED;
 use const E_USER_ERROR;
+use const E_USER_NOTICE;
 use const ENT_QUOTES;
 use const ENT_SUBSTITUTE;
 use const PHP_SAPI;
@@ -58,6 +62,8 @@ class ErrorHandler
         'level' => E_ALL,
         'renderer' => null,
         'log' => true,
+        'strictDeprecations' => false,
+        'strictNotices' => false,
     ];
 
     protected bool $cli = true;
@@ -76,6 +82,10 @@ class ErrorHandler
      * @var Closure(Throwable): (ResponseInterface|string)
      */
     protected Closure $renderer;
+
+    protected bool $strictDeprecations;
+
+    protected bool $strictNotices;
 
     /**
      * Constructs an ErrorHandler.
@@ -103,6 +113,8 @@ class ErrorHandler
             '<pre>'.htmlspecialchars((string) $exception, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'</pre>' :
             'Internal Server Error';
         $this->log = $options['log'];
+        $this->strictDeprecations = $options['strictDeprecations'];
+        $this->strictNotices = $options['strictNotices'];
 
         register_shutdown_function(function(): void {
             if (!$this->registered) {
@@ -178,8 +190,8 @@ class ErrorHandler
      *
      * This method is idempotent.
      *
-     * Note: This updates the error reporting level, converts reported PHP errors to
-     * {@see ErrorException} instances, and installs a handler that renders and emits uncaught exceptions.
+     * Reported PHP errors become {@see ErrorException} instances except for notices and
+     * deprecations, which are logged by default. Strict mode can be enabled for either.
      */
     public function register(): void
     {
@@ -196,7 +208,26 @@ class ErrorHandler
                 return false;
             }
 
-            throw new ErrorException($message, 0, $type, $file, $line);
+            $label = match ($type) {
+                E_NOTICE, E_USER_NOTICE => $this->strictNotices ? null : 'Notice',
+                E_DEPRECATED, E_USER_DEPRECATED => $this->strictDeprecations ? null : 'Deprecated',
+                default => null,
+            };
+
+            if ($label === null) {
+                throw new ErrorException($message, 0, $type, $file, $line);
+            }
+
+            if ($this->log) {
+                $this->logManager->handle('notice', '{label}: {message} in {file} on line {line}', [
+                    'label' => $label,
+                    'message' => $message,
+                    'file' => $file,
+                    'line' => $line,
+                ]);
+            }
+
+            return true;
         });
 
         set_exception_handler(function(Throwable $exception): void {

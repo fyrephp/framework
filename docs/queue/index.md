@@ -13,6 +13,7 @@ Queue lets you push jobs, delay them, retry them with backoff, retain terminal f
   - [Example configuration](#example-configuration)
 - [Built-in queue handlers](#built-in-queue-handlers)
   - [Redis](#redis)
+  - [Signing Redis messages](#signing-redis-messages)
 - [Writing jobs](#writing-jobs)
 - [Pushing jobs](#pushing-jobs)
   - [Message options](#message-options)
@@ -117,6 +118,7 @@ Options:
 - `port` (`int`) - Redis port (default: `6379`)
 - `password` (`string|null`) - Redis password (default: `null`)
 - `database` (`int|null`) - Redis database index (default: `null`)
+- `signingKey` (`string|null`) - shared secret for signing jobs and retained failures (default: `null`)
 - `prefix` (`string`) - prefix for every queue storage key and queue discovery (default: `''`); glob characters (`*`, `?`, `[`, `]`, and `\`) are not allowed
 - `timeout` (`int`) - connection timeout in seconds (default: `0`)
 - `visibilityTimeout` (`int`) - seconds before an uncompleted job can be delivered again (default: `300`)
@@ -125,6 +127,29 @@ Options:
 - `ssl` (`array`) - TLS client settings (`key`, `cert`, `ca`)
 
 `RedisQueue` stores `Message` objects using PHP serialization, so treat the Redis instance as trusted infrastructure and lock it down accordingly.
+
+### Signing Redis messages
+
+To require signed jobs, load the same secret on every producer and worker. Generate it once, for example with `bin2hex(random_bytes(32))`, and keep it outside Redis. This configuration stops startup if the secret is missing.
+
+```php
+use Fyre\Queue\Handlers\RedisQueue;
+
+return [
+    'Queue' => [
+        'default' => [
+            'className' => RedisQueue::class,
+            'signingKey' => getenv('QUEUE_SIGNING_KEY') ?: throw new RuntimeException('QUEUE_SIGNING_KEY is required.'),
+        ],
+    ],
+];
+```
+
+With a key configured, the queue verifies HMAC-SHA256 signatures before deserialization. Workers discard jobs with missing or invalid signatures. Invalid retained failures are excluded from `getFailed()` and cannot be retried. Automatic and manual retries are signed again.
+
+Before enabling signing or changing keys, drain pending, delayed and in-flight jobs and resolve retained failures. Alternatively, switch producers and workers to a fresh `prefix` and drain the old queue separately. A missing or `null` option keeps the unsigned format. An empty key is invalid.
+
+Signing protects message integrity. Keep Redis access restricted because signing leaves job contents readable and cannot prevent deletion or replay.
 
 ## Writing jobs
 

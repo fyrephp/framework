@@ -79,7 +79,7 @@ Choose the send path according to which client behavior you need:
 | Method | Redirects | Cookie jar | Mocks | Client options |
 | --- | --- | --- | --- | --- |
 | `send($request, $options = [])` | yes | yes | yes | yes |
-| `sendRequest($request)` | no | no | no | no |
+| `sendRequest($request)` | no | no | no | `allowedHosts` only |
 
 `sendRequest()` is the strict PSR-18 path and delegates directly to the configured handler. The default cURL handler requires an absolute HTTP or HTTPS URL with a host. The verb methods can resolve a relative URL against `baseUrl` before sending it.
 
@@ -87,12 +87,13 @@ You can seed the client's cookie jar with `addCookie($cookie)`. Use `getHandler(
 
 ## Configuration
 
-`Client` accepts an options array at construction time. Request methods and `send()` accept per-request options that override these defaults.
+`Client` accepts an options array at construction time. Request methods and `send()` accept per-request options. These override client defaults except for `allowedHosts`, which a request can only narrow.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `handler` | `CurlHandler::class` | handler instance or class name used for transport |
 | `baseUrl` | `null` | base URL for resolving relative request URLs |
+| `allowedHosts` | `null` | list of permitted hosts, or `null` for unrestricted hosts |
 | `headers` | `[]` | default request headers |
 | `auth` | `['type' => 'basic', 'username' => null, 'password' => null]` | authentication settings |
 | `proxy` | `['username' => null, 'password' => null]` | credentials cURL uses when connecting through a proxy |
@@ -107,6 +108,7 @@ Example:
 ```php
 $client = new Client([
     'baseUrl' => 'https://api.example.com',
+    'allowedHosts' => ['api.example.com'],
     'timeout' => 5,
     'maxRedirects' => 3,
     'auth' => [
@@ -116,6 +118,10 @@ $client = new Client([
     ],
 ]);
 ```
+
+The client checks the resolved host before each request, including digest authentication, redirects and PSR-18 `sendRequest()`. Hosts must match exactly after [normalization](uri.md#reading-and-updating-components). Use host names without schemes, ports or wildcards. List subdomains separately. An empty list blocks all hosts. A blocked request throws `RequestException` before reaching the handler.
+
+Host matching does not restrict ports or resolved IP addresses. Use trusted destinations and enforce network restrictions separately. Custom handlers that follow redirects internally must enforce their own checks.
 
 ## Redirects and cookies
 

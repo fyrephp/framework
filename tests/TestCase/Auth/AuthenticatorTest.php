@@ -25,14 +25,18 @@ use Tests\Mock\Entities\User;
 
 use function class_uses;
 use function hash;
+use function hash_hmac;
 use function json_decode;
 use function json_encode;
 use function password_hash;
 use function password_verify;
 use function rawurldecode;
 use function rawurlencode;
+use function restore_error_handler;
+use function set_error_handler;
 use function str_repeat;
 
+use const E_USER_NOTICE;
 use const PASSWORD_ARGON2I;
 use const PASSWORD_ARGON2ID;
 use const PASSWORD_BCRYPT;
@@ -70,6 +74,20 @@ final class AuthenticatorTest extends TestCase
         return [
             'changed salt' => ['changed-secret'],
             'removed salt' => [null],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string|null, list<string>}>
+     */
+    public static function cookieSaltNoticeProvider(): array
+    {
+        $notice = 'CookieAuthenticator is issuing a remember-me cookie without a salt.';
+
+        return [
+            'no salt' => [null, [$notice]],
+            'empty salt' => ['', [$notice]],
+            'configured salt' => ['secret', []],
         ];
     }
 
@@ -218,7 +236,14 @@ final class AuthenticatorTest extends TestCase
         ]);
         $authenticator->login($authUser, true);
 
-        $response = $authenticator->beforeResponse(new ClientResponse());
+        // Unsalted cookies emit a notice when issued.
+        set_error_handler(static fn(): bool => true, E_USER_NOTICE);
+
+        try {
+            $response = $authenticator->beforeResponse(new ClientResponse());
+        } finally {
+            restore_error_handler();
+        }
 
         [$cookieString] = $response->getHeader('Set-Cookie');
 
@@ -428,7 +453,11 @@ final class AuthenticatorTest extends TestCase
 
     public function testCookieAuthenticatorLoginRemember(): void
     {
-        $authenticator = $this->container->build(CookieAuthenticator::class);
+        $authenticator = $this->container->build(CookieAuthenticator::class, [
+            'options' => [
+                'salt' => 'secret',
+            ],
+        ]);
         $this->auth->addAuthenticator($authenticator);
 
         $queue = new MiddlewareQueue([
@@ -473,19 +502,85 @@ final class AuthenticatorTest extends TestCase
 
         [$identifier, $tokenHash] = $data;
 
-        $token = hash('sha256', 'test@test.com'.$authUser->password);
+        $token = hash_hmac('sha256', 'test@test.com'.$authUser->password, 'secret');
 
         $this->assertTrue(
             password_verify($token, $tokenHash)
         );
 
-        $this->assertSame('auth', $cookie->getName());
+        $this->assertTrue($cookie->isSecure());
+        $this->assertTrue($cookie->isHttpOnly());
         $this->assertFalse($cookie->isExpired());
+    }
+
+    public function testCookieAuthenticatorLoginRememberOverHttp(): void
+    {
+        $authenticator = $this->container->build(CookieAuthenticator::class, [
+            'options' => [
+                'salt' => 'secret',
+                'cookieOptions' => [
+                    'secure' => false,
+                ],
+            ],
+        ]);
+
+        $user = $this->identifier->identify('test@test.com');
+        $this->assertInstanceOf(User::class, $user);
+        $authenticator->login($user, true);
+
+        $response = $authenticator->beforeResponse(new ClientResponse());
+        [$cookieString] = $response->getHeader('Set-Cookie');
+        $cookie = Cookie::createFromHeaderString($cookieString);
+
+        $this->assertFalse($cookie->isSecure());
+        $this->assertTrue($cookie->isHttpOnly());
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('cookieSaltNoticeProvider')]
+    public function testCookieAuthenticatorLoginRememberSaltNotice(string|null $salt, array $expected): void
+    {
+        $authenticator = $this->container->build(CookieAuthenticator::class, [
+            'options' => [
+                'salt' => $salt,
+            ],
+        ]);
+
+        $user = $this->identifier->identify('test@test.com');
+
+        $this->assertInstanceOf(User::class, $user);
+
+        $authenticator->login($user, true);
+
+        $notices = [];
+
+        set_error_handler(static function(int $type, string $message) use (&$notices): bool {
+            $notices[] = $message;
+
+            return true;
+        }, E_USER_NOTICE);
+
+        try {
+            $authenticator->beforeResponse(new ClientResponse());
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertArraysAreIdentical(
+            $expected,
+            $notices
+        );
     }
 
     public function testCookieAuthenticatorLoginRememberUser(): void
     {
-        $authenticator = $this->container->build(CookieAuthenticator::class);
+        $authenticator = $this->container->build(CookieAuthenticator::class, [
+            'options' => [
+                'salt' => 'secret',
+            ],
+        ]);
 
         $user = $this->identifier->identify('test@test.com');
         $otherUser = $this->identifier->identify('impersonated@test.com');
@@ -662,6 +757,7 @@ final class AuthenticatorTest extends TestCase
                     'cookieName' => 'auth',
                     'cookieOptions' => [
                         'httpOnly' => true,
+                        'secure' => true,
                     ],
                     'identifierField' => 'email',
                     'passwordField' => 'password',

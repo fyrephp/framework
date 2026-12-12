@@ -5,7 +5,7 @@ services:
       MYSQL_ROOT_PASSWORD: testpassword
       MYSQL_DATABASE: test
     ports:
-      - "3307:3306"
+      - "127.0.0.1:3307:3306"
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ptestpassword"]
       interval: 5s
@@ -18,7 +18,7 @@ services:
       MARIADB_ROOT_PASSWORD: testpassword
       MARIADB_DATABASE: test
     ports:
-      - "3308:3306"
+      - "127.0.0.1:3308:3306"
     healthcheck:
       test: ["CMD", "mariadb-admin", "ping", "-h", "127.0.0.1", "-ptestpassword"]
       interval: 5s
@@ -31,7 +31,7 @@ services:
       POSTGRES_PASSWORD: testpassword
       POSTGRES_DB: test
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d test"]
       interval: 5s
@@ -41,7 +41,7 @@ services:
   redis:
     image: redis:8
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -51,10 +51,10 @@ services:
   memcached:
     image: memcached:1.6
     ports:
-      - "11212:11211"
+      - "127.0.0.1:11212:11211"
 
   mailpit:
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.34.1
     ports:
-      - "1026:1025"
-      - "8026:8025"
+      - "127.0.0.1:1026:1025"
+      - "127.0.0.1:8026:8025"

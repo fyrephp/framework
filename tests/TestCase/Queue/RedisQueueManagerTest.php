@@ -46,6 +46,7 @@ final class RedisQueueManagerTest extends TestCase
                     'port' => '[*****]',
                     'database' => '',
                     'prefix' => '',
+                    'signingKey' => '[*****]',
                     'timeout' => 0,
                     'visibilityTimeout' => 300,
                     'persist' => true,
@@ -88,6 +89,7 @@ final class RedisQueueManagerTest extends TestCase
         $container->use(Config::class)->set('Queue', [
             'default' => [
                 'className' => RedisQueue::class,
+                'signingKey' => 'test-secret',
                 'host' => getenv('REDIS_HOST'),
                 'password' => getenv('REDIS_PASSWORD'),
                 'database' => getenv('REDIS_DATABASE'),

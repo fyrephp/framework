@@ -19,6 +19,24 @@ final class UriTest extends TestCase
     use UriRelativeTestTrait;
 
     /**
+     * @return array<string, array{string, string|null}>
+     */
+    public static function hostProvider(): array
+    {
+        return [
+            'domain' => ['EXAMPLE.COM.', 'example.com'],
+            'empty' => ['', null],
+            'international domain' => ['bücher.example', 'xn--bcher-kva.example'],
+            'IPv4' => ['127.0.0.1', '127.0.0.1'],
+            'IPv6' => ['[2001:DB8::1]', '[2001:db8::1]'],
+            'leading dot' => ['.example.com', null],
+            'multiple trailing dots' => ['example.com..', null],
+            'port' => ['example.com:443', null],
+            'wildcard' => ['*.example.com', null],
+        ];
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function uriProvider(): array
@@ -49,6 +67,15 @@ final class UriTest extends TestCase
         $this->assertContains(
             MacroTrait::class,
             class_uses(Uri::class)
+        );
+    }
+
+    #[DataProvider('hostProvider')]
+    public function testNormalizeHost(string $host, string|null $expected): void
+    {
+        $this->assertSame(
+            $expected,
+            Uri::normalizeHost($host)
         );
     }
 

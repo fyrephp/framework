@@ -29,6 +29,7 @@ use Fyre\Log\Handlers\ArrayLogger;
 use Fyre\Log\LogManager;
 use Fyre\ORM\Exceptions\RecordNotFoundException;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Throwable;
 
@@ -37,8 +38,11 @@ use function escapeshellarg;
 use function exec;
 use function htmlspecialchars;
 use function implode;
+use function sprintf;
 use function trigger_error;
 
+use const E_USER_DEPRECATED;
+use const E_USER_NOTICE;
 use const E_USER_WARNING;
 use const ENT_QUOTES;
 use const ENT_SUBSTITUTE;
@@ -49,6 +53,17 @@ final class ErrorHandlerTest extends TestCase
     protected Container $container;
 
     protected ErrorHandler $errorHandler;
+
+    /**
+     * @return array<string, array{E_USER_DEPRECATED|E_USER_NOTICE, string}>
+     */
+    public static function loggedNoticeProvider(): array
+    {
+        return [
+            'deprecation' => [E_USER_DEPRECATED, 'Deprecated'],
+            'notice' => [E_USER_NOTICE, 'Notice'],
+        ];
+    }
 
     public function testBadRequest(): void
     {
@@ -331,6 +346,73 @@ final class ErrorHandlerTest extends TestCase
         }, $this->errorHandler, ErrorHandler::class)();
 
         $this->assertFalse($registered);
+    }
+
+    /**
+     * @param E_USER_DEPRECATED|E_USER_NOTICE $type
+     */
+    #[DataProvider('loggedNoticeProvider')]
+    public function testRegisteredErrorHandlerLogsNoticesByDefault(int $type, string $label): void
+    {
+        $this->container->singleton(LogManager::class);
+        $this->container->use(Config::class)
+            ->set('Error.log', true)
+            ->set('Log.default', [
+                'className' => ArrayLogger::class,
+            ]);
+
+        $this->errorHandler = $this->container->build(ErrorHandler::class);
+        $this->errorHandler->register();
+
+        $line = __LINE__ + 1;
+        trigger_error('Test message', $type);
+
+        $logger = $this->container->use(LogManager::class)->use();
+
+        $this->assertInstanceOf(ArrayLogger::class, $logger);
+        $this->assertNull($this->errorHandler->getException());
+        $this->assertArraysAreIdentical(
+            [
+                sprintf('[NOTICE] %s: Test message in %s on line %d', $label, __FILE__, $line),
+            ],
+            $logger->read()
+        );
+    }
+
+    public function testRegisteredErrorHandlerNoticesWithoutLogging(): void
+    {
+        $this->errorHandler->register();
+
+        trigger_error('PHP notice', E_USER_NOTICE);
+        trigger_error('Deprecated feature', E_USER_DEPRECATED);
+
+        $this->assertNull($this->errorHandler->getException());
+    }
+
+    public function testRegisteredErrorHandlerStrictDeprecations(): void
+    {
+        $this->expectException(ErrorException::class);
+        $this->expectExceptionMessageIs('Deprecated feature');
+
+        $this->container->use(Config::class)->set('Error.strictDeprecations', true);
+        $this->errorHandler = $this->container->build(ErrorHandler::class);
+        $this->errorHandler->register();
+
+        trigger_error('PHP notice', E_USER_NOTICE);
+        trigger_error('Deprecated feature', E_USER_DEPRECATED);
+    }
+
+    public function testRegisteredErrorHandlerStrictNotices(): void
+    {
+        $this->expectException(ErrorException::class);
+        $this->expectExceptionMessageIs('PHP notice');
+
+        $this->container->use(Config::class)->set('Error.strictNotices', true);
+        $this->errorHandler = $this->container->build(ErrorHandler::class);
+        $this->errorHandler->register();
+
+        trigger_error('Deprecated feature', E_USER_DEPRECATED);
+        trigger_error('PHP notice', E_USER_NOTICE);
     }
 
     public function testRegisteredErrorHandlerThrows(): void

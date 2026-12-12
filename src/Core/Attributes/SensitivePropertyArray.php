@@ -10,6 +10,7 @@ use function is_array;
 
 /**
  * Marks nested array properties as sensitive for debug output.
+ * Use `'*'` as a fallback for keys that are only known at runtime.
  */
 #[Attribute(Attribute::TARGET_PROPERTY)]
 class SensitivePropertyArray extends SensitiveProperty

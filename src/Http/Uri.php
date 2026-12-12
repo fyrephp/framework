@@ -13,15 +13,24 @@ use Uri\Rfc3986\Uri as Rfc3986Uri;
 
 use function count;
 use function explode;
+use function filter_var;
 use function getservbyname;
 use function http_build_query;
+use function idn_to_ascii;
 use function parse_str;
 use function preg_quote;
 use function preg_replace_callback;
 use function rawurlencode;
+use function str_ends_with;
 use function str_starts_with;
+use function strtolower;
 use function substr;
 use function trim;
+
+use const FILTER_VALIDATE_IP;
+use const IDNA_DEFAULT;
+use const IDNA_USE_STD3_RULES;
+use const INTL_IDNA_VARIANT_UTS46;
 
 /**
  * Provides a PSR-7 {@see UriInterface} implementation that wraps an RFC 3986 URI object and
@@ -57,6 +66,37 @@ class Uri implements Stringable, UriInterface
     public static function createFromString(string $uri = ''): static
     {
         return new static($uri);
+    }
+
+    /**
+     * Normalizes a host for exact comparison.
+     *
+     * @param string $host The host name or IP address.
+     * @return string|null The normalized host, or null if the host is not valid.
+     */
+    public static function normalizeHost(string $host): string|null
+    {
+        if (str_ends_with($host, '.')) {
+            $host = substr($host, 0, -1);
+        }
+
+        if ($host === '' || str_ends_with($host, '.')) {
+            return null;
+        }
+
+        $ipAddress = str_starts_with($host, '[') && str_ends_with($host, ']') ?
+            substr($host, 1, -1) :
+            $host;
+
+        if (filter_var($ipAddress, FILTER_VALIDATE_IP) !== false) {
+            return strtolower($host);
+        }
+
+        $ascii = idn_to_ascii($host, IDNA_DEFAULT | IDNA_USE_STD3_RULES, INTL_IDNA_VARIANT_UTS46);
+
+        return $ascii === false ?
+            null :
+            $ascii;
     }
 
     /**

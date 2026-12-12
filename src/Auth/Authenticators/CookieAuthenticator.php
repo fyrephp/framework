@@ -25,7 +25,9 @@ use function password_verify;
 use function rawurldecode;
 use function rawurlencode;
 use function time;
+use function trigger_error;
 
+use const E_USER_NOTICE;
 use const PASSWORD_DEFAULT;
 
 /**
@@ -41,6 +43,7 @@ class CookieAuthenticator extends Authenticator
         'cookieName' => 'auth',
         'cookieOptions' => [
             'httpOnly' => true,
+            'secure' => true,
         ],
         'identifierField' => 'email',
         'passwordField' => 'password',
@@ -136,6 +139,10 @@ class CookieAuthenticator extends Authenticator
         $value = '';
 
         if ($this->cookieUser && ($token = $this->createToken($this->cookieUser)) !== null) {
+            if (!$this->config['salt']) {
+                trigger_error('CookieAuthenticator is issuing a remember-me cookie without a salt.', E_USER_NOTICE);
+            }
+
             $identifier = $this->cookieUser->get($this->config['identifierField']);
             $tokenHash = password_hash($token, PASSWORD_DEFAULT);
 

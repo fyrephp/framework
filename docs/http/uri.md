@@ -69,6 +69,8 @@ $apiUri = $uri
 
 `withAuthority()` preserves the current path, query, and fragment. It uses the current scheme when present and otherwise creates a scheme-relative URI beginning with `//`.
 
+Use `Uri::normalizeHost($host)` for exact host comparisons. It lowercases the host, converts internationalized names to ASCII and removes a single trailing dot. For example, `EXAMPLE.COM.` becomes `example.com`. Empty or invalid hosts return `null`.
+
 ## Working with query parameters
 
 `getQueryParams()` parses the query into an array. Use the immutable query helpers when you want to work with keys rather than manually rebuilding the raw query string:

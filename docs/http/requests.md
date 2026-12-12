@@ -93,7 +93,24 @@ if ($file instanceof UploadedFile && $file->getError() === UPLOAD_ERR_OK) {
 }
 ```
 
-Validate an upload's presence, size, and type before moving it. Generate a safe destination name instead of using the client-provided filename directly.
+Use `UploadedFile::store()` to check the actual byte count and detect the MIME type with `ext-fileinfo`. Supply an existing, application-owned directory outside the web root and a map of permitted MIME types to extensions.
+
+```php
+if ($file instanceof UploadedFile) {
+    $filename = $file->store(
+        '/var/app/uploads',
+        allowedTypes: [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+        ],
+        maxSize: 5 * 1024 * 1024
+    );
+}
+```
+
+The returned filename consists of a random identifier and the configured extension. The client filename and declared type are ignored. A successful call consumes the upload just like `moveTo()`. The directory must support hard links so the validated file can be stored without overwriting another file.
+
+Invalid options throw `InvalidArgumentException`. Upload errors, oversized files, disallowed types and storage failures throw `RuntimeException`. Apply any format-specific checks your application needs, such as decoding and resizing avatars before serving them.
 
 When replacing the upload collection with `withUploadedFiles()`, every leaf value must implement `UploadedFileInterface`.
 

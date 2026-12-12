@@ -2,6 +2,20 @@
 
 This file records user-visible changes to FyreFramework. Internal refactors, test-only changes, and other changes that do not affect users are omitted.
 
+## Unreleased
+
+### Added
+
+- Add optional HMAC-SHA256 signing for Redis jobs and retained failures through `signingKey`.
+- Add `Client`'s `allowedHosts` option and `Uri::normalizeHost()` for exact host comparisons.
+- Add `UploadedFile::store()` for size-limited uploads with MIME type checks and generated filenames.
+
+### Changed
+
+- The registered error handler now logs notices and deprecations at the `notice` level by default and allows execution to continue. Set `Error.strictNotices` and `Error.strictDeprecations` to `true` to restore the 2.x behavior. Warnings still throw `ErrorException`.
+- Remember-me cookies now use `Secure` by default. For local development over plain HTTP, set `cookieOptions.secure` to `false` on `CookieAuthenticator`.
+- Issuing a remember-me cookie without a salt now triggers `E_USER_NOTICE`. Configure a stable secret `salt` before enabling strict notices. Changing the salt invalidates existing remember-me cookies.
+
 ## 2.0.0 - 2026-11-25
 
 ### Added

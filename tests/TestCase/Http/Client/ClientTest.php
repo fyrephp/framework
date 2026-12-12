@@ -38,11 +38,29 @@ final class ClientTest extends TestCase
     protected MockHandler $handler;
 
     /**
-     * @return array<string, array{array<string, int>, string}>
+     * @return array<string, array{array<string, mixed>, string}>
      */
     public static function invalidOptionsProvider(): array
     {
         return [
+            'host list must be a list' => [
+                [
+                    'allowedHosts' => 'example.com',
+                ],
+                'Client option `allowedHosts` must be a list of hosts or null.',
+            ],
+            'host list rejects wildcards' => [
+                [
+                    'allowedHosts' => ['*.example.com'],
+                ],
+                'Client option `allowedHosts` contains an invalid host.',
+            ],
+            'host list rejects URLs' => [
+                [
+                    'allowedHosts' => ['https://example.com'],
+                ],
+                'Client option `allowedHosts` contains an invalid host.',
+            ],
             'negative redirect body size' => [
                 [
                     'maxRedirectBodySize' => -1,
@@ -160,6 +178,119 @@ final class ClientTest extends TestCase
                 'User-Agent' => $agent,
             ],
         ]);
+    }
+
+    public function testAllowedHosts(): void
+    {
+        $client = new Client([
+            'handler' => $this->handler,
+            'baseUrl' => 'https://example.com/',
+            'allowedHosts' => ['EXAMPLE.COM.'],
+        ]);
+
+        $response = new Response();
+
+        $this->handler->addResponse('GET', 'https://example.com/path', $response);
+
+        $this->assertSame(
+            $response,
+            $client->get('/path')
+        );
+
+        $request = new Request('https://example.com/path');
+
+        $this->assertSame(
+            $response,
+            $client->sendRequest($request)
+        );
+    }
+
+    public function testAllowedHostsBeforeDigestChallenge(): void
+    {
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessageIs('Request host is not allowed.');
+
+        $handler = $this->createMock(ClientHandler::class);
+        $handler->expects($this->never())
+            ->method('send');
+
+        $client = new Client([
+            'handler' => $handler,
+            'auth' => [
+                'type' => 'digest',
+                'username' => 'user',
+                'password' => 'password',
+            ],
+        ]);
+
+        $client->get('https://example.com/', options: [
+            'allowedHosts' => [],
+        ]);
+    }
+
+    public function testAllowedHostsCannotBeWidened(): void
+    {
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessageIs('Request host is not allowed.');
+
+        $client = new Client([
+            'handler' => $this->handler,
+            'allowedHosts' => ['example.com'],
+        ]);
+
+        $client->get('https://other.example/', options: [
+            'allowedHosts' => ['other.example'],
+        ]);
+    }
+
+    public function testAllowedHostsOnRedirect(): void
+    {
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessageIs('Request host is not allowed.');
+
+        $redirect = new Response([
+            'statusCode' => 302,
+            'headers' => [
+                'Location' => '//other.example/path',
+            ],
+        ]);
+
+        $this->handler->addResponse('GET', 'https://example.com/', $redirect);
+
+        $this->client->get('https://example.com/', options: [
+            'allowedHosts' => ['example.com'],
+            'maxRedirects' => 1,
+        ]);
+    }
+
+    public function testAllowedHostsOnSend(): void
+    {
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessageIs('Request host is not allowed.');
+
+        $client = new Client([
+            'handler' => $this->handler,
+            'allowedHosts' => ['example.com', 'other.example'],
+        ]);
+
+        $request = new Request('https://other.example/');
+
+        $client->send($request, [
+            'allowedHosts' => ['example.com'],
+        ]);
+    }
+
+    public function testAllowedHostsOnSendRequest(): void
+    {
+        $this->expectException(RequestException::class);
+        $this->expectExceptionMessageIs('Request host is not allowed.');
+
+        $client = new Client([
+            'handler' => $this->handler,
+            'allowedHosts' => ['example.com'],
+        ]);
+
+        $client->sendRequest(new Request('https://sub.example.com/'));
     }
 
     public function testAuthDigestPassesProxyCredentialsToHandler(): void
@@ -338,7 +469,7 @@ final class ClientTest extends TestCase
     }
 
     /**
-     * @param array<string, int> $options
+     * @param array<string, mixed> $options
      */
     #[DataProvider('invalidOptionsProvider')]
     public function testInvalidOptions(array $options, string $message): void
@@ -350,7 +481,7 @@ final class ClientTest extends TestCase
     }
 
     /**
-     * @param array<string, int> $options
+     * @param array<string, mixed> $options
      */
     #[DataProvider('invalidOptionsProvider')]
     public function testInvalidRequestOptions(array $options, string $message): void

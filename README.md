@@ -41,6 +41,7 @@ Optional (depending on the parts you use):
 
 - `ext-curl` (HTTP client requests)
 - `ext-exif` (EXIF orientation detection for image manipulation)
+- `ext-fileinfo` (MIME type detection)
 - `ext-gd` (image manipulation)
 - `ext-memcached` (Memcached cache)
 - `ext-openssl` (OpenSSL encryption handler)

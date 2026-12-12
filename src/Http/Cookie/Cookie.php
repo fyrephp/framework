@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Fyre\Http\Cookie;
 
 use Fyre\Core\Traits\DebugTrait;
+use Fyre\Http\Uri;
 use InvalidArgumentException;
 use Override;
 use Stringable;
@@ -11,9 +12,7 @@ use Stringable;
 use function array_replace;
 use function array_shift;
 use function explode;
-use function filter_var;
 use function gmdate;
-use function idn_to_ascii;
 use function implode;
 use function in_array;
 use function ltrim;
@@ -29,11 +28,6 @@ use function strtotime;
 use function substr;
 use function time;
 use function trim;
-
-use const FILTER_VALIDATE_IP;
-use const IDNA_DEFAULT;
-use const IDNA_USE_STD3_RULES;
-use const INTL_IDNA_VARIANT_UTS46;
 
 /**
  * Represents a cookie and can parse/format `Set-Cookie` header values.
@@ -201,19 +195,9 @@ class Cookie implements Stringable
             return [rtrim($domain, '.'), false];
         }
 
-        $ipAddress = str_starts_with($domain, '[') && str_ends_with($domain, ']') ?
-            substr($domain, 1, -1) :
-            $domain;
+        $host = Uri::normalizeHost($domain);
 
-        if (filter_var($ipAddress, FILTER_VALIDATE_IP) !== false) {
-            return [$domain, true];
-        }
-
-        $ascii = idn_to_ascii($domain, IDNA_DEFAULT | IDNA_USE_STD3_RULES, INTL_IDNA_VARIANT_UTS46);
-
-        return $ascii === false ?
-            [$domain, false] :
-            [$ascii, true];
+        return [$host ?? $domain, $host !== null];
     }
 
     /**
