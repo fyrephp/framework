@@ -6,6 +6,10 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ### Breaking Changes
 
+- [Upgrade existing migration history tables](docs/database/migrations.md#upgrading-migration-history) before running `db:status`, using `--dry-run` or reading history from PHP. A regular `db:migrate` upgrades the table automatically.
+- `MigrationRunner` subclasses overriding migration operations, discovery or history access must accept the new optional `$plugin` argument. The protected `findMigrations()` method now receives the namespaces to scan.
+- Supplying an optional string or numeric command option without a value now stops execution, so a missing `--plugin` value cannot accidentally run application migrations.
+- Subclasses of `Lang` or `TemplateLocator` that override `addPath()`, `getPaths()` or `removePath()` must accept the new optional `$namespace` argument. `TemplateLocator::addPath()` also accepts `$prepend` before `$namespace`.
 - Custom relationship subclasses that override key setters or redeclare key properties must accept `array|string`. Existing single-column relationships still return strings.
 - [URI ports](docs/http/uri.md#reading-and-updating-components) must be between 1 and 65535. Use `withPort(null)` to remove a port.
 - Route attributes and router registration methods now accept `$signed` immediately after `$as`. Update positional calls that pass `$redirect` or `$bindingCallbacks` to use named arguments or insert `null` after `$as`.
@@ -13,6 +17,10 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ### Added
 
+- Run [plugin migrations](docs/database/migrations.md#plugin-migrations) independently with `--plugin` or include them with `--all`.
+- Register [plugins](docs/core/plugins.md) with `Engine::addPlugin()` to share package services, commands, migrations and templates. Mount routes explicitly with `Router::plugin()`.
+- Use named paths for [templates](docs/view/templates.md#template-paths-and-lookup) and [translations](docs/core/lang.md#named-paths). Changing language paths clears cached messages.
+- Configure existing and newly resolved services with [`Container::afterResolving()`](docs/core/container.md#configure-resolved-services).
 - Transform [paginated results](docs/database/queries.md#pagination) with `map()` while preserving page numbers, totals and cursors.
 - Run the existing queue worker and failure commands with [database queues](docs/queue/index.md#database). Initialize the tables with `db:queue:setup`.
 - Support [composite relationship keys](docs/orm/relationships.md#composite-relationship-keys) for loading, saving and unlinking associations, including per-parent limits and many-to-many junctions. `make:model` infers these keys from foreign key constraints.

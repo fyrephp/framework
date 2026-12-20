@@ -40,6 +40,10 @@ class MigrationsPreset extends Preset
             ->addColumn('migration', [
                 'type' => StringType::class,
             ])
+            ->addColumn('plugin', [
+                'type' => StringType::class,
+                'default' => '',
+            ])
             ->addColumn('timestamp', [
                 'type' => DateTimeType::class,
                 'default' => 'CURRENT_TIMESTAMP',
@@ -49,7 +53,7 @@ class MigrationsPreset extends Preset
                 'columns' => 'batch',
             ])
             ->addIndex('fyre__migrations__migration', [
-                'columns' => 'migration',
+                'columns' => ['plugin', 'migration'],
                 'unique' => true,
             ]);
     }

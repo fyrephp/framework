@@ -4,9 +4,8 @@ declare(strict_types=1);
 namespace Tests\TestCase\DB\Migration\Sqlite;
 
 use Fyre\DB\Exceptions\DbException;
-use Fyre\DB\Migration\MigrationRunner;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
-use ReflectionProperty;
 
 use function array_column;
 
@@ -14,34 +13,90 @@ final class MigrationRunnerTest extends TestCase
 {
     use SqliteConnectionTrait;
 
+    public function testAddPluginNamespace(): void
+    {
+        $this->migrationRunner->addPluginNamespace('Blog', 'Tests\Mock\Other');
+
+        $this->assertArraysAreIdentical(
+            [],
+            $this->migrationRunner->getMigrations(plugin: 'Blog')
+        );
+
+        $this->migrationRunner->addPluginNamespace('Blog', 'Tests\Mock\Migrations');
+
+        $this->assertArraysAreIdentical(
+            ['Blog'],
+            $this->migrationRunner->getPluginNames()
+        );
+
+        $this->assertCount(
+            3,
+            $this->migrationRunner->getMigrations(plugin: 'Blog')
+        );
+    }
+
+    public function testAddPluginNamespaceCaseConflict(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Plugin name `blog` is already in use.');
+
+        $this->migrationRunner->addPluginNamespace('Blog', 'Tests\Mock\Migrations');
+        $this->migrationRunner->addPluginNamespace('blog', 'Tests\Mock\Other');
+    }
+
+    public function testAddPluginNamespaceInvalid(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid plugin name ``.');
+
+        $this->migrationRunner->addPluginNamespace('', 'Tests\Mock\Migrations');
+    }
+
+    public function testClearPluginNamespaces(): void
+    {
+        $this->migrationRunner->addPluginNamespace('Blog', 'Tests\Mock\Migrations');
+        $this->migrationRunner->clear();
+
+        $this->assertArraysAreIdentical(
+            [],
+            $this->migrationRunner->getPluginNames()
+        );
+
+        $this->assertArraysAreIdentical(
+            [],
+            $this->migrationRunner->getMigrations()
+        );
+    }
+
+    public function testMissingPluginHistory(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('No migration namespace is registered for plugin `Missing`.');
+
+        $this->migrationRunner->getHistory(plugin: 'Missing');
+    }
+
     public function testRollbackRetainsMissingMigrationHistory(): void
     {
+        $this->expectException(DbException::class);
+        $this->expectExceptionMessageIs('Migration implementation `3_Test3` could not be found.');
+
         $this->migrationRunner->migrate();
-
-        $migrations = $this->migrationRunner->getMigrations();
-        unset($migrations['3_Test3']);
-
-        $property = new ReflectionProperty(MigrationRunner::class, 'migrations');
-        $property->setValue($this->migrationRunner, $migrations);
+        $this->migrationRunner->clearNamespaces();
 
         try {
             $this->migrationRunner->rollback(steps: 1);
-            $this->fail('Expected rollback to fail for a missing migration implementation.');
-        } catch (DbException $e) {
-            $this->assertSame(
-                'Migration implementation `3_Test3` could not be found.',
-                $e->getMessage()
+        } finally {
+            $this->assertArraysAreIdentical(
+                ['3_Test3', '2_Test2', '1_Test1'],
+                $this->migrationRunner->getHistory()->all() |> array_column(?, 'migration')
+            );
+
+            $this->schema->clear();
+
+            $this->assertTrue(
+                $this->schema->hasTable('test3')
             );
         }
-
-        $this->assertArraysAreIdentical(
-            ['3_Test3', '2_Test2', '1_Test1'],
-            array_column($this->migrationRunner->getHistory()->all(), 'migration')
-        );
-
-        $this->schema->clear();
-        $this->assertTrue(
-            $this->schema->hasTable('test3')
-        );
     }
 }

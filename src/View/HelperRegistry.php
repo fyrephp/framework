@@ -68,7 +68,6 @@ class HelperRegistry
     public function clear(): void
     {
         $this->clearNamespaces();
-        $this->helpers = [];
     }
 
     /**
@@ -84,6 +83,14 @@ class HelperRegistry
         }
 
         return $this->helpers[$name] = $this->locate($name);
+    }
+
+    /**
+     * Clears cached lookups when the registered namespaces change.
+     */
+    protected function clearNamespaceCache(): void
+    {
+        $this->helpers = [];
     }
 
     /**

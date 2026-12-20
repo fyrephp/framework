@@ -92,7 +92,18 @@ $lang->addPath('/path/to/lang');
 $lang->addPath('/path/to/lang-overrides');
 ```
 
-Paths are normalized with `Fyre\Utility\Path::resolve()`, and equivalent paths are not added twice. Adding or removing a path does not invalidate files already loaded; change paths before lookup, or call `clear()` and add the required paths again.
+Paths are normalized with `Fyre\Utility\Path::resolve()`. Each namespace stores a path only once. Adding or removing a path clears cached messages.
+
+### Named paths
+
+Register a named path to keep translations separate from application messages. [Plugins](plugins.md#templates-and-translations) can register a named path in `boot()`.
+
+```php
+$lang->addPath('/path/to/blog/lang', namespace: 'Blog');
+$title = $lang->get('Blog::Posts.title');
+```
+
+For English, this loads `Posts.php` from the package's `lang/en/` directory and merges any overrides from the application's `lang/en/plugins/Blog/Posts.php`. The unqualified key `Posts.title` continues to use the application files.
 
 ## Formatting messages
 
@@ -117,10 +128,10 @@ Requesting a whole file returns its array without formatting.
 | Change the active locale | `setLocale($locale = null)` | sets the current locale and clears loaded messages |
 | Read the default locale | `getDefaultLocale()` | returns the configured default or PHP's system locale |
 | Change the default locale | `setDefaultLocale($locale = null)` | sets the default locale and clears loaded messages |
-| Add a language path | `addPath($path, $prepend = false)` | normalizes and adds a unique path |
-| Remove a language path | `removePath($path)` | normalizes the path before matching it |
-| Inspect language paths | `getPaths()` | returns paths in merge order |
-| Reset language data | `clear()` | removes loaded messages and all language paths; locales are retained |
+| Add a language path | `addPath($path, $prepend = false, $namespace = '')` | normalizes and adds a unique path |
+| Remove a language path | `removePath($path, $namespace = '')` | removes the path from the selected namespace |
+| Inspect language paths | `getPaths($namespace = '')` | returns paths in merge order, defaulting to application paths |
+| Reset language data | `clear()` | removes loaded messages and all language paths while keeping locales |
 
 ## Framework usage
 

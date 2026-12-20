@@ -62,6 +62,7 @@ use Fyre\Utility\Path;
 use Fyre\View\CellRegistry;
 use Fyre\View\HelperRegistry;
 use Fyre\View\TemplateLocator;
+use InvalidArgumentException;
 use Override;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -229,6 +230,10 @@ class Engine extends Container
                     ->addNamespace('App\Models')
             )
             ->singleton(
+                PluginRegistry::class,
+                fn(): PluginRegistry => $this->build(PluginRegistry::class, ['app' => $this])
+            )
+            ->singleton(
                 PolicyRegistry::class,
                 fn(): PolicyRegistry => $this->build(PolicyRegistry::class)
                     ->addNamespace('App\Policies')
@@ -294,6 +299,21 @@ class Engine extends Container
             ->singleton(UploadedFileFactoryInterface::class, UploadedFileFactory::class)
             ->singleton(UriFactory::class)
             ->singleton(UriFactoryInterface::class, UriFactory::class);
+    }
+
+    /**
+     * Registers a plugin once per application.
+     *
+     * @param class-string<Plugin> $className The plugin class name.
+     * @return static The Engine instance.
+     *
+     * @throws InvalidArgumentException If the plugin class is invalid or its name is already in use.
+     */
+    public function addPlugin(string $className): static
+    {
+        $this->use(PluginRegistry::class)->add($className);
+
+        return $this;
     }
 
     /**

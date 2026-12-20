@@ -61,6 +61,11 @@ class Container implements ContainerInterface
     protected static Container|null $instance = null;
 
     /**
+     * @var array<string, list<Closure>>
+     */
+    protected array $afterResolvingCallbacks = [];
+
+    /**
      * @var string[]
      */
     protected array $aliasStack = [];
@@ -130,6 +135,26 @@ class Container implements ContainerInterface
         if ($bind) {
             $this->instance(self::class, $this);
         }
+    }
+
+    /**
+     * Runs a callback for each new resolution of an alias.
+     *
+     * If a shared instance already exists, the callback also runs immediately.
+     *
+     * @param string $alias The alias.
+     * @param Closure $callback The callback receiving the resolved value.
+     * @return static The Container instance.
+     */
+    public function afterResolving(string $alias, Closure $callback): static
+    {
+        if (isset($this->instances[$alias])) {
+            $callback($this->instances[$alias]);
+        }
+
+        $this->afterResolvingCallbacks[$alias][] = $callback;
+
+        return $this;
     }
 
     /**
@@ -356,6 +381,10 @@ class Container implements ContainerInterface
      */
     public function instance(string $alias, mixed $instance): mixed
     {
+        if (($this->instances[$alias] ?? null) !== $instance) {
+            $this->runAfterResolvingCallbacks($alias, $instance);
+        }
+
         $this->unset($alias);
 
         unset($this->bindings[$alias]);
@@ -384,6 +413,7 @@ class Container implements ContainerInterface
             return $instance;
         }
 
+        $this->runAfterResolvingCallbacks($alias, $instance);
         $this->unset($alias);
 
         $this->instances[$alias] = $instance;
@@ -503,8 +533,10 @@ class Container implements ContainerInterface
             } else {
                 $instance = $this->call($factory, $arguments);
             }
+
+            $this->runAfterResolvingCallbacks($alias, $instance);
         } finally {
-            $dependencies = array_pop($this->dependencyStack);
+            $dependencies = array_pop($this->dependencyStack) ?? [];
             array_pop($this->aliasStack);
         }
 
@@ -683,6 +715,19 @@ class Container implements ContainerInterface
         $arguments = array_merge($positionalArguments, array_values($unmatchedArguments));
 
         return array_merge($dependencies, $arguments);
+    }
+
+    /**
+     * Runs the callbacks registered for a resolved alias.
+     *
+     * @param string $alias The alias.
+     * @param mixed $instance The resolved value.
+     */
+    protected function runAfterResolvingCallbacks(string $alias, mixed $instance): void
+    {
+        foreach ($this->afterResolvingCallbacks[$alias] ?? [] as $callback) {
+            $callback($instance);
+        }
     }
 
     /**

@@ -156,7 +156,7 @@ $helperRegistry->addNamespace('Plugin\Helpers');
 
 For a name such as `Breadcrumbs`, namespaces are searched in registration order for `{Namespace}\BreadcrumbsHelper`, followed by the built-in `Fyre\View\Helpers` namespace. The first subclass of `Helper` wins, and successful and failed lookups are cached by name.
 
-If namespaces or classes change in a long-running process, call `clear()` and then re-register the required namespaces. Clearing the registry removes both its lookup cache and every configured namespace.
+Changing namespaces clears cached lookups. If classes change under the same namespace in a long-running process, call `clear()` and re-register the required namespaces.
 
 Helper names are not case-normalized. Match the class short name to avoid case-sensitive autoloader failures.
 

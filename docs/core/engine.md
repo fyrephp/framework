@@ -59,6 +59,8 @@ On top of the normal container features, `Engine` gives you a ready-to-use appli
 - automatic route loading from `CONFIG/routes.php` when `CONFIG` is defined and the file exists
 - automatic [task registration](../console/scheduling.md) from `CONFIG/schedule.php` when `Schedule` is first resolved and the file exists
 
+Use `addPlugin()` in `boot()` to enable [plugins](plugins.md) for the application. Mount their HTTP routes explicitly with `Router::plugin()` in `config/routes.php`.
+
 ## Creating and sharing the application instance
 
 The skeleton creates and shares the application in `autoload.php`. From an entry point in `public/` or `bin/`, load that file and run the boot method through the container.

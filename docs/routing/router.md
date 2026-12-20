@@ -170,6 +170,8 @@ $router->group(
 );
 ```
 
+Mount a registered [plugin](../core/plugins.md#mount-routes) with `$router->plugin('Blog')`. This creates a group with `prefix: 'blog'` and `as: 'blog.'`. Both options can be overridden. Plugin routes inherit the surrounding group settings and match in registration order.
+
 ## Path placeholders and patterns
 
 Route paths support placeholders using `{name}` syntax:

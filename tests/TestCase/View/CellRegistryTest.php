@@ -56,6 +56,22 @@ final class CellRegistryTest extends TestCase
         );
     }
 
+    public function testFindAfterNamespaceChange(): void
+    {
+        $this->cellRegistry->removeNamespace('Tests\Mock\Cells');
+
+        $this->assertNull(
+            $this->cellRegistry->find('Test')
+        );
+
+        $this->cellRegistry->addNamespace('Tests\Mock\Cells');
+
+        $this->assertSame(
+            'Tests\Mock\Cells\TestCell',
+            $this->cellRegistry->find('Test')
+        );
+    }
+
     public function testFindInvalid(): void
     {
         $this->assertNull(

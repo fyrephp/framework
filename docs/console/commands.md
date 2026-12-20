@@ -71,7 +71,7 @@ The `help` and `h` option keys are reserved for command help. The global `--vers
 Command input follows a few simple rules:
 
 - `--name value` and `--name=value` are both supported
-- options without a value are treated as `true`
+- options without a value are treated as `true` for boolean flags. An optional string or numeric option supplied without a value stops execution with an error
 - `-o value` is supported when the option key is a single character
 - unknown named options produce an error
 - close matches are suggested, but never substituted, for unknown commands and option names
@@ -123,11 +123,13 @@ Options:
 
 #### `db:migrate`
 
-Runs all pending migrations.
+Runs pending application migrations by default.
 
 Options:
 
 - `db` (`string`): connection key (default: `ConnectionManager::DEFAULT`)
+- `plugin` (`string`) selects one plugin by name
+- `all` (`bool`) includes the application and plugins that registered migrations. See [plugin migration order and rollback limits](../database/migrations.md#plugin-migrations).
 - `lockExpires` (`int`): migration lock lifetime in seconds (default: `300`)
 - `dryRun` (`bool`): display the ordered `up` plan without executing migrations (default: `false`)
 
@@ -155,6 +157,8 @@ Rolls back previously applied migrations.
 Options:
 
 - `db` (`string`): connection key (default: `ConnectionManager::DEFAULT`)
+- `plugin` (`string`) selects one plugin by name
+- `all` (`bool`) includes the application and plugins that registered migrations. See [plugin migration order and rollback limits](../database/migrations.md#plugin-migrations).
 - `batches` (`int|null`): number of batches to roll back (default: `1`)
 - `steps` (`int|null`): number of migrations to roll back (default: `null`)
 - `lockExpires` (`int`): migration lock lifetime in seconds (default: `300`)
@@ -180,6 +184,8 @@ Displays every discovered or recorded migration with its status and batch. A sta
 Options:
 
 - `db` (`string`): connection key (default: `ConnectionManager::DEFAULT`)
+- `plugin` (`string`) selects one plugin by name
+- `all` (`bool`) includes the application and plugins that registered migrations. See [plugin migration order and rollback limits](../database/migrations.md#plugin-migrations).
 
 ```bash
 ./bin/fyre db:status --db=default
@@ -470,7 +476,7 @@ Supported metadata keys:
 - constructor injection is a good place for shared services and `$this->io`
 - `run()` parameters are a good place for per-invocation command input
 
-If you add new namespaces after commands have already been discovered, call `clear()`, re-add the namespaces you want, and run discovery again.
+Adding or removing a namespace clears the cached command list. The next lookup discovers commands from the updated namespaces.
 
 ## Behavior notes
 

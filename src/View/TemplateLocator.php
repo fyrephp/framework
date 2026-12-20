@@ -4,10 +4,10 @@ declare(strict_types=1);
 namespace Fyre\View;
 
 use Fyre\Core\Traits\DebugTrait;
+use Fyre\Core\Traits\ResourcePathsTrait;
 use Fyre\Utility\Path;
 
-use function array_splice;
-use function in_array;
+use function explode;
 use function is_file;
 use function realpath;
 use function rtrim;
@@ -26,6 +26,7 @@ use const DIRECTORY_SEPARATOR;
 class TemplateLocator
 {
     use DebugTrait;
+    use ResourcePathsTrait;
 
     public const CELLS_FOLDER = 'cells';
 
@@ -36,43 +37,11 @@ class TemplateLocator
     protected const FILE_EXTENSION = '.php';
 
     /**
-     * @var string[]
-     */
-    protected array $paths = [];
-
-    /**
-     * Adds a path for loading templates.
-     *
-     * @param string $path The path.
-     * @return static The TemplateLocator.
-     */
-    public function addPath(string $path): static
-    {
-        $path = Path::resolve($path);
-
-        if (!in_array($path, $this->paths, true)) {
-            $this->paths[] = $path;
-        }
-
-        return $this;
-    }
-
-    /**
      * Clears all paths.
      */
     public function clear(): void
     {
         $this->paths = [];
-    }
-
-    /**
-     * Returns the paths.
-     *
-     * @return string[] The paths.
-     */
-    public function getPaths(): array
-    {
-        return $this->paths;
     }
 
     /**
@@ -91,11 +60,25 @@ class TemplateLocator
             return null;
         }
 
+        if (str_contains($name, '::')) {
+            [$namespace, $name] = explode('::', $name, 2);
+
+            $paths = $this->getPaths($namespace);
+
+            if ($namespace === '' || $paths === []) {
+                return null;
+            }
+
+            $paths = [...$this->getOverridePaths($namespace), ...$paths];
+        } else {
+            $paths = $this->getPaths();
+        }
+
         if (!str_ends_with($name, static::FILE_EXTENSION)) {
             $name .= static::FILE_EXTENSION;
         }
 
-        foreach ($this->paths as $path) {
+        foreach ($paths as $path) {
             $rootPath = realpath($path);
 
             if ($rootPath === false) {
@@ -118,27 +101,5 @@ class TemplateLocator
         }
 
         return null;
-    }
-
-    /**
-     * Removes a path.
-     *
-     * @param string $path The path to remove.
-     * @return static The TemplateLocator.
-     */
-    public function removePath(string $path): static
-    {
-        $path = Path::resolve($path);
-
-        foreach ($this->paths as $i => $otherPath) {
-            if ($otherPath !== $path) {
-                continue;
-            }
-
-            array_splice($this->paths, $i, 1);
-            break;
-        }
-
-        return $this;
     }
 }

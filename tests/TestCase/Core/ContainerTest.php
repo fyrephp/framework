@@ -164,6 +164,134 @@ final class ContainerTest extends TestCase
         ];
     }
 
+    public function testAfterResolving(): void
+    {
+        $this->container->singleton(Service::class);
+
+        $resolved = [];
+
+        $this->container->afterResolving(Service::class, static function(Service $service) use (&$resolved): void {
+            $resolved[] = $service;
+        });
+
+        $this->assertCount(0, $resolved);
+
+        $service = $this->container->use(Service::class);
+
+        $this->assertSame(
+            $service,
+            $this->container->get(Service::class)
+        );
+
+        $this->assertArraysAreIdentical([$service], $resolved);
+    }
+
+    public function testAfterResolvingAlias(): void
+    {
+        $this->container->bind('service', Service::class);
+
+        $resolved = [];
+
+        $this->container->afterResolving('service', static function(Service $service) use (&$resolved): void {
+            $resolved[] = $service;
+        });
+
+        $this->container->use(Service::class);
+
+        $this->assertCount(0, $resolved);
+
+        $first = $this->container->use('service');
+        $second = $this->container->use('service');
+
+        $this->assertArraysAreIdentical([$first, $second], $resolved);
+    }
+
+    public function testAfterResolvingExistingInstance(): void
+    {
+        $first = $this->container->build(Service::class);
+        $this->container->instance(Service::class, $first);
+
+        $resolved = [];
+
+        $this->container->afterResolving(Service::class, static function(Service $service) use (&$resolved): void {
+            $resolved[] = $service;
+        });
+
+        $this->assertArraysAreIdentical([$first], $resolved);
+
+        $second = $this->container->build(Service::class);
+        $this->container->replaceInstance(Service::class, $second);
+
+        $this->assertArraysAreIdentical([$first, $second], $resolved);
+    }
+
+    public function testAfterResolvingFailure(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Configuration failed.');
+
+        $this->container->singleton(Service::class);
+
+        $failed = null;
+
+        $this->container->afterResolving(
+            Service::class,
+            static function(Service $service) use (&$failed): void {
+                if ($failed === null) {
+                    $failed = $service;
+
+                    throw new RuntimeException('Configuration failed.');
+                }
+            }
+        );
+
+        try {
+            $this->container->use(Service::class);
+        } finally {
+            $this->assertNotSame(
+                $failed,
+                $this->container->use(Service::class)
+            );
+        }
+    }
+
+    public function testAfterResolvingOrder(): void
+    {
+        $calls = [];
+
+        $this->container->afterResolving(Service::class, static function() use (&$calls): void {
+            $calls[] = 'first';
+        });
+
+        $this->container->afterResolving(Service::class, static function() use (&$calls): void {
+            $calls[] = 'second';
+        });
+
+        $service = $this->container->build(Service::class);
+        $this->container->instance(Service::class, $service);
+
+        $this->assertArraysAreIdentical(['first', 'second'], $calls);
+    }
+
+    public function testAfterResolvingScoped(): void
+    {
+        $this->container->scoped(Service::class);
+
+        $first = $this->container->use(Service::class);
+
+        $resolved = [];
+
+        $this->container->afterResolving(Service::class, static function(Service $service) use (&$resolved): void {
+            $resolved[] = $service;
+        });
+
+        $this->container->clearScoped();
+
+        $second = $this->container->use(Service::class);
+
+        $this->assertArraysAreIdentical([$first, $second], $resolved);
+    }
+
     public function testBuild(): void
     {
         $service = $this->container->build(Service::class);

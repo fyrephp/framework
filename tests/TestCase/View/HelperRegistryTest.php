@@ -56,6 +56,22 @@ final class HelperRegistryTest extends TestCase
         );
     }
 
+    public function testFindAfterNamespaceChange(): void
+    {
+        $this->helperRegistry->removeNamespace('Tests\Mock\Helpers');
+
+        $this->assertNull(
+            $this->helperRegistry->find('Test')
+        );
+
+        $this->helperRegistry->addNamespace('Tests\Mock\Helpers');
+
+        $this->assertSame(
+            'Tests\Mock\Helpers\TestHelper',
+            $this->helperRegistry->find('Test')
+        );
+    }
+
     public function testFindInvalid(): void
     {
         $this->assertNull(

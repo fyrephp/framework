@@ -174,6 +174,9 @@ See [Cache](cache/index.md), [Sessions](http/sessions.md), [Logging](logging/ind
 
 ## Apply database migrations
 
+If an existing `fyre__migrations` table lacks the `plugin` column,
+[upgrade migration history](database/migrations.md#upgrading-migration-history) before running `db:status` or a dry run.
+
 Inspect and apply migrations from a single deployment process rather than from every web or
 worker process:
 

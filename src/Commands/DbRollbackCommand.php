@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Fyre\Commands;
 
+use Fyre\Commands\Traits\MigrationCommandTrait;
 use Fyre\Console\Command;
 use Fyre\Console\Console;
 use Fyre\DB\ConnectionManager;
@@ -18,6 +19,8 @@ use function sprintf;
  */
 class DbRollbackCommand extends Command
 {
+    use MigrationCommandTrait;
+
     #[Override]
     protected readonly string|null $alias = 'db:rollback';
 
@@ -50,6 +53,14 @@ class DbRollbackCommand extends Command
             'as' => 'boolean',
             'default' => false,
         ],
+        'plugin' => [
+            'help' => 'Select a registered plugin instead of the application.',
+        ],
+        'all' => [
+            'help' => 'Include the application and all registered plugins.',
+            'as' => 'boolean',
+            'default' => false,
+        ],
     ];
 
     /**
@@ -75,6 +86,8 @@ class DbRollbackCommand extends Command
      * @param int|null $steps The number of steps to rollback.
      * @param int $lockExpires The migration lock lifetime in seconds.
      * @param bool $dryRun Whether to display the rollback plan without executing it.
+     * @param string|null $plugin The plugin name.
+     * @param bool $all Whether to include the application and all registered plugins.
      * @return int|null The exit code.
      */
     public function run(
@@ -82,18 +95,41 @@ class DbRollbackCommand extends Command
         int|null $batches = 1,
         int|null $steps = null,
         int $lockExpires = 300,
-        bool $dryRun = false
+        bool $dryRun = false,
+        string|null $plugin = null,
+        bool $all = false
     ): int|null {
-        $connection = $this->connectionManager->use($db);
+        return $this->runMigrations(
+            $db,
+            $plugin,
+            $all,
+            $this->rollback(?, $batches, $steps, $lockExpires, $dryRun),
+            reverse: true
+        );
+    }
 
-        $migrationRunner = $this->migrationRunner->setConnection($connection);
-
+    /**
+     * Rolls back migrations or displays the plan.
+     *
+     * @param string|null $plugin The plugin name, or null for the application.
+     * @param int|null $batches The number of batches to rollback.
+     * @param int|null $steps The number of steps to rollback.
+     * @param int $lockExpires The migration lock lifetime in seconds.
+     * @param bool $dryRun Whether to display the rollback plan without executing it.
+     */
+    protected function rollback(
+        string|null $plugin,
+        int|null $batches,
+        int|null $steps,
+        int $lockExpires,
+        bool $dryRun
+    ): void {
         if (!$dryRun) {
-            $migrationRunner
+            $this->migrationRunner
                 ->setLockExpires($lockExpires)
-                ->rollback($batches, $steps);
+                ->rollback($batches, $steps, $plugin);
 
-            $count = $migrationRunner->getLastMigrationCount();
+            $count = $this->migrationRunner->getLastMigrationCount();
 
             if ($count === 0) {
                 $this->io->info('No migrations to roll back.');
@@ -104,15 +140,15 @@ class DbRollbackCommand extends Command
                 ) |> $this->io->success(...);
             }
 
-            return static::CODE_SUCCESS;
+            return;
         }
 
-        $migrations = $migrationRunner->getRollbackMigrations($batches, $steps);
+        $migrations = $this->migrationRunner->getRollbackMigrations($batches, $steps, $plugin);
 
         if ($migrations === []) {
             $this->io->info('No migrations to roll back.');
 
-            return static::CODE_SUCCESS;
+            return;
         }
 
         $data = [];
@@ -121,7 +157,5 @@ class DbRollbackCommand extends Command
         }
 
         $this->io->table($data, ['Migration', 'Action']);
-
-        return static::CODE_SUCCESS;
     }
 }

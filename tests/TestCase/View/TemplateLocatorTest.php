@@ -6,6 +6,7 @@ namespace Tests\TestCase\View;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Utility\Path;
 use Fyre\View\TemplateLocator;
+use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\TestCase;
 
@@ -39,6 +40,38 @@ final class TemplateLocatorTest extends TestCase
         );
     }
 
+    public function testAddPathInvalidNamespace(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid resource namespace `../Blog`.');
+
+        $this->templateLocator->addPath('tests/templates', namespace: '../Blog');
+    }
+
+    public function testAddPathNamespace(): void
+    {
+        $this->templateLocator
+            ->addPath('tests/templates', namespace: 'Blog')
+            ->addPath('tests/templates', namespace: 'Blog');
+
+        $this->assertArraysAreIdentical(
+            [],
+            $this->templateLocator->getPaths()
+        );
+
+        $this->assertArraysAreIdentical(
+            [Path::resolve('tests/templates')],
+            $this->templateLocator->getPaths('Blog')
+        );
+
+        $this->templateLocator->clear();
+
+        $this->assertArraysAreIdentical(
+            [],
+            $this->templateLocator->getPaths('Blog')
+        );
+    }
+
     public function testDebug(): void
     {
         $this->assertContains(
@@ -64,6 +97,37 @@ final class TemplateLocatorTest extends TestCase
         $this->assertSame(
             realpath('tests/templates/test/deep/test.php'),
             $this->templateLocator->locate('deep/test', 'test')
+        );
+    }
+
+    public function testLocateNamespace(): void
+    {
+        $this->templateLocator->addPath('tests/templates', namespace: 'Blog');
+
+        $this->assertSame(
+            realpath('tests/templates/elements/deep/test.php'),
+            $this->templateLocator->locate('Blog::deep/test', TemplateLocator::ELEMENTS_FOLDER)
+        );
+
+        $this->assertNull(
+            $this->templateLocator->locate('Blog::../../src/functions')
+        );
+
+        $this->assertNull(
+            $this->templateLocator->locate('elements/deep/test')
+        );
+    }
+
+    public function testLocateNamespaceMissing(): void
+    {
+        $this->templateLocator->addPath('tests/templates');
+
+        $this->assertNull(
+            $this->templateLocator->locate('Blog::test/template')
+        );
+
+        $this->assertNull(
+            $this->templateLocator->locate('::test/template')
         );
     }
 

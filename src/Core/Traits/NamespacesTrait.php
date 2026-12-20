@@ -33,6 +33,7 @@ trait NamespacesTrait
 
         if (!in_array($namespace, $this->namespaces, true)) {
             $this->namespaces[] = $namespace;
+            $this->clearNamespaceCache();
         }
 
         return $this;
@@ -44,6 +45,7 @@ trait NamespacesTrait
     public function clearNamespaces(): void
     {
         $this->namespaces = [];
+        $this->clearNamespaceCache();
     }
 
     /**
@@ -87,9 +89,16 @@ trait NamespacesTrait
             }
 
             array_splice($this->namespaces, $i, 1);
+            $this->clearNamespaceCache();
+
             break;
         }
 
         return $this;
     }
+
+    /**
+     * Clears cached lookups when the registered namespaces change.
+     */
+    protected function clearNamespaceCache(): void {}
 }

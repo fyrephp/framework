@@ -180,10 +180,12 @@ Register one or more base paths using `TemplateLocator::addPath()`:
 ```php
 $templateLocator = new TemplateLocator();
 $templateLocator->addPath('/path/to/app/templates');
-$templateLocator->addPath('/path/to/plugin/templates');
+$templateLocator->addPath('/path/to/blog/templates', namespace: 'Blog');
 ```
 
-The locator also provides `removePath()` to remove one path, `getPaths()` to inspect the lookup order, and `clear()` to remove every configured path.
+Use `$view->render('Blog::posts/index')` to select the named path. The locator checks `templates/plugins/Blog/posts/index.php` in the application before `templates/posts/index.php` in the package. [Plugins](../core/plugins.md#templates-and-translations) can register named paths in `boot()`. Unqualified names only search application paths.
+
+Use `getPaths('Blog')` to inspect the named paths and `removePath($path, namespace: 'Blog')` to remove one. Omitting the namespace selects the application paths. Use `clear()` to remove all paths.
 
 ### Folders and file names
 

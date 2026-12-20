@@ -68,7 +68,6 @@ class CellRegistry
     public function clear(): void
     {
         $this->clearNamespaces();
-        $this->cells = [];
     }
 
     /**
@@ -84,6 +83,14 @@ class CellRegistry
         }
 
         return $this->cells[$name] = $this->locate($name);
+    }
+
+    /**
+     * Clears cached lookups when the registered namespaces change.
+     */
+    protected function clearNamespaceCache(): void
+    {
+        $this->cells = [];
     }
 
     /**

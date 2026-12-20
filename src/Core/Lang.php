@@ -5,14 +5,15 @@ namespace Fyre\Core;
 
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
+use Fyre\Core\Traits\ResourcePathsTrait;
 use Fyre\Utility\Arr;
 use Fyre\Utility\Path;
 use MessageFormatter;
 
 use function array_filter;
+use function array_map;
 use function array_pop;
 use function array_replace_recursive;
-use function array_splice;
 use function array_unshift;
 use function explode;
 use function file_exists;
@@ -21,6 +22,7 @@ use function in_array;
 use function is_string;
 use function locale_canonicalize;
 use function locale_get_default;
+use function str_contains;
 use function strtok;
 use function strtolower;
 
@@ -31,6 +33,7 @@ class Lang
 {
     use DebugTrait;
     use MacroTrait;
+    use ResourcePathsTrait;
 
     protected string|null $defaultLocale = null;
 
@@ -42,11 +45,6 @@ class Lang
     protected string|null $locale = null;
 
     /**
-     * @var string[]
-     */
-    protected array $paths = [];
-
-    /**
      * Constructs a Lang.
      *
      * @param Config $config The Config.
@@ -54,31 +52,6 @@ class Lang
     public function __construct(Config $config)
     {
         $this->defaultLocale = $config->get('App.defaultLocale');
-    }
-
-    /**
-     * Adds a language path.
-     *
-     * Paths are searched and merged in the order returned by {@see Lang::getPaths()}.
-     * When multiple paths define the same key, later paths win (due to merge order).
-     *
-     * @param string $path The path to add.
-     * @param bool $prepend Whether to prepend the path.
-     * @return static The Lang instance.
-     */
-    public function addPath(string $path, bool $prepend = false): static
-    {
-        $path = Path::resolve($path);
-
-        if (!in_array($path, $this->paths, true)) {
-            if ($prepend) {
-                array_unshift($this->paths, $path);
-            } else {
-                $this->paths[] = $path;
-            }
-        }
-
-        return $this;
     }
 
     /**
@@ -138,38 +111,6 @@ class Lang
     }
 
     /**
-     * Returns the paths.
-     *
-     * @return string[] The paths.
-     */
-    public function getPaths(): array
-    {
-        return $this->paths;
-    }
-
-    /**
-     * Removes a path.
-     *
-     * @param string $path The path to remove.
-     * @return static The Lang instance.
-     */
-    public function removePath(string $path): static
-    {
-        $path = Path::resolve($path);
-
-        foreach ($this->paths as $i => $otherPath) {
-            if ($otherPath !== $path) {
-                continue;
-            }
-
-            array_splice($this->paths, $i, 1);
-            break;
-        }
-
-        return $this;
-    }
-
-    /**
      * Sets the default locale.
      *
      * @param string|null $locale The locale.
@@ -197,6 +138,14 @@ class Lang
         $this->lang = [];
 
         return $this;
+    }
+
+    /**
+     * Clears loaded translations when the resource paths change.
+     */
+    protected function clearPathCache(): void
+    {
+        $this->lang = [];
     }
 
     /**
@@ -251,13 +200,35 @@ class Lang
      */
     protected function load(string $file): array
     {
+        $namespace = '';
+
+        if (str_contains($file, '::')) {
+            [$namespace, $file] = explode('::', $file, 2);
+
+            if ($namespace === '') {
+                return [];
+            }
+        }
+
+        $paths = $this->getPaths($namespace);
+
+        if ($paths === []) {
+            return [];
+        }
+
         $file .= '.php';
         $locales = $this->getLocales();
 
         $lang = [];
         foreach ($locales as $locale) {
-            foreach ($this->paths as $path) {
-                $filePath = Path::join($path, $locale, $file);
+            $folders = array_map(Path::join(?, $locale), $paths);
+
+            if ($namespace !== '') {
+                $folders = [...$folders, ...$this->getOverridePaths($namespace, $locale)];
+            }
+
+            foreach ($folders as $folder) {
+                $filePath = Path::join($folder, $file);
 
                 if (!file_exists($filePath)) {
                     continue;

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Fyre\Commands;
 
+use Fyre\Commands\Traits\MigrationCommandTrait;
 use Fyre\Console\Command;
 use Fyre\Console\Console;
 use Fyre\DB\ConnectionManager;
@@ -18,6 +19,8 @@ use function sprintf;
  */
 class DbMigrateCommand extends Command
 {
+    use MigrationCommandTrait;
+
     #[Override]
     protected readonly string|null $alias = 'db:migrate';
 
@@ -37,6 +40,14 @@ class DbMigrateCommand extends Command
         ],
         'dryRun' => [
             'help' => 'Display the migration plan without executing it.',
+            'as' => 'boolean',
+            'default' => false,
+        ],
+        'plugin' => [
+            'help' => 'Select a registered plugin instead of the application.',
+        ],
+        'all' => [
+            'help' => 'Include the application and all registered plugins.',
             'as' => 'boolean',
             'default' => false,
         ],
@@ -63,20 +74,40 @@ class DbMigrateCommand extends Command
      * @param string $db The connection key.
      * @param int $lockExpires The migration lock lifetime in seconds.
      * @param bool $dryRun Whether to display the migration plan without executing it.
+     * @param string|null $plugin The plugin name.
+     * @param bool $all Whether to include the application and all registered plugins.
      * @return int|null The exit code.
      */
-    public function run(string $db, int $lockExpires = 300, bool $dryRun = false): int|null
+    public function run(
+        string $db,
+        int $lockExpires = 300,
+        bool $dryRun = false,
+        string|null $plugin = null,
+        bool $all = false
+    ): int|null {
+        return $this->runMigrations(
+            $db,
+            $plugin,
+            $all,
+            $this->migrate(?, $lockExpires, $dryRun)
+        );
+    }
+
+    /**
+     * Applies pending migrations or displays the plan.
+     *
+     * @param string|null $plugin The plugin name, or null for the application.
+     * @param int $lockExpires The migration lock lifetime in seconds.
+     * @param bool $dryRun Whether to display the migration plan without executing it.
+     */
+    protected function migrate(string|null $plugin, int $lockExpires, bool $dryRun): void
     {
-        $connection = $this->connectionManager->use($db);
-
-        $migrationRunner = $this->migrationRunner->setConnection($connection);
-
         if (!$dryRun) {
-            $migrationRunner
+            $this->migrationRunner
                 ->setLockExpires($lockExpires)
-                ->migrate();
+                ->migrate($plugin);
 
-            $count = $migrationRunner->getLastMigrationCount();
+            $count = $this->migrationRunner->getLastMigrationCount();
 
             if ($count === 0) {
                 $this->io->info('No pending migrations.');
@@ -87,15 +118,15 @@ class DbMigrateCommand extends Command
                 ) |> $this->io->success(...);
             }
 
-            return static::CODE_SUCCESS;
+            return;
         }
 
-        $migrations = $migrationRunner->getPendingMigrations();
+        $migrations = $this->migrationRunner->getPendingMigrations($plugin);
 
         if ($migrations === []) {
             $this->io->info('No pending migrations.');
 
-            return static::CODE_SUCCESS;
+            return;
         }
 
         $data = [];
@@ -104,7 +135,5 @@ class DbMigrateCommand extends Command
         }
 
         $this->io->table($data, ['Migration', 'Action']);
-
-        return static::CODE_SUCCESS;
     }
 }

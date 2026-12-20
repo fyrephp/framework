@@ -25,10 +25,12 @@ class MigrationHistory
      *
      * @param Connection $connection The Connection.
      * @param MigrationsPreset $migrationsPreset The MigrationsPreset.
+     * @param string $plugin The plugin name, or an empty string for the application.
      */
     public function __construct(
         protected Connection $connection,
-        protected MigrationsPreset $migrationsPreset
+        protected MigrationsPreset $migrationsPreset,
+        protected string $plugin = ''
     ) {}
 
     /**
@@ -47,6 +49,7 @@ class MigrationHistory
             ->values([
                 [
                     'batch' => $batch,
+                    'plugin' => $this->plugin,
                     'migration' => $name,
                 ],
             ])
@@ -67,6 +70,7 @@ class MigrationHistory
         return $this->connection
             ->select()
             ->from(MigrationsPreset::TABLE)
+            ->where(['plugin' => $this->plugin])
             ->orderBy([
                 'batch' => 'DESC',
                 'id' => 'DESC',
@@ -106,6 +110,7 @@ class MigrationHistory
             ->delete()
             ->from(MigrationsPreset::TABLE)
             ->where([
+                'plugin' => $this->plugin,
                 'migration' => $name,
             ])
             ->execute();
@@ -128,6 +133,7 @@ class MigrationHistory
                     ->max('batch'),
             ])
             ->from(MigrationsPreset::TABLE)
+            ->where(['plugin' => $this->plugin])
             ->execute()
             ->fetch()['last_batch'] ?? 0;
 

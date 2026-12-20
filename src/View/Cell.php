@@ -14,9 +14,11 @@ use ReflectionMethod;
 use RuntimeException;
 use Stringable;
 
+use function explode;
 use function method_exists;
 use function preg_replace;
 use function sprintf;
+use function str_contains;
 
 /**
  * Provides a base class for view cells.
@@ -134,11 +136,18 @@ abstract class Cell implements Stringable
         $template = $this->template;
 
         if ($template === null) {
-            $file = Str::snake($this->action);
-            $template = Path::join($cell, $file);
+            $template = Str::snake($this->action) |> Path::join($cell, ?);
         }
 
-        $filePath = $this->templateLocator->locate($template, TemplateLocator::CELLS_FOLDER);
+        if (str_contains($template, '::')) {
+            [$namespace, $name] = explode('::', $template, 2);
+
+            $file = $namespace.'::'.Path::join(TemplateLocator::CELLS_FOLDER, $name);
+        } else {
+            $file = Path::join(TemplateLocator::CELLS_FOLDER, $template);
+        }
+
+        $filePath = $this->templateLocator->locate($file);
 
         if (!$filePath) {
             throw new RuntimeException(sprintf(
@@ -149,7 +158,7 @@ abstract class Cell implements Stringable
 
         $this->parentView->dispatchEvent('Cell.beforeRender', ['filePath' => $filePath]);
 
-        $content = Path::join(TemplateLocator::CELLS_FOLDER, $template) |> $this->getView()->render(...);
+        $content = $this->getView()->render($file);
 
         $event = $this->parentView->dispatchEvent('Cell.afterRender', ['filePath' => $filePath, 'content' => $content]);
 

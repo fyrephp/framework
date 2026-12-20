@@ -25,6 +25,11 @@ class EntityLocator
     use NamespacesTrait;
 
     /**
+     * @var array<string, class-string<Entity>>
+     */
+    protected array $aliases = [];
+
+    /**
      * @var class-string<Entity>
      */
     protected string $defaultEntityClass = Entity::class;
@@ -48,8 +53,8 @@ class EntityLocator
      */
     public function clear(): void
     {
+        $this->aliases = [];
         $this->clearNamespaces();
-        $this->entities = [];
     }
 
     /**
@@ -101,6 +106,7 @@ class EntityLocator
      */
     public function map(string $alias, string $entityClass): static
     {
+        $this->aliases[$alias] = $entityClass;
         $this->entities[$alias] = $entityClass;
 
         return $this;
@@ -117,6 +123,14 @@ class EntityLocator
         $this->defaultEntityClass = $defaultEntityClass;
 
         return $this;
+    }
+
+    /**
+     * Keeps explicit mappings when the lookup namespaces change.
+     */
+    protected function clearNamespaceCache(): void
+    {
+        $this->entities = $this->aliases;
     }
 
     /**

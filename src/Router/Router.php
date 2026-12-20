@@ -8,6 +8,7 @@ use DateTimeInterface;
 use Fyre\Core\Attributes\SensitiveProperty;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
+use Fyre\Core\PluginRegistry;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
 use Fyre\Http\Exceptions\ForbiddenException;
@@ -21,6 +22,7 @@ use Fyre\Router\Routes\ClosureRoute;
 use Fyre\Router\Routes\ControllerRoute;
 use Fyre\Router\Routes\RedirectRoute;
 use Fyre\Utility\EnumHelper;
+use Fyre\Utility\Str;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UriInterface;
 use Psr\Http\Server\MiddlewareInterface;
@@ -679,6 +681,25 @@ class Router
             $as,
             $signed,
             bindingCallbacks: $bindingCallbacks
+        );
+    }
+
+    /**
+     * Mounts a plugin's routes inside a route group.
+     *
+     * @param string $name The registered plugin name.
+     * @param string|null $prefix The path prefix, defaulting to the plugin name in kebab case.
+     * @param string|null $as The alias prefix, defaulting to the kebab-case plugin name followed by a dot.
+     */
+    public function plugin(string $name, string|null $prefix = null, string|null $as = null): void
+    {
+        $plugin = $this->container->use(PluginRegistry::class)->use($name);
+        $slug = Str::kebab($name);
+
+        $this->group(
+            $plugin->routes(...),
+            prefix: $prefix ?? $slug,
+            as: $as ?? $slug.'.'
         );
     }
 

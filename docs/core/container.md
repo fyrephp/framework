@@ -12,6 +12,7 @@ Most applications work through [Engine](engine.md), but the underlying container
   - [Build a new object with `build()`](#build-a-new-object-with-build)
   - [Call code with `call()`](#call-code-with-call)
 - [Bindings and lifetimes](#bindings-and-lifetimes)
+- [Configure resolved services](#configure-resolved-services)
 - [Managing container state](#managing-container-state)
 - [Dependency resolution](#dependency-resolution)
 - [Contextual attributes](#contextual-attributes)
@@ -124,6 +125,22 @@ $container->replaceInstance(ServerRequest::class, $request);
 ```
 
 If the alias is scoped, `clearScoped()` removes that replacement and the next resolution uses the preserved binding again.
+
+## Configure resolved services
+
+Use `afterResolving()` to configure a service without forcing the container to create it. For example, a [plugin](plugins.md) can supply extra templates while leaving the application's template paths in place.
+
+```php
+use Fyre\View\TemplateLocator;
+
+$container->afterResolving(TemplateLocator::class, static function(TemplateLocator $templates): void {
+    $templates->addPath(__DIR__.'/templates', namespace: 'Blog');
+});
+```
+
+If the container already holds a shared instance, the callback runs immediately. Each fresh resolution of the same alias runs the callbacks in registration order. Reading a cached instance skips them. Clearing a scope keeps the callbacks for the next resolution.
+
+`instance()` and `replaceInstance()` also run the callbacks when you supply a different instance. A direct `build()` bypasses callbacks for the class being built.
 
 ## Managing container state
 

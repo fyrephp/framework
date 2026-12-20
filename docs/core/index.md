@@ -16,6 +16,7 @@ Core covers the services most applications start with: the application container
 ## Pages in this section
 
 - [Engine](engine.md) - build your application around framework defaults and shared services
+- [Plugins](plugins.md) - register package services, routes and discovery paths
 - [Loader](loader.md) - bootstrap autoload data and tell the framework where namespaces live
 - [Container](container.md) - resolve services, build objects, and call code with dependency injection
 - [Contextual attributes](contextual-attributes.md) - inject values such as route arguments, the current user, or keyed services

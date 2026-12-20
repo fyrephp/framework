@@ -18,6 +18,7 @@
             <exclude>tests/TestCase/Cache/RedisTest.php</exclude>
             <exclude>tests/TestCase/Commands/DbLockCommandTest.php</exclude>
             <exclude>tests/TestCase/Commands/DbMigrationCommandTest.php</exclude>
+            <exclude>tests/TestCase/Commands/DbPluginMigrationCommandTest.php</exclude>
             <exclude>tests/TestCase/Commands/DbQueueCommandTest.php</exclude>
             <exclude>tests/TestCase/Commands/Make/MakeFixtureTest.php</exclude>
             <exclude>tests/TestCase/Commands/Make/MakeModelTest.php</exclude>
@@ -121,6 +122,7 @@
             <directory>tests/TestCase/ORM/Sqlite</directory>
             <directory>tests/TestCase/Queue/Sqlite</directory>
             <directory>tests/TestCase/View/Helpers/Form/Context/Sqlite</directory>
+            <file>tests/TestCase/Commands/DbPluginMigrationCommandTest.php</file>
             <file>tests/TestCase/Commands/DbQueueCommandTest.php</file>
             <file>tests/TestCase/Commands/Make/MakeFixtureTest.php</file>
             <file>tests/TestCase/Commands/Make/MakeModelTest.php</file>

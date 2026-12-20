@@ -46,7 +46,7 @@ use const SORT_NATURAL;
  * Resolves and runs console commands.
  *
  * Commands are discovered by scanning configured namespaces for `*Command.php` files and reflecting their
- * default `alias`, `description`, and `options` values. The resolved command list is cached until cleared.
+ * default `alias`, `description`, and `options` values. Changing namespaces clears the cache.
  *
  * Events:
  * - `Command.buildCommands` is dispatched after discovery so the command list can be modified.
@@ -91,7 +91,7 @@ class CommandRunner
     /**
      * Returns all available commands.
      *
-     * Note: The command list is cached after it is first built.
+     * Note: Changing the registered namespaces clears the cached command list.
      *
      * @return array<string, CommandData> The available commands.
      */
@@ -114,7 +114,6 @@ class CommandRunner
     public function clear(): void
     {
         $this->clearNamespaces();
-        $this->commands = null;
     }
 
     /**
@@ -287,6 +286,11 @@ class CommandRunner
                         $this->inflector->dasherize($key),
                         $value ? 'true' : 'false'
                     ) |> $this->io->error(...);
+
+                    if (!$data['required']) {
+                        return Command::CODE_ERROR;
+                    }
+
                     $value = null;
                 }
 
@@ -323,6 +327,14 @@ class CommandRunner
         $this->dispatchEvent('Command.afterExecute', ['options' => $options, 'result' => $result], $instance);
 
         return $result;
+    }
+
+    /**
+     * Clears cached lookups when the registered namespaces change.
+     */
+    protected function clearNamespaceCache(): void
+    {
+        $this->commands = null;
     }
 
     /**

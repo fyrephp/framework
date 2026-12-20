@@ -8,6 +8,7 @@ Migration classes describe the change with [Forge](forge.md). `MigrationRunner` 
 
 - [Write a migration](#write-a-migration)
 - [Discover migrations](#discover-migrations)
+- [Plugin migrations](#plugin-migrations)
 - [Inspect plans and status](#inspect-plans-and-status)
   - [Pending migrations](#pending-migrations)
   - [Rollback migrations](#rollback-migrations)
@@ -86,7 +87,50 @@ A discovered migration must:
 
 The migration name is the short class name after `Migration_`; `Migration_20240201_CreateRoles` is recorded as `20240201_CreateRoles`.
 
-Migrations are naturally sorted by that name. If more than one discovered class produces the same migration name, the later discovery replaces the earlier one.
+Migrations are naturally sorted by name. Within a migration namespace list, a later discovery replaces an earlier one with the same name. Changing the list clears the discovery cache.
+
+## Plugin migrations
+
+Migration commands operate on the application by default. Use `--plugin` to select one [registered plugin](../core/plugins.md) or `--all` to include the application and every plugin that registered a migration namespace. These options are mutually exclusive.
+
+```bash
+./bin/fyre db:status --all
+./bin/fyre db:migrate --plugin=Blog --dry-run
+./bin/fyre db:migrate --plugin=Blog
+./bin/fyre db:rollback --plugin=Blog
+```
+
+A plugin opts in by registering its migration namespace in `boot()`.
+
+```php
+use Fyre\DB\Migration\MigrationRunner;
+
+$app->afterResolving(MigrationRunner::class, function(MigrationRunner $runner): void {
+    $runner->addPluginNamespace($this->getName(), $this->getNamespace().'\Migrations');
+});
+```
+
+Use `addPluginNamespace()` to register one or more namespaces under a plugin name. Each plugin keeps a separate history. Additions refresh discovery for that plugin. Calling `addNamespace()` on the application runner adds classes to the application's own history.
+
+Each plugin has its own migration history and batch numbers on the selected connection. The application and two plugins can each have a `Migration_1_CreatePosts` class. The database tables that those classes modify are still shared.
+
+`db:migrate --all` runs application migrations first, followed by plugins in registration order. `db:rollback --all` reverses this order. **Rollback limits apply separately to each history.** Preview `db:rollback --all --dry-run` before executing it. Each operation takes the same connection-wide lock.
+
+Select a plugin for each call with the optional `plugin` argument. Omitting it selects the application, even immediately after a plugin migration.
+
+```php
+$pending = $runner->getPendingMigrations(plugin: 'Blog');
+$runner->migrate(plugin: 'Blog');
+
+$blogStatus = $runner->getStatus(plugin: 'Blog');
+$appStatus = $runner->getStatus();
+
+$blogHistory = $runner->getHistory(plugin: 'Blog')->all();
+```
+
+Use the same argument with `getMigrations()`, `getRollbackMigrations()` and `rollback()`. For example, `$runner->rollback(steps: 1, plugin: 'Blog')` rolls back the most recent migration for Blog. `getLastMigrationCount()` describes the last operation on the runner.
+
+`getPluginNames()` lists the registered migration groups. Passing a plugin with no registered migration namespace throws `InvalidArgumentException`.
 
 ## Inspect plans and status
 
@@ -153,7 +197,7 @@ It does not claim to preview SQL. Migrations can run arbitrary PHP, inspect live
 
 ## Apply migrations
 
-Run all pending migrations from the console:
+Run pending application migrations from the console:
 
 ```bash
 ./bin/fyre db:migrate
@@ -202,9 +246,9 @@ If a selected migration implementation is missing, rollback throws a `DbExceptio
 
 Actual migrate and rollback operations use the same database-backed lock. The execution sequence is:
 
-1. Initialize the `fyre__migrations` and `fyre__locks` framework tables if required.
+1. Initialize `fyre__locks` if required.
 2. Acquire the migration lock without waiting.
-3. Recompute the migration plan.
+3. Initialize or upgrade `fyre__migrations` and recompute the migration plan.
 4. Refresh the lease before the first migration and after each migration.
 5. Release the lock in a `finally` block.
 
@@ -227,9 +271,9 @@ All database commands accept `--db` and default to the `default` connection.
 
 | Command | Options | Behavior |
 | --- | --- | --- |
-| `db:migrate` | `--db`, `--lock-expires=300`, `--dry-run` | apply all pending migrations or print the `up` plan |
-| `db:rollback` | `--db`, `--batches=1`, `--steps`, `--lock-expires=300`, `--dry-run` | roll back history or print the `down` plan |
-| `db:status` | `--db` | display migration, `up`/`down`/`missing` status, and batch |
+| `db:migrate` | `--db`, `--plugin`, `--all`, `--lock-expires=300`, `--dry-run` | apply all pending migrations or print the `up` plan |
+| `db:rollback` | `--db`, `--plugin`, `--all`, `--batches=1`, `--steps`, `--lock-expires=300`, `--dry-run` | roll back history or print the `down` plan |
+| `db:status` | `--db`, `--plugin`, `--all` | display migration, `up`/`down`/`missing` status, and batch |
 | `db:lock:setup` | `--db` | create lock storage if it is not initialized |
 | `db:lock:purge` | `--db` | delete lock rows whose expiry is at or before the database's current time |
 
@@ -243,7 +287,7 @@ See [Console Commands](../console/commands.md) for the general command syntax an
 
 ## Migration history
 
-Each connection stores applied migrations in `fyre__migrations` with `id`, `batch`, `migration`, and `timestamp` columns.
+Each connection uses a single `fyre__migrations` table. The unique key covers `plugin` and `migration`. Application entries use an empty plugin name. Keep plugin names stable across deployments because the name identifies the history.
 
 Migration history reads are safe before setup:
 
@@ -251,9 +295,23 @@ Migration history reads are safe before setup:
 - `getNextBatch()` returns `1` when the table does not exist.
 - `add()` ensures the table exists before recording a migration.
 - `delete()` returns without changing schema when the table does not exist.
-- `checkTable()` explicitly initializes migration history for execution.
+- `checkTable()` creates or upgrades the history table.
 
 `all()` orders history by batch descending and then ID descending, which is the rollback order used by the runner.
+
+### Upgrading migration history
+
+If your existing `fyre__migrations` table lacks the `plugin` column, upgrade it before running `db:status`, using `--dry-run` or reading history from PHP. These operations are read-only and require the new schema.
+
+`db:migrate` and `db:rollback` upgrade the table under the migration lock before applying or reverting migrations. To upgrade only the history table, run this once per connection while no migrations are running.
+
+```php
+use Fyre\DB\Migration\MigrationRunner;
+
+app(MigrationRunner::class)->getHistory()->checkTable();
+```
+
+Existing rows keep their IDs, names and batch numbers and belong to the application. If you previously registered a package namespace as application migrations, review those entries before switching to plugin migrations to avoid running the same changes twice.
 
 ## Behavior notes
 

@@ -206,6 +206,54 @@ final class LangTest extends TestCase
         );
     }
 
+    public function testGetNamespace(): void
+    {
+        $this->lang
+            ->addPath('tests/lang/dir1')
+            ->addPath('tests/lang/dir2', namespace: 'Blog');
+
+        $this->assertSame(
+            'Value',
+            $this->lang->get('test.value')
+        );
+
+        $this->assertSame(
+            'Alternate',
+            $this->lang->get('Blog::test.value')
+        );
+
+        $this->assertNull(
+            $this->lang->get('Blog::test.fallback')
+        );
+
+        $this->assertNull(
+            $this->lang->get('Missing::test.value')
+        );
+    }
+
+    public function testGetNamespaceLocale(): void
+    {
+        $this->lang
+            ->setLocale('en_AU')
+            ->addPath('tests/lang/dir1', namespace: 'Blog')
+            ->addPath('tests/lang/dir2', namespace: 'Blog');
+
+        $this->assertSame(
+            'Localized',
+            $this->lang->get('Blog::test.value')
+        );
+
+        $this->assertSame(
+            'Fallback',
+            $this->lang->get('Blog::test.fallback')
+        );
+
+        $this->assertSame(
+            'This is a test',
+            $this->lang->get('Blog::test.message', ['test'])
+        );
+    }
+
     public function testGetPathFallback(): void
     {
         $this->lang->addPath('tests/lang/dir1');
@@ -255,6 +303,29 @@ final class LangTest extends TestCase
         $this->assertSame(
             $this->lang,
             $this->lang->removePath('tests/lang/dir1')
+        );
+    }
+
+    public function testRemovePathNamespace(): void
+    {
+        $this->lang
+            ->addPath('tests/lang/dir1')
+            ->addPath('tests/lang/dir1', namespace: 'Blog');
+
+        $this->assertSame(
+            'Value',
+            $this->lang->get('Blog::test.value')
+        );
+
+        $this->lang->removePath('tests/lang/dir1', namespace: 'Blog');
+
+        $this->assertNull(
+            $this->lang->get('Blog::test.value')
+        );
+
+        $this->assertSame(
+            'Value',
+            $this->lang->get('test.value')
         );
     }
 
