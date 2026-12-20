@@ -240,6 +240,15 @@ class FileCacher extends Cacher
     }
 
     /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function supportsSharedLocks(): bool
+    {
+        return true;
+    }
+
+    /**
      * Reads a cache entry.
      *
      * @param resource $handle The file handle.

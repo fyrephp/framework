@@ -18,6 +18,8 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 - Add [signed routes](docs/routing/url-generation.md#signed-urls) with automatic URL signing, optional expiry and signature checks during routing.
 - Add a [Pagination helper](docs/view/helpers.md#pagination-helper) for page links, cursors and sorting.
 - Add [`cache:clear`](docs/cache/index.md#clearing-entries) to clear a named cache using its handler's configured restrictions.
+- Add [task scheduling](docs/console/scheduling.md) for console commands and queued jobs with `schedule:list`, `schedule:run` and optional shared cache locks.
+- Add [`QueueManager::enqueue()`](docs/queue/index.md#pushing-jobs) to report whether the queue accepted a job.
 
 ### Fixed
 

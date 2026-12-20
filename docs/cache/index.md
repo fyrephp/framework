@@ -251,6 +251,8 @@ try {
 
 Call `refresh()` during long-running manual work to extend a lock's lifetime. It succeeds only while this object still owns the lock.
 
+Call `supportsSharedLocks()` to check whether the handler can coordinate workers using a shared backend. Custom handlers default to `false` and must opt in before [scheduled tasks](../console/scheduling.md#prevent-overlapping-runs) can use them for overlap protection.
+
 Lock scope depends on the handler:
 
 | Handler | Coordination scope |
@@ -287,6 +289,7 @@ Lock scope depends on the handler:
 | `tags($tags)` | create a tagged cache wrapper |
 | `invalidateTag($tag)` / `invalidateTags($tags)` | make tagged entries stale |
 | `lock($key, $expires = 30)` | create an owner-specific lock |
+| `supportsSharedLocks()` | check whether the handler supports locks across workers |
 | `synchronized($key, $callback, $expires = 30, $wait = 0)` | run a callback while holding a lock |
 
 `TaggedCacher` supports the normal `get()`, `set()`, `delete()`, and `remember()` operations within its tag namespace. Calling `tags()` on it returns a new wrapper with the additional tags merged in.

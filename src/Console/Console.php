@@ -3,10 +3,12 @@ declare(strict_types=1);
 
 namespace Fyre\Console;
 
+use Closure;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
 use Fyre\Core\Traits\StaticMacroTrait;
 use NumberFormatter;
+use RuntimeException;
 
 use function array_is_list;
 use function array_keys;
@@ -78,6 +80,8 @@ class Console
     protected const TOTAL_STEPS = 10;
 
     protected static NumberFormatter $percentFormatter;
+
+    protected bool $interactive = true;
 
     protected int|null $lastStep = null;
 
@@ -310,9 +314,15 @@ class Console
      * Note: When no input stream is available, an empty string is returned.
      *
      * @return string The input text.
+     *
+     * @throws RuntimeException If console input is disabled.
      */
     public function input(): string
     {
+        if (!$this->interactive) {
+            throw new RuntimeException('Console input is disabled.');
+        }
+
         if (!is_resource($this->input)) {
             return '';
         }
@@ -466,6 +476,26 @@ class Console
     public function warning(string $text, int $color = self::YELLOW, int|null $background = null, int $style = 0): void
     {
         $this->write($text, $color, $background, $style);
+    }
+
+    /**
+     * Runs a callback with console input disabled.
+     *
+     * @template T
+     *
+     * @param Closure(): T $callback The callback.
+     * @return T The callback result.
+     */
+    public function withoutInput(Closure $callback): mixed
+    {
+        $interactive = $this->interactive;
+        $this->interactive = false;
+
+        try {
+            return $callback();
+        } finally {
+            $this->interactive = $interactive;
+        }
     }
 
     /**

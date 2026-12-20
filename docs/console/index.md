@@ -17,11 +17,12 @@ Inside a command, use [Console I/O](console.md) for styled output, tables, progr
 
 ## Console overview
 
-The console tools revolve around three classes:
+The console tools revolve around four classes:
 
 - `Fyre\Console\CommandRunner` runs commands by alias or from an `argv` array
 - `Fyre\Console\Command` is the base class for your commands
 - `Fyre\Console\Console` handles output, prompts, tables, and progress indicators
+- `Fyre\Scheduling\Schedule` registers recurring commands and queued jobs
 
 If you are writing a command class, extend `Fyre\Console\Command`, define an alias and options, and use `$this->io` for terminal I/O.
 
@@ -29,6 +30,7 @@ If you are writing a command class, extend `Fyre\Console\Command`, define an ali
 
 - [Console Commands](commands.md) - running built-in commands, using `make:*`, and creating custom commands
 - [Console I/O](console.md) - prompts, styled output, tables, and progress indicators
+- [Task Scheduling](scheduling.md) - recurring commands, queued jobs and overlap protection
 
 ## Related
 

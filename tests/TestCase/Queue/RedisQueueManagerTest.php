@@ -10,6 +10,7 @@ use Fyre\Queue\QueueManager;
 use Override;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
+use Tests\Mock\Jobs\MockJob;
 
 use function getenv;
 
@@ -63,6 +64,13 @@ final class RedisQueueManagerTest extends TestCase
                 'reservations' => '[WeakMap]',
             ],
             $data
+        );
+    }
+
+    public function testEnqueueExpiredJob(): void
+    {
+        $this->assertFalse(
+            $this->queueManager->enqueue(MockJob::class, options: ['before' => 1])
         );
     }
 

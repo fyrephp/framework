@@ -10,6 +10,7 @@ Use console commands to run framework tasks such as migrations and queue workers
   - [Database commands](#database-commands)
   - [Queue commands](#queue-commands)
   - [Routing commands](#routing-commands)
+  - [Scheduling commands](#scheduling-commands)
   - [Make commands](#make-commands)
 - [Writing custom commands](#writing-custom-commands)
   - [Creating a command](#creating-a-command)
@@ -98,7 +99,7 @@ The command runs without prompting. Check the handler settings before clearing s
 
 #### `db:lock:purge`
 
-Removes expired database lock rows. Expired rows are not removed automatically, but they do not prevent their lock names from being acquired again. Run this command manually or on a schedule for housekeeping. If lock storage has not been initialized, the command exits successfully without creating it.
+Removes expired database lock rows. Expired rows are not removed automatically, but they do not prevent their lock names from being acquired again. Run this command manually or [on a schedule](scheduling.md#schedule-a-command) for housekeeping. If lock storage has not been initialized, the command exits successfully without creating it.
 
 Options:
 
@@ -280,6 +281,24 @@ Shows the route that matches an HTTP method and URL without checking signatures,
 ```
 
 The command returns exit code `1` if no route matches. If the path matches a different method, the error lists the allowed methods.
+
+### Scheduling commands
+
+#### `schedule:list`
+
+Lists each [scheduled task](scheduling.md) with its time zone and next run time. This loads `config/schedule.php` without running tasks or acquiring locks.
+
+```bash
+./bin/fyre schedule:list
+```
+
+#### `schedule:run`
+
+Runs commands and dispatches jobs due in the current minute. Set up [one cron entry](scheduling.md#schedule-a-command) to invoke it every minute. The command continues after individual failures and returns exit code `1` if any task failed.
+
+```bash
+./bin/fyre schedule:run
+```
 
 ### Make commands
 

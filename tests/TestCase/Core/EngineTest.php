@@ -10,6 +10,7 @@ use Fyre\Core\Loader;
 use Fyre\Event\Event;
 use Fyre\Http\MiddlewareQueue;
 use Fyre\Router\Router;
+use Fyre\Scheduling\Schedule;
 use Override;
 use PHPUnit\Framework\TestCase;
 
@@ -51,6 +52,16 @@ final class EngineTest extends TestCase
             'https://test.com/',
             $this->app->use(Router::class)->getBaseUri()
         );
+    }
+
+    public function testSchedule(): void
+    {
+        $schedule = $this->app->use(Schedule::class);
+        $tasks = $schedule->getTasks();
+
+        $this->assertSame($schedule, $this->app->use(Schedule::class));
+        $this->assertArrayHasKey('db:lock:purge', $tasks);
+        $this->assertSame('Australia/Brisbane', $tasks['db:lock:purge']->getTimeZone());
     }
 
     #[Override]

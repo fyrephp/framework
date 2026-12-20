@@ -221,6 +221,15 @@ class MemcachedCacher extends Cacher
     }
 
     /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function supportsSharedLocks(): bool
+    {
+        return true;
+    }
+
+    /**
      * Returns memcached stats.
      *
      * @return array<string, mixed>|null The memcached stats for the configured server or null if unavailable.

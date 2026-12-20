@@ -90,6 +90,27 @@ class QueueManager
     }
 
     /**
+     * Pushes a job and reports whether the queue accepted it.
+     *
+     * @param class-string $className The job class.
+     * @param array<string, mixed> $arguments The job arguments.
+     * @param array<string, mixed> $options The job options.
+     * @return bool Whether the job was accepted.
+     *
+     * @throws InvalidArgumentException If the queue config is not valid.
+     */
+    public function enqueue(string $className, array $arguments = [], array $options = []): bool
+    {
+        $options['className'] = $className;
+        $options['arguments'] = $arguments;
+
+        $message = new Message($options);
+        $config = $message->getConfig();
+
+        return $this->use($config['config'])->push($message);
+    }
+
+    /**
      * Returns the handler config.
      *
      * @param string|null $key The config key.
@@ -138,13 +159,7 @@ class QueueManager
      */
     public function push(string $className, array $arguments = [], array $options = []): static
     {
-        $options['className'] = $className;
-        $options['arguments'] = $arguments;
-
-        $message = new Message($options);
-        $config = $message->getConfig();
-
-        $this->use($config['config'])->push($message);
+        $this->enqueue($className, $arguments, $options);
 
         return $this;
     }

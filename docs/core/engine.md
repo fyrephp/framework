@@ -57,6 +57,7 @@ On top of the normal container features, `Engine` gives you a ready-to-use appli
 - common managers, registries, and framework services already registered in the container
 - namespace and path defaults for discovery features such as commands, models, policies, templates, and migrations
 - automatic route loading from `CONFIG/routes.php` when `CONFIG` is defined and the file exists
+- automatic [task registration](../console/scheduling.md) from `CONFIG/schedule.php` when `Schedule` is first resolved and the file exists
 
 ## Creating and sharing the application instance
 

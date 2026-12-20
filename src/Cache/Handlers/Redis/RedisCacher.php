@@ -259,6 +259,15 @@ class RedisCacher extends Cacher
 
     /**
      * {@inheritDoc}
+     */
+    #[Override]
+    public function supportsSharedLocks(): bool
+    {
+        return true;
+    }
+
+    /**
+     * {@inheritDoc}
      *
      * Note: Only scalar types, arrays, objects, and null are supported.
      */

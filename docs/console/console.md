@@ -113,6 +113,7 @@ The convenience methods accept the same optional color, background, and style ar
 | Method | Purpose |
 | --- | --- |
 | `input()` | read one line from stdin |
+| `withoutInput($callback)` | run a callback and reject attempts to read input with a `RuntimeException` |
 | `prompt($text)` | display a prompt and read a value |
 | `confirm($text, $default = true)` | ask a yes/no question |
 | `choice($text, $options, $default = null)` | select a value from a list |

@@ -43,6 +43,7 @@ use Fyre\Router\Middleware\RouterMiddleware;
 use Fyre\Router\Middleware\SubstituteBindingsMiddleware;
 use Fyre\Router\RouteLocator;
 use Fyre\Router\Router;
+use Fyre\Scheduling\Schedule;
 use Fyre\Security\ContentSecurityPolicy;
 use Fyre\Security\CsrfProtection;
 use Fyre\Security\Encryption\EncryptionManager;
@@ -249,6 +250,19 @@ class Engine extends Container
                 }
 
                 return $router;
+            })
+            ->singleton(Schedule::class, function(): Schedule {
+                $schedule = $this->build(Schedule::class);
+
+                if (defined('CONFIG')) {
+                    $schedulePath = Path::join(CONFIG, 'schedule.php');
+
+                    if (file_exists($schedulePath)) {
+                        require $schedulePath;
+                    }
+                }
+
+                return $schedule;
             })
             ->singleton(SchemaRegistry::class)
             ->singleton(

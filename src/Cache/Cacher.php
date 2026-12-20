@@ -231,6 +231,16 @@ abstract class Cacher implements CacheInterface
     }
 
     /**
+     * Checks whether locks can coordinate workers using the same cache backend.
+     *
+     * @return bool Whether the handler supports shared locks.
+     */
+    public function supportsSharedLocks(): bool
+    {
+        return false;
+    }
+
+    /**
      * Executes a callback while holding a cache lock.
      *
      * @template T

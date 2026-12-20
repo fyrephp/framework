@@ -12,6 +12,7 @@ use Fyre\Queue\QueueManager;
 use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\TestCase;
+use Tests\Mock\Jobs\MockJob;
 use Tests\Mock\Queue\TestQueue;
 
 use function class_uses;
@@ -85,6 +86,28 @@ final class QueueManagerTest extends TestCase
             $options,
             $this->queueManager->getConfig('reports')
         );
+    }
+
+    public function testEnqueue(): void
+    {
+        $accepted = $this->queueManager->enqueue(MockJob::class, ['test' => 42], [
+            'config' => 'other',
+            'queue' => 'reports',
+        ]);
+
+        $this->assertTrue($accepted);
+        $this->assertTrue($this->queueManager->isLoaded('other'));
+        $this->assertFalse($this->queueManager->isLoaded());
+
+        $messages = TestQueue::getMessages();
+
+        $this->assertCount(1, $messages);
+
+        $config = $messages[0]->getConfig();
+
+        $this->assertSame(MockJob::class, $config['className']);
+        $this->assertSame(['test' => 42], $config['arguments']);
+        $this->assertSame('reports', $config['queue']);
     }
 
     public function testGetConfig(): void
@@ -171,6 +194,16 @@ final class QueueManagerTest extends TestCase
             MacroTrait::class,
             class_uses(Queue::class)
         );
+    }
+
+    public function testPush(): void
+    {
+        $this->assertSame(
+            $this->queueManager,
+            $this->queueManager->push(MockJob::class, ['test' => 1])
+        );
+
+        $this->assertCount(1, TestQueue::getMessages());
     }
 
     public function testSetConfig(): void
@@ -277,5 +310,11 @@ final class QueueManagerTest extends TestCase
         ]);
 
         $this->queueManager = $container->use(QueueManager::class);
+    }
+
+    #[Override]
+    protected function tearDown(): void
+    {
+        TestQueue::resetMessages();
     }
 }

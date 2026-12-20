@@ -177,6 +177,8 @@ $queues->push(SearchIndexJob::class, [
 ]);
 ```
 
+`QueueManager::push()` returns the manager for chaining. Use `QueueManager::enqueue()` with the same arguments to get a boolean result. A handler can reject a duplicate or expired message without raising an error.
+
 To call a method other than `run`, set the `method` option:
 
 ```php
@@ -283,7 +285,6 @@ For event listening patterns, see [Events](../events/index.md).
 
 - `delay` and `expires` are converted into absolute `after` and `before` timestamps when the `Message` is created.
 - Invalid messages are skipped and emit `Queue.invalid`; expired messages are dropped silently.
-- `QueueManager::push()` does not return whether the handler accepted the message, so uniqueness or expiry can prevent enqueueing without raising an error.
 - `Message::shouldRetry()` increments the retry counter, so call it only once for a given failure.
 - `maxRetries` includes the initial execution, so a value of `5` permits the initial attempt and up to four retries.
 - An integer `backoff` applies to every retry. An array applies successive delays and reuses its final value when there are more retries than values.
