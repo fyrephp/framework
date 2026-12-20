@@ -127,7 +127,7 @@ abstract class Storage
     abstract public function modifiedTime(string $key): int;
 
     /**
-     * Copies a file and deletes the source only after a successful write.
+     * Moves a file without deleting a concurrent replacement of the source.
      *
      * @param string $source The source key.
      * @param string $destination The destination key.
@@ -136,15 +136,7 @@ abstract class Storage
      * @throws InvalidArgumentException If both keys are the same.
      * @throws StorageException If the file cannot be moved.
      */
-    public function move(string $source, string $destination, bool $overwrite = true): void
-    {
-        if ($source === $destination) {
-            throw new InvalidArgumentException('Source and destination keys must be different.');
-        }
-
-        $this->copy($source, $destination, $overwrite);
-        $this->delete($source);
-    }
+    abstract public function move(string $source, string $destination, bool $overwrite = true): void;
 
     /**
      * Reads an entire file.

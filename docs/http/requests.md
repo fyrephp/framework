@@ -117,7 +117,7 @@ $key = $file->storeTo(
 );
 ```
 
-Invalid options throw `InvalidArgumentException`. Upload errors, oversized files, disallowed types and storage failures throw `RuntimeException`. Apply any format-specific checks your application needs, such as decoding and resizing avatars before serving them.
+Invalid options throw `InvalidArgumentException`. Both methods throw `RuntimeException` if `ext-fileinfo` is unavailable, the upload failed, the file is too large, the type is disallowed or storage fails. Apply any format-specific checks your application needs, such as decoding and resizing avatars before serving them.
 
 When replacing the upload collection with `withUploadedFiles()`, every leaf value must implement `UploadedFileInterface`.
 

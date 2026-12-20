@@ -10,6 +10,7 @@ use Fyre\Core\Traits\MacroTrait;
 use Fyre\Http\Session\Exceptions\SessionException;
 use Fyre\Http\Session\Handlers\FileSessionHandler;
 use Fyre\Utility\Arr;
+use Fyre\Utility\Path;
 use InvalidArgumentException;
 use SessionHandlerInterface;
 use SessionUpdateTimestampHandlerInterface;
@@ -18,6 +19,7 @@ use function array_replace_recursive;
 use function array_splice;
 use function ini_get;
 use function ini_set;
+use function is_a;
 use function is_string;
 use function is_subclass_of;
 use function session_destroy;
@@ -116,6 +118,13 @@ class Session
                 SessionHandlerInterface::class,
                 SessionUpdateTimestampHandlerInterface::class
             ));
+        }
+
+        if (
+            is_a($options['className'], FileSessionHandler::class, true) &&
+            !Path::isValidLocalPath($this->config['path'])
+        ) {
+            throw new InvalidArgumentException('Invalid session path.');
         }
 
         $options['expires'] ??= $this->config['expires'];

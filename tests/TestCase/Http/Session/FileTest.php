@@ -182,6 +182,13 @@ final class FileTest extends TestCase
         }
     }
 
+    public function testOpenInvalidPath(): void
+    {
+        $this->assertFalse(
+            $this->handler->open("sessions\0invalid", '')
+        );
+    }
+
     public function testOperationLocksAreReleased(): void
     {
         $id = $this->session->id();

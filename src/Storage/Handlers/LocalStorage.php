@@ -8,6 +8,7 @@ use Fyre\Core\Attributes\SensitiveProperty;
 use Fyre\Http\Stream;
 use Fyre\Storage\Exceptions\StorageException;
 use Fyre\Storage\Storage;
+use Fyre\Utility\Path;
 use InvalidArgumentException;
 use Override;
 use Psr\Http\Message\StreamInterface;
@@ -29,7 +30,6 @@ use function fwrite;
 use function is_dir;
 use function is_file;
 use function is_link;
-use function is_string;
 use function link;
 use function mkdir;
 use function random_bytes;
@@ -37,7 +37,7 @@ use function realpath;
 use function rename;
 use function rtrim;
 use function sprintf;
-use function str_contains;
+use function stat;
 use function substr;
 use function unlink;
 
@@ -66,8 +66,8 @@ class LocalStorage extends Storage
 
         $path = $this->config['path'] ?? null;
 
-        if (!is_string($path) || $path === '' || str_contains($path, "\0") || str_contains($path, '://')) {
-            throw new InvalidArgumentException('A local storage path is required.');
+        if (!Path::isValidLocalPath($path)) {
+            throw new InvalidArgumentException('Invalid local storage path.');
         }
 
         static::createDirectory($path);
@@ -154,24 +154,46 @@ class LocalStorage extends Storage
     #[Override]
     public function move(string $source, string $destination, bool $overwrite = true): void
     {
-        if (!$overwrite || $source === $destination) {
-            parent::move($source, $destination, $overwrite);
-
-            return;
+        if ($source === $destination) {
+            throw new InvalidArgumentException('Source and destination keys must be different.');
         }
 
         $from = $this->filePath($source);
         $to = $this->resolvePath($destination);
+        $directory = dirname($to);
 
-        dirname($to) |> static::createDirectory(...);
+        static::createDirectory($directory);
 
-        if (!@rename($from, $to)) {
+        if (!$overwrite && file_exists($to)) {
             throw new StorageException(sprintf(
-                'Failed to move file `%s` to `%s`.',
-                $source,
+                'Failed to publish file `%s`.',
                 $destination
             ));
         }
+
+        $file = @stat($from);
+        $folder = @stat($directory);
+
+        // A rename between hard links to the same inode succeeds without moving the file.
+        if (
+            $overwrite &&
+            $file !== false &&
+            $folder !== false &&
+            $file['dev'] === $folder['dev'] &&
+            $file['nlink'] === 1
+        ) {
+            if (!@rename($from, $to)) {
+                throw new StorageException(sprintf(
+                    'Failed to move file `%s` to `%s`.',
+                    $source,
+                    $destination
+                ));
+            }
+
+            return;
+        }
+
+        $this->moveByCopy($source, $destination, $overwrite);
     }
 
     /**
@@ -282,6 +304,56 @@ class LocalStorage extends Storage
     }
 
     /**
+     * Claims the source before copying so cleanup never unlinks a replacement.
+     *
+     * @param string $source The source key.
+     * @param string $destination The destination key.
+     * @param bool $overwrite Whether to replace an existing file.
+     *
+     * @throws StorageException If the file cannot be moved or restored.
+     */
+    protected function moveByCopy(string $source, string $destination, bool $overwrite): void
+    {
+        $directory = dirname($source);
+        $suffix = random_bytes(16) |> bin2hex(...);
+        $temporaryKey = '.'.$suffix.'.tmp';
+
+        if ($directory !== '.') {
+            $temporaryKey = $directory.'/'.$temporaryKey;
+        }
+
+        $from = $this->filePath($source);
+        $temporaryPath = $this->resolvePath($temporaryKey);
+
+        if (!@rename($from, $temporaryPath)) {
+            throw new StorageException(sprintf(
+                'Failed to move file `%s` to `%s`.',
+                $source,
+                $destination
+            ));
+        }
+
+        try {
+            $this->copy($temporaryKey, $destination, $overwrite);
+        } catch (Throwable $exception) {
+            // Restore only if no other writer has taken the source key.
+            if (!@link($temporaryPath, $from)) {
+                throw new StorageException(sprintf(
+                    'Failed to restore file `%s`. The original is available at `%s`.',
+                    $source,
+                    $temporaryKey
+                ), 0, $exception);
+            }
+
+            $this->delete($temporaryKey);
+
+            throw $exception;
+        }
+
+        $this->delete($temporaryKey);
+    }
+
+    /**
      * Resolves a relative key without following symbolic links.
      *
      * @param string $key The file key.
@@ -366,7 +438,11 @@ class LocalStorage extends Storage
      */
     protected static function createDirectory(string $path): void
     {
-        if (!is_dir($path) && !@mkdir($path, 0700, true) && !is_dir($path)) {
+        if (
+            !is_dir($path) &&
+            !@mkdir($path, 0700, true) &&
+            !is_dir($path)
+        ) {
             throw new StorageException('Failed to create the storage directory.');
         }
     }

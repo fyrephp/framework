@@ -57,6 +57,7 @@ Normalization preserves leading `..` segments in a relative path and discards at
 | `extension(string $path): string` | `PATHINFO_EXTENSION` |
 | `fileName(string $path): string` | `PATHINFO_FILENAME` |
 | `isAbsolute(string $path): bool` | whether the path starts with the current platform separator or a Windows drive plus `\` or `/` |
+| `isValidLocalPath(mixed $path): bool` | whether the value is a non-empty string containing neither a null byte nor `://`. This checks syntax only. |
 | `parse(string $path): array` | native `pathinfo()` result |
 | `format(array $pathInfo): string` | normalized join of the `dirname` and `basename` entries; missing entries become empty strings |
 

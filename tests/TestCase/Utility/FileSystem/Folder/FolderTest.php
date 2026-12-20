@@ -23,6 +23,17 @@ final class FolderTest extends TestCase
     use MoveTestTrait;
     use SizeTestTrait;
 
+    public function testCreateExistingDirectory(): void
+    {
+        new Folder('tmp/test', true);
+
+        $folder = new Folder('tmp/test', true);
+
+        $this->assertTrue(
+            $folder->exists()
+        );
+    }
+
     public function testCreateNew(): void
     {
         $folder = new Folder('tmp/test', true);

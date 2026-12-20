@@ -32,11 +32,13 @@ use function fseek;
 use function ftell;
 use function ftruncate;
 use function fwrite;
+use function is_dir;
 use function is_executable;
 use function is_file;
 use function is_readable;
 use function is_resource;
 use function is_writable;
+use function mkdir;
 use function rewind;
 use function sprintf;
 use function strtok;
@@ -219,8 +221,14 @@ class File
             ));
         }
 
-        if (!$this->folder()->exists()) {
-            $this->folder()->create();
+        $directory = $this->folder()->path();
+
+        if (
+            !is_dir($directory) &&
+            !@mkdir($directory, 0755, true) &&
+            !is_dir($directory)
+        ) {
+            throw ErrorException::forLastError(__FILE__, __LINE__ - 3) ?? new RuntimeException();
         }
 
         $this->touch();

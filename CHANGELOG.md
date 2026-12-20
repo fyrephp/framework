@@ -21,10 +21,14 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 - Add [task scheduling](docs/console/scheduling.md) for console commands and queued jobs with `schedule:list`, `schedule:run` and optional shared cache locks.
 - Add [`QueueManager::enqueue()`](docs/queue/index.md#pushing-jobs) to report whether the queue accepted a job.
 - Add [file storage](docs/storage/index.md) with named handlers, local storage, PSR-7 streams and `UploadedFile::storeTo()`.
+- Add [`Path::isValidLocalPath()`](docs/utilities/paths.md#inspect-and-format) to check local path configuration.
 
 ### Fixed
 
 - Include direct relationship tables in fixture setup and cleanup when `$associated` is explicitly set to `null`.
+- Reject invalid local paths in file cache, logging and session configuration.
+- Avoid reporting a directory creation failure when another process creates the directory first.
+- Throw `RuntimeException` when validating uploads without the Fileinfo extension.
 - Treat file and Redis cache prefixes literally when clearing entries, including `0` and Redis wildcard characters. Require `flushDatabase` to be boolean `true` for an unprefixed Redis flush.
 
 ## 3.0.0 - 2026-12-12

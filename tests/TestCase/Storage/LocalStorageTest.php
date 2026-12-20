@@ -13,11 +13,13 @@ use Fyre\Utility\FileSystem\Folder;
 use Generator;
 use InvalidArgumentException;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\StreamInterface;
 
 use function bin2hex;
+use function link;
 use function random_bytes;
 use function scandir;
 use function symlink;
@@ -38,6 +40,27 @@ final class LocalStorageTest extends TestCase
 
     protected Storage $storage;
 
+    /**
+     * @return array<string, array{array<string, mixed>}>
+     */
+    public static function invalidPathProvider(): array
+    {
+        return [
+            'empty' => [['path' => '']],
+            'missing' => [[]],
+            'non-string' => [['path' => 123]],
+            'null byte' => [['path' => "storage\0files"]],
+            'stream wrapper' => [['path' => 'php://temp']],
+        ];
+    }
+
+    public function testCreatesRootDirectory(): void
+    {
+        $this->assertDirectoryExists(
+            $this->path
+        );
+    }
+
     public function testDirectorySymlink(): void
     {
         $this->expectException(StorageException::class);
@@ -53,6 +76,78 @@ final class LocalStorageTest extends TestCase
             $this->storage->write('link/file', 'contents');
         } finally {
             unlink($link);
+        }
+    }
+
+    public function testExclusiveMovePreservesConcurrentSource(): void
+    {
+        $this->storage->write('source', 'original');
+
+        $storage = $this->getMockBuilder(LocalStorage::class)
+            ->setConstructorArgs([['path' => $this->path]])
+            ->onlyMethods(['readStream'])
+            ->getMock();
+
+        $storage->expects($this->once())
+            ->method('readStream')
+            ->willReturnCallback(function(string $key): StreamInterface {
+                $stream = $this->storage->readStream($key);
+                $this->storage->write('source', 'replacement');
+
+                return $stream;
+            });
+
+        $storage->move('source', 'destination', overwrite: false);
+
+        $this->assertSame(
+            'original',
+            $this->storage->read('destination')
+        );
+        $this->assertSame(
+            'replacement',
+            $this->storage->read('source')
+        );
+        $this->assertSame(
+            ['.', '..', 'destination', 'source'],
+            scandir($this->path)
+        );
+    }
+
+    public function testExclusiveMoveRestoresSourceOnConflict(): void
+    {
+        $this->expectException(StorageException::class);
+        $this->expectExceptionMessageIs(self::EXCLUSIVE_WRITE_MESSAGE);
+
+        $this->storage->write('source', 'original');
+
+        $storage = $this->getMockBuilder(LocalStorage::class)
+            ->setConstructorArgs([['path' => $this->path]])
+            ->onlyMethods(['readStream'])
+            ->getMock();
+
+        $storage->expects($this->once())
+            ->method('readStream')
+            ->willReturnCallback(function(string $key): StreamInterface {
+                $this->storage->write('file', 'concurrent');
+
+                return $this->storage->readStream($key);
+            });
+
+        try {
+            $storage->move('source', 'file', overwrite: false);
+        } finally {
+            $this->assertSame(
+                'original',
+                $this->storage->read('source')
+            );
+            $this->assertSame(
+                'concurrent',
+                $this->storage->read('file')
+            );
+            $this->assertSame(
+                ['.', '..', 'file', 'source'],
+                scandir($this->path)
+            );
         }
     }
 
@@ -117,12 +212,16 @@ final class LocalStorageTest extends TestCase
         }
     }
 
-    public function testInvalidPath(): void
+    /**
+     * @param array<string, mixed> $options
+     */
+    #[DataProvider('invalidPathProvider')]
+    public function testInvalidPath(array $options): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('A local storage path is required.');
+        $this->expectExceptionMessageIs('Invalid local storage path.');
 
-        new LocalStorage(['path' => 'php://temp']);
+        new LocalStorage($options);
     }
 
     #[RequiresPhpExtension('fileinfo')]
@@ -145,6 +244,25 @@ final class LocalStorageTest extends TestCase
         $this->assertSame(
             'contents',
             $this->storage->read('File')
+        );
+    }
+
+    public function testMoveWithHardLinkedDestination(): void
+    {
+        $this->storage->write('source', 'contents');
+
+        if (!@link($this->path.'/source', $this->path.'/destination')) {
+            $this->markTestSkipped('Hard links are unavailable.');
+        }
+
+        $this->storage->move('source', 'destination');
+
+        $this->assertFalse(
+            $this->storage->exists('source')
+        );
+        $this->assertSame(
+            'contents',
+            $this->storage->read('destination')
         );
     }
 

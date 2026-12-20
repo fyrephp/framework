@@ -69,7 +69,11 @@ class GeneratedFile
     {
         $directory = dirname($this->path);
 
-        if (!is_dir($directory) && !mkdir($directory, 0755, true)) {
+        if (
+            !is_dir($directory) &&
+            !@mkdir($directory, 0755, true) &&
+            !is_dir($directory)
+        ) {
             return false;
         }
 

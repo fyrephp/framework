@@ -165,7 +165,7 @@ Handlers are configured under `Session.handler`:
 
 Implemented by `FileSessionHandler`.
 
-Stores one file per session under `Session.path`. The stored filename is `prefix + sessionId`.
+Stores one file per session under `Session.path`. Use a [valid local path](../utilities/paths.md#inspect-and-format). The handler creates the directory when opening the session if needed. The stored filename is `prefix + sessionId`.
 
 On Unix, use a dedicated directory owned by the PHP worker. The handler creates missing directories with mode `0700`.
 

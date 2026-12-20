@@ -34,7 +34,9 @@ return [
 
 The [`storage()` helper](../core/helpers.md) returns the shared `default` handler. Pass a name such as `storage('uploads')` to select another. `Fyre\Storage\StorageManager` builds each handler on first use. Missing configurations and invalid handler classes raise `InvalidArgumentException`.
 
-`LocalStorage` creates missing directories and rejects symbolic links in keys. It stages each write in the destination directory and publishes the complete file by renaming it. Exclusive writes use a hard link, so the filesystem must support hard links for `overwrite: false` and uploads.
+`LocalStorage` requires a [valid local path](../utilities/paths.md#inspect-and-format). Its constructor creates the root directory if needed and resolves it to an absolute path. Writes and moves create missing subdirectories. Keys containing symbolic links are rejected.
+
+`LocalStorage` stages each write in the destination directory and publishes the complete file by renaming it. Exclusive writes use a hard link, so the filesystem must support hard links for `overwrite: false` and uploads.
 
 ## Work with files
 
@@ -57,6 +59,8 @@ $files->delete('reports/latest.csv');
 - `write()`, `writeStream()`, `copy()` and `move()` replace existing files by default. Pass `overwrite: false` to fail with `StorageException` if the destination exists.
 - `modifiedTime()` returns a Unix timestamp. `LocalStorage::mimeType()` uses `ext-fileinfo` to inspect the contents.
 - Use [File and Folder](../utilities/file-system.md) for operations on local paths, such as listing a directory or changing permissions.
+
+When a local move requires a copy, including with `overwrite: false`, the handler first renames the source to a temporary key. This protects any new file written to the source key during the copy. If the copy fails, the handler tries to restore the original. If it cannot do so safely, the `StorageException` message gives the key where you can recover the original.
 
 ## Stream large files
 
@@ -97,8 +101,8 @@ if ($file instanceof UploadedFile && $file->getError() === UPLOAD_ERR_OK) {
 
 Extend `Fyre\Storage\Storage` and set `className` to your class. The container passes the configuration as `$options` and can inject other constructor dependencies. If you define a constructor, pass `$options` to `parent::__construct()`.
 
-Implement `readStream()`, `writeStream()`, `exists()`, `delete()`, `size()`, `mimeType()` and `modifiedTime()`. Call `static::validateKey($key)` before using each key. Report failed operations with `StorageException`. Publish only complete writes and use an atomic create operation for exclusive writes. Checking `exists()` before writing leaves time for a competing writer to create the same file.
+Implement `readStream()`, `writeStream()`, `move()`, `exists()`, `delete()`, `size()`, `mimeType()` and `modifiedTime()`. Call `static::validateKey($key)` before using each key. Report failed operations with `StorageException`. Publish only complete writes and use an atomic create operation for exclusive writes. Checking `exists()` before writing leaves time for a competing writer to create the same file.
 
-The base class implements `read()`, `write()` and `copy()` with streams. Its `move()` copies the file before deleting the source, so both keys may exist if deletion fails. Override these methods when the handler supports a native operation with the same behavior.
+The base class implements `read()`, `write()` and `copy()` with streams. Override these methods when the handler supports a native operation with the same behavior. Implement `move()` using a native move or a way to delete only the version you copied. A separate unconditional delete can remove a concurrent replacement.
 
 Use the [shared storage tests](../../tests/TestCase/Storage/StorageTestTrait.php) with an isolated `$storage` instance for each test. Define the expected error messages in your test class so the assertions match your handler. The [local handler tests](../../tests/TestCase/Storage/LocalStorageTest.php) show the setup and additional filesystem checks.

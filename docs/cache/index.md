@@ -87,7 +87,7 @@ The options below are specific to the built-in handlers under `Fyre\Cache\Handle
 
 Caches values on the filesystem (`Fyre\Cache\Handlers\File\FileCacher`).
 
-Make sure the configured `path` exists or can be created, and is writable by the PHP process.
+Use a [valid local path](../utilities/paths.md#inspect-and-format) that PHP can write to. The file cache creates the directory if needed.
 
 | Option | Type | Default | Purpose |
 | --- | --- | --- | --- |

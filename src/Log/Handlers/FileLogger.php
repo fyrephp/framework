@@ -64,6 +64,7 @@ class FileLogger extends Logger
      * @param array<string, mixed> $options The Logger options.
      *
      * @throws InvalidArgumentException If a file logger option is not valid.
+     * @throws RuntimeException If the log directory cannot be created.
      */
     public function __construct(array $options = [])
     {
@@ -78,9 +79,18 @@ class FileLogger extends Logger
         }
 
         $this->config['path'] ??= Path::join(sys_get_temp_dir(), 'fyre', 'logs');
-        $this->path = Path::resolve($this->config['path']);
 
-        if (!is_dir($this->path) && !mkdir($this->path, 0777, true)) {
+        if (!Path::isValidLocalPath($this->config['path'])) {
+            throw new InvalidArgumentException('Invalid log path.');
+        }
+
+        $this->path = Path::normalize($this->config['path']);
+
+        if (
+            !is_dir($this->path) &&
+            !@mkdir($this->path, 0777, true) &&
+            !is_dir($this->path)
+        ) {
             throw new RuntimeException(sprintf(
                 'Folder `%s` could not be created.',
                 $this->path

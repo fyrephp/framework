@@ -8,6 +8,7 @@ use Fyre\Cache\CacheManager;
 use Fyre\Cache\Cacher;
 use Fyre\Cache\Handlers\File\FileCacher;
 use Fyre\Core\Container;
+use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
@@ -154,6 +155,17 @@ final class FileTest extends TestCase
         $this->assertNull(
             $this->cacher->get('test')
         );
+    }
+
+    public function testInvalidPath(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid cache path.');
+
+        $this->cacheManager->build([
+            'className' => FileCacher::class,
+            'path' => '',
+        ]);
     }
 
     public function testLockFileRemovedOnRelease(): void

@@ -168,6 +168,17 @@ final class FileTest extends TestCase
         ]);
     }
 
+    public function testInvalidPath(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid log path.');
+
+        $this->logger->build([
+            'className' => FileLogger::class,
+            'path' => 'php://temp',
+        ]);
+    }
+
     #[DataProvider('levelProvider')]
     public function testLog(string $level): void
     {

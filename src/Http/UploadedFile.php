@@ -16,6 +16,7 @@ use Throwable;
 
 use function bin2hex;
 use function chmod;
+use function class_exists;
 use function is_dir;
 use function is_string;
 use function is_uploaded_file;
@@ -421,6 +422,10 @@ class UploadedFile implements UploadedFileInterface
             $this->copyStream($source, $target, $maxSize);
             $target->close();
             $target = null;
+
+            if (!class_exists(finfo::class)) {
+                throw new RuntimeException('The fileinfo extension is required to detect MIME types.');
+            }
 
             $type = new finfo(FILEINFO_MIME_TYPE)->file($temporaryPath);
 

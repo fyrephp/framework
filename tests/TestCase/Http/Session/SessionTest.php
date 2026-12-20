@@ -128,6 +128,17 @@ final class SessionTest extends TestCase
         new Session(new Container(), $config);
     }
 
+    public function testInvalidFilePath(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid session path.');
+
+        $config = new Config();
+        $config->set('Session.path', 123);
+
+        new Session(new Container(), $config);
+    }
+
     public function testInvalidHandlerExpiration(): void
     {
         $this->expectException(InvalidArgumentException::class);

@@ -17,6 +17,7 @@ final class PathTest extends TestCase
     use FileNameTestTrait;
     use FormatTestTrait;
     use IsAbsoluteTestTrait;
+    use IsValidLocalPathTestTrait;
     use JoinTestTrait;
     use NormalizeTestTrait;
     use ParseTestTrait;

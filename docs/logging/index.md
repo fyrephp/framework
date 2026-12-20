@@ -97,7 +97,7 @@ These filters are applied by `LogManager::handle()`. Calling PSR-3 methods direc
 
 | Option | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `path` | `string` | `<system temp>/fyre/logs` | directory containing log files |
+| `path` | `string` | `<system temp>/fyre/logs` | [local directory](../utilities/paths.md#inspect-and-format) for log files, created if needed |
 | `file` | `string\|null` | `null` | base file name; `null` uses the log level |
 | `suffix` | `string\|null` | `null` | suffix after the base name; CLI defaults to `-cli` when omitted |
 | `extension` | `string` | `log` | extension without a leading dot; an empty string omits it |

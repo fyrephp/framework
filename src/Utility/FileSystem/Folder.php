@@ -51,8 +51,8 @@ class Folder
     {
         $this->path = Path::resolve($path);
 
-        if ($create && !$this->exists()) {
-            $this->create($permissions);
+        if ($create) {
+            static::createDirectory($this->path, $permissions);
         }
     }
 
@@ -98,9 +98,7 @@ class Folder
 
         $permissions = fileperms($this->path) ?: 0777;
 
-        if (!file_exists($destination) && !is_dir($destination) && !@mkdir($destination, $permissions, true)) {
-            throw ErrorException::forLastError(__FILE__, __LINE__ - 1) ?? new RuntimeException();
-        }
+        static::createDirectory($destination, $permissions);
 
         foreach ($iterator as $item) {
             $filePath = $item->getPathname();
@@ -109,9 +107,7 @@ class Folder
             $permissions = fileperms($filePath) ?: 0777;
 
             if ($item->isDir()) {
-                if (!is_dir($newPath) && !@mkdir($newPath, $permissions, true)) {
-                    throw ErrorException::forLastError(__FILE__, __LINE__ - 1) ?? new RuntimeException();
-                }
+                static::createDirectory($newPath, $permissions);
             } else {
                 if (!$overwrite && file_exists($newPath)) {
                     throw new RuntimeException(sprintf(
@@ -282,5 +278,24 @@ class Folder
         $directory = new RecursiveDirectoryIterator($this->path, RecursiveDirectoryIterator::SKIP_DOTS);
 
         return new RecursiveIteratorIterator($directory, $mode);
+    }
+
+    /**
+     * Creates the directory and any missing parents.
+     *
+     * @param string $path The directory path.
+     * @param int $permissions The permissions.
+     *
+     * @throws ErrorException|RuntimeException If the directory cannot be created.
+     */
+    protected static function createDirectory(string $path, int $permissions): void
+    {
+        if (
+            !is_dir($path) &&
+            !@mkdir($path, $permissions, true) &&
+            !is_dir($path)
+        ) {
+            throw ErrorException::forLastError(__FILE__, __LINE__ - 3) ?? new RuntimeException();
+        }
     }
 }

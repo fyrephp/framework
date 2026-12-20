@@ -9,6 +9,7 @@ use Fyre\Cache\Lock;
 use Fyre\Core\Attributes\SensitiveProperty;
 use Fyre\Core\Attributes\SensitivePropertyArray;
 use Fyre\Utility\Path;
+use InvalidArgumentException;
 use Override;
 use RuntimeException;
 
@@ -66,15 +67,24 @@ class FileCacher extends Cacher
      *
      * @param array<string, mixed> $options The Cacher options.
      *
+     * @throws InvalidArgumentException If the cache path is invalid.
      * @throws RuntimeException If the cache path cannot be created or the prefix is invalid.
      */
     public function __construct(array $options = [])
     {
         parent::__construct($options);
 
-        $this->path = Path::resolve($this->config['path']);
+        if (!Path::isValidLocalPath($this->config['path'])) {
+            throw new InvalidArgumentException('Invalid cache path.');
+        }
 
-        if (!is_dir($this->path) && !mkdir($this->path, 0777, true)) {
+        $this->path = Path::normalize($this->config['path']);
+
+        if (
+            !is_dir($this->path) &&
+            !@mkdir($this->path, 0777, true) &&
+            !is_dir($this->path)
+        ) {
             throw new RuntimeException(sprintf(
                 'Folder `%s` could not be created.',
                 $this->path

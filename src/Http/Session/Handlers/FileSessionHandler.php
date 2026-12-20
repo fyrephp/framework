@@ -116,11 +116,19 @@ class FileSessionHandler extends SessionHandler
     #[Override]
     public function open(string $path, string $name): bool
     {
-        $this->path = $path;
-
-        if (!is_dir($path) && !mkdir($path, 0700, true)) {
+        if (!Path::isValidLocalPath($path)) {
             return false;
         }
+
+        if (
+            !is_dir($path) &&
+            !@mkdir($path, 0700, true) &&
+            !is_dir($path)
+        ) {
+            return false;
+        }
+
+        $this->path = $path;
 
         return true;
     }

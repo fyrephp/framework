@@ -75,6 +75,21 @@ trait StorageTestTrait
         );
     }
 
+    public function testExclusiveMove(): void
+    {
+        $this->storage->write('nested/source', 'contents');
+
+        $this->storage->move('nested/source', 'archive/file', overwrite: false);
+
+        $this->assertFalse(
+            $this->storage->exists('nested/source')
+        );
+        $this->assertSame(
+            'contents',
+            $this->storage->read('archive/file')
+        );
+    }
+
     public function testExclusiveMovePreservesBothFiles(): void
     {
         $this->expectException(StorageException::class);

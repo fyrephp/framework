@@ -13,8 +13,10 @@ use function array_unshift;
 use function explode;
 use function getcwd;
 use function implode;
+use function is_string;
 use function pathinfo;
 use function preg_match;
+use function str_contains;
 use function str_ends_with;
 use function str_starts_with;
 
@@ -102,6 +104,22 @@ abstract class Path
             $path[0] === DIRECTORY_SEPARATOR ||
             preg_match('/\A[A-Za-z]:[\\\\\\/]/', $path)
         );
+    }
+
+    /**
+     * Checks whether a value is a non-empty local path without a stream wrapper or null byte.
+     *
+     * @param mixed $path The path to check.
+     * @return bool Whether the path is valid for local filesystem operations.
+     *
+     * @phpstan-assert-if-true non-empty-string $path
+     */
+    public static function isValidLocalPath(mixed $path): bool
+    {
+        return is_string($path) &&
+            $path !== '' &&
+            !str_contains($path, "\0") &&
+            !str_contains($path, '://');
     }
 
     /**
