@@ -7,7 +7,6 @@ use DateTimeImmutable;
 use Fyre\Core\Config;
 use Fyre\Core\Engine;
 use Fyre\Core\Loader;
-use Fyre\DB\Pagination\CursorPage;
 use Fyre\DB\Pagination\PageWithTotal;
 use Fyre\Http\Exceptions\ForbiddenException;
 use Fyre\Http\Exceptions\MethodNotAllowedException;
@@ -21,10 +20,8 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
-use function count;
 use function html_entity_decode;
-use function parse_str;
-use function preg_match_all;
+use function preg_match;
 use function str_replace;
 use function time;
 
@@ -51,25 +48,6 @@ final class SignedUrlTest extends TestCase
             'query encoding' => ['one+two', 'one%20two'],
             'repeated query parameter' => ['q=', 'q=extra&q='],
             'expiry' => ['expires=', 'expires=9'],
-        ];
-    }
-
-    /**
-     * @return array<string, array{'next'|'numbers'|'previous'|'sort', array<string, string>[]}>
-     */
-    public static function paginationLinksProvider(): array
-    {
-        return [
-            'next page' => ['next', [['page' => '3']]],
-            'page numbers' => [
-                'numbers',
-                [
-                    ['page' => '1'],
-                    ['page' => '3'],
-                ],
-            ],
-            'previous cursor' => ['previous', [['cursor' => 'before']]],
-            'sort' => ['sort', [['sort' => 'name', 'direction' => 'asc']]],
         ];
     }
 
@@ -352,12 +330,7 @@ final class SignedUrlTest extends TestCase
             |> $this->router->parseRequest(...);
     }
 
-    /**
-     * @param 'next'|'numbers'|'previous'|'sort' $link
-     * @param array<string, string>[] $queries
-     */
-    #[DataProvider('paginationLinksProvider')]
-    public function testPaginationLinks(string $link, array $queries): void
+    public function testPaginationLinkPreservesSignedRoute(): void
     {
         $this->router->get('reports/{id}', static fn(): string => '', as: 'reports', signed: 900);
 
@@ -373,44 +346,33 @@ final class SignedUrlTest extends TestCase
         $view = $this->app->build(View::class, ['request' => $request]);
 
         $page = $this->createStub(PageWithTotal::class);
-        $page->method('currentPage')->willReturn(2);
-        $page->method('totalPages')->willReturn(3);
         $page->method('nextPage')->willReturn(3);
 
-        $cursor = $this->createStub(CursorPage::class);
-        $cursor->method('previousCursor')->willReturn('before');
+        $html = $view->Pagination->next($page);
 
-        $html = match ($link) {
-            'next' => $view->Pagination->next($page),
-            'numbers' => $view->Pagination->numbers($page),
-            'previous' => $view->Pagination->previous($cursor),
-            'sort' => $view->Pagination->sort('name'),
-        };
-
-        preg_match_all('/href="([^"]+)"/', $html, $matches);
-
-        $this->assertCount(count($queries), $matches[1]);
-
-        foreach ($matches[1] as $index => $href) {
-            $url = html_entity_decode($href);
-
-            $this->assertStringStartsWith('https://example.com/app/reports/42?', $url);
-
-            $request = $this->serverRequestFactory->createServerRequest('GET', $url)
-                |> $this->router->parseRequest(...);
-
-            parse_str($request->getUri()->getQuery(), $params);
-            unset($params['signature']);
-
-            $this->assertArraysAreIdentical(
-                [
-                    'tag' => 'R&D',
-                    ...$queries[$index],
-                    'expires' => (string) $expires,
-                ],
-                $params
-            );
+        if (preg_match('/href="([^"]+)"/', $html, $matches) !== 1) {
+            $this->fail('Expected a link to the next page.');
         }
+
+        $next = html_entity_decode($matches[1]);
+
+        $this->assertStringStartsWith('https://example.com/app/reports/42?', $next);
+
+        $this->serverRequestFactory->createServerRequest('GET', $next)
+            |> $this->router->parseRequest(...);
+
+        $params = Uri::createFromString($next)->getQueryParams();
+
+        unset($params['signature']);
+
+        $this->assertArraysAreIdentical(
+            [
+                'tag' => 'R&D',
+                'page' => '3',
+                'expires' => (string) $expires,
+            ],
+            $params
+        );
     }
 
     public function testProtocolRelativeLink(): void

@@ -478,6 +478,42 @@ class ModelSourceBuilder
     }
 
     /**
+     * Orders the two junction keys with the source side first.
+     *
+     * @param Table $source The source table.
+     * @param Table $junction The candidate junction table.
+     * @return array{ForeignKey, ForeignKey}|null The source and target keys.
+     */
+    protected function junctionKeys(Table $source, Table $junction): array|null
+    {
+        $keys = $junction->foreignKeys()->toList();
+
+        if (count($keys) !== 2) {
+            return null;
+        }
+
+        [$first, $second] = $keys;
+        $name = $source->getName();
+
+        if ($first->getReferencedTable() !== $name) {
+            return $second->getReferencedTable() === $name ? [$second, $first] : null;
+        }
+
+        if ($second->getReferencedTable() !== $name) {
+            return [$first, $second];
+        }
+
+        // For self-references, the conventional key identifies the source side.
+        $sourceKey = $this->modelAlias($name) |> $this->modelKey(...);
+
+        if (in_array($sourceKey, $first->getColumns(), true)) {
+            return [$first, $second];
+        }
+
+        return in_array($sourceKey, $second->getColumns(), true) ? [$second, $first] : null;
+    }
+
+    /**
      * Builds key options in foreign key constraint order.
      *
      * @param Table $parent The referenced table.
@@ -520,61 +556,24 @@ class ModelSourceBuilder
             return null;
         }
 
-        $schema = $source->getSchema();
-        $foreignKeys = $junction->foreignKeys();
+        $keys = $this->junctionKeys($source, $junction);
 
-        if (count($foreignKeys) !== 2) {
+        if ($keys === null) {
             return null;
         }
 
-        $sourceForeignKey = $foreignKeys->find(
-            static fn(ForeignKey $foreignKey): bool => $foreignKey->getReferencedTable() === $source->getName()
-        );
-        $targetForeignKey = $foreignKeys->find(
-            static fn(ForeignKey $foreignKey): bool => $foreignKey->getReferencedTable() !== $source->getName()
-        );
-
-        // For self-references, the conventional key identifies the source side.
-        if (!$targetForeignKey) {
-            $sourceKey = $source->getName()
-                |> $this->modelAlias(...)
-                |> $this->modelKey(...);
-            $sourceForeignKey = $foreignKeys->find(
-                static fn(ForeignKey $foreignKey): bool => $foreignKey->getReferencedTable() === $source->getName() &&
-                    in_array($sourceKey, $foreignKey->getColumns(), true)
-            );
-            $targetForeignKey = $foreignKeys->find(
-                static fn(ForeignKey $foreignKey): bool => $foreignKey !== $sourceForeignKey &&
-                    $foreignKey->getReferencedTable() === $source->getName()
-            );
-        }
-
-        $targetName = $targetForeignKey?->getReferencedTable();
-
-        if (!$sourceForeignKey || !$targetForeignKey || !$targetName || !$schema->hasTable($targetName)) {
-            return null;
-        }
-
+        [$sourceForeignKey, $targetForeignKey] = $keys;
         $sourceColumns = $sourceForeignKey->getColumns();
         $targetColumns = $targetForeignKey->getColumns();
 
-        // Each side must contribute a column, even when the keys share a tenant.
-        if (
-            array_diff($sourceColumns, $targetColumns) === [] ||
-            array_diff($targetColumns, $sourceColumns) === []
-        ) {
+        if (!static::isUniqueJunction($junction, $sourceColumns, $targetColumns)) {
             return null;
         }
 
-        $junctionColumns = [...$sourceColumns, ...$targetColumns] |> array_unique(...);
+        $schema = $source->getSchema();
+        $targetName = $targetForeignKey->getReferencedTable();
 
-        $hasUniqueConstraint = static::columnsMatch($junction->primaryKey() ?? [], $junctionColumns) ||
-            $junction->indexes()->some(
-                static fn(Index $index): bool => $index->isUnique() &&
-                    static::columnsMatch($index->getColumns(), $junctionColumns)
-            );
-
-        if (!$hasUniqueConstraint) {
+        if (!$targetName || !$schema->hasTable($targetName)) {
             return null;
         }
 
@@ -1049,6 +1048,36 @@ class ModelSourceBuilder
         }
 
         return $lines;
+    }
+
+    /**
+     * Checks whether the two foreign keys uniquely identify a junction row.
+     *
+     * @param Table $junction The candidate junction table.
+     * @param string[] $sourceColumns The source columns.
+     * @param string[] $targetColumns The target columns.
+     * @return bool Whether the junction enforces unique pairs.
+     */
+    protected static function isUniqueJunction(Table $junction, array $sourceColumns, array $targetColumns): bool
+    {
+        // Each side must contribute a column, even when the keys share a tenant.
+        if (
+            array_diff($sourceColumns, $targetColumns) === [] ||
+            array_diff($targetColumns, $sourceColumns) === []
+        ) {
+            return false;
+        }
+
+        $columns = [...$sourceColumns, ...$targetColumns] |> array_unique(...);
+
+        if (static::columnsMatch($junction->primaryKey() ?? [], $columns)) {
+            return true;
+        }
+
+        return $junction->indexes()->some(
+            static fn(Index $index): bool => $index->isUnique() &&
+                static::columnsMatch($index->getColumns(), $columns)
+        );
     }
 
     /**

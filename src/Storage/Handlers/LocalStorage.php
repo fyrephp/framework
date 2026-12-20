@@ -26,7 +26,6 @@ use function file_exists;
 use function filemtime;
 use function filesize;
 use function fopen;
-use function fwrite;
 use function is_dir;
 use function is_file;
 use function is_link;
@@ -38,7 +37,6 @@ use function rename;
 use function rtrim;
 use function sprintf;
 use function stat;
-use function substr;
 use function unlink;
 
 use const DIRECTORY_SEPARATOR;
@@ -260,7 +258,15 @@ class LocalStorage extends Storage
                     throw new StorageException('Failed to secure storage file permissions.');
                 }
 
-                static::copyStream($stream, $target);
+                Stream::copy($stream, new Stream($target));
+
+                if (!@fflush($target)) {
+                    throw new StorageException('Failed to flush the storage file.');
+                }
+            } catch (StorageException $exception) {
+                throw $exception;
+            } catch (Throwable $exception) {
+                throw new StorageException($exception->getMessage(), 0, $exception);
             } finally {
                 fclose($target);
             }
@@ -384,49 +390,6 @@ class LocalStorage extends Storage
         }
 
         return $path;
-    }
-
-    /**
-     * Copies a stream without assuming that a read or write fills the buffer.
-     *
-     * @param StreamInterface $stream The source stream.
-     * @param resource $target The destination file handle.
-     *
-     * @throws StorageException If the transfer fails.
-     */
-    protected static function copyStream(StreamInterface $stream, mixed $target): void
-    {
-        try {
-            do {
-                $data = $stream->read(8192);
-
-                if ($data === '') {
-                    if ($stream->eof()) {
-                        break;
-                    }
-
-                    throw new StorageException('Failed to read the source stream.');
-                }
-
-                while ($data !== '') {
-                    $written = @fwrite($target, $data);
-
-                    if ($written === false || $written === 0) {
-                        throw new StorageException('Failed to write the storage file.');
-                    }
-
-                    $data = substr($data, $written);
-                }
-            } while (!$stream->eof());
-        } catch (StorageException $exception) {
-            throw $exception;
-        } catch (Throwable $exception) {
-            throw new StorageException('Failed to read the source stream.', 0, $exception);
-        }
-
-        if (!@fflush($target)) {
-            throw new StorageException('Failed to flush the storage file.');
-        }
     }
 
     /**

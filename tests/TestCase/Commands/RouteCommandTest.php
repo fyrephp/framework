@@ -5,7 +5,6 @@ namespace Tests\TestCase\Commands;
 
 use Fyre\Console\Command;
 use Fyre\Console\CommandRunner;
-use Fyre\Console\Console;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\Core\Loader;
@@ -18,8 +17,6 @@ use Override;
 use PHPUnit\Framework\TestCase;
 use Tests\Mock\Controllers\HomeController;
 
-use function fclose;
-use function fopen;
 use function rewind;
 use function stream_get_contents;
 
@@ -27,22 +24,9 @@ use const ROOT;
 
 final class RouteCommandTest extends TestCase
 {
+    use ConsoleTestTrait;
+
     protected CommandRunner $commandRunner;
-
-    /**
-     * @var resource
-     */
-    protected $error;
-
-    /**
-     * @var resource
-     */
-    protected $input;
-
-    /**
-     * @var resource
-     */
-    protected $output;
 
     protected Router $router;
 
@@ -235,29 +219,9 @@ final class RouteCommandTest extends TestCase
             'Tests\\' => Path::join(ROOT, 'tests'),
         ]);
 
-        $input = fopen('php://memory', 'r+b');
-        $output = fopen('php://memory', 'r+b');
-        $error = fopen('php://memory', 'r+b');
-
-        $this->assertIsResource($input);
-        $this->assertIsResource($output);
-        $this->assertIsResource($error);
-
-        $this->input = $input;
-        $this->output = $output;
-        $this->error = $error;
-
-        $container->instance(Console::class, new Console($input, $output, $error));
+        $this->setUpConsole($container);
 
         $this->commandRunner = $container->use(CommandRunner::class);
         $this->commandRunner->addNamespace('Fyre\Commands');
-    }
-
-    #[Override]
-    protected function tearDown(): void
-    {
-        fclose($this->input);
-        fclose($this->output);
-        fclose($this->error);
     }
 }

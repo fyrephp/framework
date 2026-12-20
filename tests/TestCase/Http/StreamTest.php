@@ -11,6 +11,7 @@ use Fyre\Http\Stream;
 use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 
 use function array_diff;
@@ -18,6 +19,7 @@ use function class_uses;
 use function file_put_contents;
 use function mkdir;
 use function rmdir;
+use function substr;
 use function unlink;
 
 final class StreamTest extends TestCase
@@ -29,6 +31,34 @@ final class StreamTest extends TestCase
 
         // @phpstan-ignore argument.type
         new Stream(123);
+    }
+
+    public function testCopyHandlesPartialWrites(): void
+    {
+        $source = Stream::createFromString('abcdef');
+        $source->read(2);
+
+        $output = Stream::createFromString();
+        $target = $this->createStub(StreamInterface::class);
+        $target->method('write')
+            ->willReturnCallback(static fn(string $data): int => substr($data, 0, 2) |> $output->write(...));
+
+        Stream::copy($source, $target);
+
+        $this->assertSame('cdef', (string) $output);
+        $this->assertTrue($source->isReadable());
+    }
+
+    public function testCopyRejectsStalledWrite(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Failed to write the destination stream.');
+
+        $source = Stream::createFromString('test');
+        $target = $this->createStub(StreamInterface::class);
+        $target->method('write')->willReturn(0);
+
+        Stream::copy($source, $target);
     }
 
     public function testCreateFromFileInvalidMode(): void

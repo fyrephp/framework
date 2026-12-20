@@ -5,7 +5,6 @@ namespace Tests\TestCase\Commands\Make;
 
 use Fyre\Console\Command;
 use Fyre\Console\CommandRunner;
-use Fyre\Console\Console;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\Core\Loader;
@@ -17,10 +16,9 @@ use Fyre\Utility\Path;
 use Fyre\View\CellRegistry;
 use Override;
 use PHPUnit\Framework\TestCase;
+use Tests\TestCase\Commands\ConsoleTestTrait;
 
-use function fclose;
 use function file_put_contents;
-use function fopen;
 use function mkdir;
 use function rewind;
 use function rmdir;
@@ -31,22 +29,9 @@ use const ROOT;
 
 final class MakeCellTest extends TestCase
 {
+    use ConsoleTestTrait;
+
     protected CommandRunner $commandRunner;
-
-    /**
-     * @var resource
-     */
-    protected $error;
-
-    /**
-     * @var resource
-     */
-    protected $input;
-
-    /**
-     * @var resource
-     */
-    protected $output;
 
     public function testMakeCell(): void
     {
@@ -197,19 +182,7 @@ final class MakeCellTest extends TestCase
         ]);
         $container->use(CellRegistry::class)->addNamespace('Example\Cells');
 
-        $input = fopen('php://memory', 'r+b');
-        $output = fopen('php://memory', 'r+b');
-        $error = fopen('php://memory', 'r+b');
-
-        $this->assertIsResource($input);
-        $this->assertIsResource($output);
-        $this->assertIsResource($error);
-
-        $this->input = $input;
-        $this->output = $output;
-        $this->error = $error;
-
-        $container->instance(Console::class, new Console($input, $output, $error));
+        $this->setUpConsole($container);
 
         $this->commandRunner = $container->use(CommandRunner::class);
         $this->commandRunner->addNamespace('Fyre\Commands');
@@ -223,9 +196,5 @@ final class MakeCellTest extends TestCase
         @unlink('tmp/Cells/ExampleCell.php');
         @rmdir('tmp/Cells');
         @rmdir('tmp');
-
-        fclose($this->input);
-        fclose($this->output);
-        fclose($this->error);
     }
 }

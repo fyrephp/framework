@@ -5,7 +5,6 @@ namespace Tests\TestCase\Commands\Make;
 
 use Fyre\Console\Command;
 use Fyre\Console\CommandRunner;
-use Fyre\Console\Console;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\Core\Loader;
@@ -23,11 +22,10 @@ use Fyre\Utility\Inflector;
 use Fyre\Utility\Path;
 use Override;
 use PHPUnit\Framework\TestCase;
+use Tests\TestCase\Commands\ConsoleTestTrait;
 use Tests\TestCase\Shared\DatabaseLifecycleTrait;
 
-use function fclose;
 use function file_put_contents;
-use function fopen;
 use function implode;
 use function mkdir;
 use function rewind;
@@ -39,26 +37,12 @@ use const ROOT;
 
 final class MakeFixtureTest extends TestCase
 {
+    use ConsoleTestTrait;
     use DatabaseLifecycleTrait;
 
     protected CommandRunner $commandRunner;
 
     protected Connection $db;
-
-    /**
-     * @var resource
-     */
-    protected $error;
-
-    /**
-     * @var resource
-     */
-    protected $input;
-
-    /**
-     * @var resource
-     */
-    protected $output;
 
     public function testMakeFixture(): void
     {
@@ -264,19 +248,7 @@ final class MakeFixtureTest extends TestCase
     {
         $container = self::buildContainer();
 
-        $input = fopen('php://memory', 'r+b');
-        $output = fopen('php://memory', 'r+b');
-        $error = fopen('php://memory', 'r+b');
-
-        $this->assertIsResource($input);
-        $this->assertIsResource($output);
-        $this->assertIsResource($error);
-
-        $this->input = $input;
-        $this->output = $output;
-        $this->error = $error;
-
-        $container->instance(Console::class, new Console($input, $output, $error));
+        $this->setUpConsole($container);
 
         $this->commandRunner = $container->use(CommandRunner::class);
         $this->commandRunner->addNamespace('Fyre\Commands');
@@ -295,9 +267,5 @@ final class MakeFixtureTest extends TestCase
         @unlink('tmp/Fixtures/ExampleFixture.php');
         @rmdir('tmp/Fixtures');
         @rmdir('tmp');
-
-        fclose($this->input);
-        fclose($this->output);
-        fclose($this->error);
     }
 }

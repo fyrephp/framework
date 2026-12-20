@@ -3,15 +3,23 @@ declare(strict_types=1);
 
 namespace Tests\TestCase\View\Helpers;
 
+use Fyre\Core\Config;
 use Fyre\Core\Container;
+use Fyre\Core\Engine;
+use Fyre\Core\Loader;
 use Fyre\DB\Pagination\CursorPage;
 use Fyre\DB\Pagination\Page;
 use Fyre\DB\Pagination\PageWithTotal;
+use Fyre\Http\Factories\ServerRequestFactory;
 use Fyre\Http\ServerRequest;
+use Fyre\Router\Router;
 use Fyre\View\View;
 use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\TestCase;
+
+use function htmlspecialchars;
+use function time;
 
 final class PaginationTest extends TestCase
 {
@@ -99,6 +107,60 @@ final class PaginationTest extends TestCase
         $this->assertSame(
             '',
             $this->view->Pagination->numbers($page)
+        );
+    }
+
+    public function testSignedLinksPreserveExpiry(): void
+    {
+        $app = new Engine(new Loader());
+        $app->use(Config::class)
+            ->set('App.baseUri', 'https://example.com/app')
+            ->set('Router.signingKey', 'test-key');
+
+        $router = $app->use(Router::class);
+        $router->get('reports/{id}', static fn(): string => '', as: 'reports', signed: 900);
+
+        $expires = time() + 60;
+        $url = static fn(array $query): string => $router->url('reports', [
+            'id' => 42,
+            '?' => ['tag' => 'R&D', ...$query],
+        ], full: true, expires: $expires);
+
+        $request = $app->use(ServerRequestFactory::class)
+            ->createServerRequest('GET', $url(['page' => 2]))
+            |> $router->parseRequest(...);
+
+        $view = $app->build(View::class, ['request' => $request]);
+
+        $page = $this->createStub(PageWithTotal::class);
+        $page->method('currentPage')->willReturn(2);
+        $page->method('totalPages')->willReturn(3);
+
+        $first = $url(['page' => 1]) |> htmlspecialchars(...);
+        $last = $url(['page' => 3]) |> htmlspecialchars(...);
+
+        $this->assertSame(
+            '<a href="'.$first.'">1</a> '.
+                '<span aria-current="page">2</span> '.
+                '<a href="'.$last.'">3</a>',
+            $view->Pagination->numbers($page)
+        );
+
+        $cursor = $this->createStub(CursorPage::class);
+        $cursor->method('previousCursor')->willReturn('before');
+
+        $previous = $url(['cursor' => 'before']) |> htmlspecialchars(...);
+
+        $this->assertSame(
+            '<a href="'.$previous.'" rel="prev">Previous</a>',
+            $view->Pagination->previous($cursor)
+        );
+
+        $sort = $url(['sort' => 'name', 'direction' => 'asc']) |> htmlspecialchars(...);
+
+        $this->assertSame(
+            '<a href="'.$sort.'">name</a>',
+            $view->Pagination->sort('name')
         );
     }
 

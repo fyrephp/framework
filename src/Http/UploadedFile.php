@@ -8,6 +8,7 @@ use finfo;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Storage\Storage;
 use InvalidArgumentException;
+use OverflowException;
 use Override;
 use Psr\Http\Message\StreamInterface;
 use Psr\Http\Message\UploadedFileInterface;
@@ -27,8 +28,6 @@ use function random_bytes;
 use function realpath;
 use function rename;
 use function sprintf;
-use function strlen;
-use function substr;
 use function sys_get_temp_dir;
 use function unlink;
 
@@ -302,52 +301,40 @@ class UploadedFile implements UploadedFileInterface
     }
 
     /**
-     * Copies the upload while enforcing the size limit on the bytes read.
+     * Copies the upload into a new temporary file.
      *
-     * @param StreamInterface $source The upload stream.
-     * @param StreamInterface $target The destination stream.
-     * @param int|null $maxSize The maximum size in bytes, or null for no limit.
+     * @param string $path The temporary path.
+     * @param int|null $maxSize The maximum upload size in bytes.
      *
-     * @throws RuntimeException If the size limit is exceeded or the copy fails.
+     * @throws RuntimeException If the upload is too large or the copy fails.
      */
-    protected function copyStream(StreamInterface $source, StreamInterface $target, int|null $maxSize = null): void
+    protected function copyToFile(string $path, int|null $maxSize = null): void
     {
+        $source = $this->getStream();
+
         if ($source->isSeekable()) {
             $source->rewind();
         }
 
-        $size = 0;
+        $target = @Stream::createFromFile($path, 'xb');
 
-        do {
-            $data = $source->read(8192);
-
-            if ($data === '') {
-                if ($source->eof()) {
-                    break;
+        try {
+            try {
+                if ($maxSize !== null && !@chmod($path, 0600)) {
+                    throw new RuntimeException('Failed to secure upload permissions.');
                 }
 
-                throw new RuntimeException('Failed to read upload.');
+                Stream::copy($source, $target, $maxSize);
+            } catch (OverflowException $exception) {
+                throw new RuntimeException('Upload exceeds the size limit.', 0, $exception);
+            } finally {
+                $target->close();
             }
+        } catch (Throwable $exception) {
+            @unlink($path);
 
-            $length = strlen($data);
-            $size += $length;
-
-            if ($maxSize !== null && $size > $maxSize) {
-                throw new RuntimeException('Upload exceeds the size limit.');
-            }
-
-            $written = 0;
-
-            while ($written < $length) {
-                $result = substr($data, $written) |> $target->write(...);
-
-                if ($result === 0) {
-                    throw new RuntimeException('Failed to write upload.');
-                }
-
-                $written += $result;
-            }
-        } while (!$source->eof());
+            throw $exception;
+        }
     }
 
     /**
@@ -357,37 +344,21 @@ class UploadedFile implements UploadedFileInterface
      */
     protected function moveStream(string $targetPath): void
     {
-        $source = $this->getStream();
-        $target = null;
-        $temporaryPath = null;
-
         try {
             $suffix = random_bytes(8) |> bin2hex(...);
             $temporaryPath = $targetPath.'.'.$suffix.'.tmp';
-            $target = Stream::createFromFile($temporaryPath, 'x');
 
-            $this->copyStream($source, $target);
-
-            $target->close();
-            $target = null;
+            $this->copyToFile($temporaryPath);
 
             if (!@rename($temporaryPath, $targetPath)) {
+                @unlink($temporaryPath);
+
                 throw new RuntimeException();
             }
 
-            $temporaryPath = null;
-            $source->close();
+            $this->stream?->close();
             $this->stream = null;
         } catch (Throwable $exception) {
-            try {
-                $target?->close();
-            } catch (Throwable) {
-            }
-
-            if ($temporaryPath !== null) {
-                @unlink($temporaryPath);
-            }
-
             throw new RuntimeException(sprintf(
                 'Failed to move upload `%s` to `%s`.',
                 $this->clientFilename ?? '',
@@ -408,21 +379,12 @@ class UploadedFile implements UploadedFileInterface
      */
     protected function prepareUpload(string $directory, array $allowedTypes, int $maxSize): array
     {
-        $source = $this->getStream();
-
         $suffix = random_bytes(16) |> bin2hex(...);
         $temporaryPath = $directory.'/.'.$suffix.'.tmp';
-        $target = @Stream::createFromFile($temporaryPath, 'xb');
+
+        $this->copyToFile($temporaryPath, $maxSize);
 
         try {
-            if (!@chmod($temporaryPath, 0600)) {
-                throw new RuntimeException('Failed to secure upload permissions.');
-            }
-
-            $this->copyStream($source, $target, $maxSize);
-            $target->close();
-            $target = null;
-
             if (!class_exists(finfo::class)) {
                 throw new RuntimeException('The fileinfo extension is required to detect MIME types.');
             }
@@ -437,7 +399,6 @@ class UploadedFile implements UploadedFileInterface
 
             return [$temporaryPath, $id.'.'.$allowedTypes[$type]];
         } catch (Throwable $exception) {
-            $target?->close();
             @unlink($temporaryPath);
 
             throw $exception;

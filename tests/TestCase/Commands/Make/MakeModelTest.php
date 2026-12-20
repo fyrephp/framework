@@ -5,7 +5,6 @@ namespace Tests\TestCase\Commands\Make;
 
 use Fyre\Console\Command;
 use Fyre\Console\CommandRunner;
-use Fyre\Console\Console;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\Core\Loader;
@@ -30,12 +29,11 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
+use Tests\TestCase\Commands\ConsoleTestTrait;
 
 use function class_exists;
 use function dirname;
-use function fclose;
 use function file_put_contents;
-use function fopen;
 use function glob;
 use function implode;
 use function mkdir;
@@ -48,26 +46,13 @@ use const ROOT;
 
 final class MakeModelTest extends TestCase
 {
+    use ConsoleTestTrait;
+
     protected CommandRunner $commandRunner;
 
     protected Container $container;
 
     protected Connection $db;
-
-    /**
-     * @var resource
-     */
-    protected $error;
-
-    /**
-     * @var resource
-     */
-    protected $input;
-
-    /**
-     * @var resource
-     */
-    protected $output;
 
     protected Schema $schema;
 
@@ -1256,19 +1241,7 @@ final class MakeModelTest extends TestCase
         $container->use(FixtureRegistry::class)->addNamespace('Example\Fixtures');
         $container->use(ModelRegistry::class)->addNamespace('Example\Models');
 
-        $input = fopen('php://memory', 'r+b');
-        $output = fopen('php://memory', 'r+b');
-        $error = fopen('php://memory', 'r+b');
-
-        $this->assertIsResource($input);
-        $this->assertIsResource($output);
-        $this->assertIsResource($error);
-
-        $this->input = $input;
-        $this->output = $output;
-        $this->error = $error;
-
-        $container->instance(Console::class, new Console($input, $output, $error));
+        $this->setUpConsole($container);
 
         $this->commandRunner = $container->use(CommandRunner::class);
         $this->commandRunner->addNamespace('Fyre\Commands');
@@ -1454,9 +1427,5 @@ final class MakeModelTest extends TestCase
         @rmdir('tmp/Models');
         @rmdir('tmp/TestCase');
         @rmdir('tmp');
-
-        fclose($this->input);
-        fclose($this->output);
-        fclose($this->error);
     }
 }

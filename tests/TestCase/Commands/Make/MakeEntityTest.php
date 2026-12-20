@@ -5,7 +5,6 @@ namespace Tests\TestCase\Commands\Make;
 
 use Fyre\Console\Command;
 use Fyre\Console\CommandRunner;
-use Fyre\Console\Console;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\Core\Loader;
@@ -27,10 +26,9 @@ use Fyre\Utility\Path;
 use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\TestCase;
+use Tests\TestCase\Commands\ConsoleTestTrait;
 
-use function fclose;
 use function file_put_contents;
-use function fopen;
 use function implode;
 use function mkdir;
 use function rewind;
@@ -43,24 +41,11 @@ use const ROOT;
 
 final class MakeEntityTest extends TestCase
 {
+    use ConsoleTestTrait;
+
     protected CommandRunner $commandRunner;
 
     protected Container $container;
-
-    /**
-     * @var resource
-     */
-    protected $error;
-
-    /**
-     * @var resource
-     */
-    protected $input;
-
-    /**
-     * @var resource
-     */
-    protected $output;
 
     public function testMakeEntity(): void
     {
@@ -410,19 +395,7 @@ final class MakeEntityTest extends TestCase
         $container->use(EntityLocator::class)->addNamespace('Example\Entities');
         $container->use(ModelRegistry::class)->addNamespace('Example\Models');
 
-        $input = fopen('php://memory', 'r+b');
-        $output = fopen('php://memory', 'r+b');
-        $error = fopen('php://memory', 'r+b');
-
-        $this->assertIsResource($input);
-        $this->assertIsResource($output);
-        $this->assertIsResource($error);
-
-        $this->input = $input;
-        $this->output = $output;
-        $this->error = $error;
-
-        $container->instance(Console::class, new Console($input, $output, $error));
+        $this->setUpConsole($container);
 
         $this->commandRunner = $container->use(CommandRunner::class);
         $this->commandRunner->addNamespace('Fyre\Commands');
@@ -436,9 +409,5 @@ final class MakeEntityTest extends TestCase
         @unlink('tmp/Entities/Example.php');
         @rmdir('tmp/Entities');
         @rmdir('tmp');
-
-        fclose($this->input);
-        fclose($this->output);
-        fclose($this->error);
     }
 }

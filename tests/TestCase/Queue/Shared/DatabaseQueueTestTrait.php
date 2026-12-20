@@ -22,6 +22,7 @@ use Override;
 use RuntimeException;
 use Tests\Mock\Jobs\MockJob;
 use Tests\Mock\Queue\PausingDatabaseQueue;
+use Tests\Mock\Queue\UnrestorableArgument;
 use Tests\TestCase\Shared\DatabaseLifecycleTrait;
 
 use function array_key_first;
@@ -226,6 +227,20 @@ trait DatabaseQueueTestTrait
         ]);
     }
 
+    public function testPopDiscardsUnrestorableMessage(): void
+    {
+        $message = new Message([
+            'className' => MockJob::class,
+            'arguments' => [new UnrestorableArgument()],
+            'unique' => true,
+        ]);
+
+        $this->assertTrue($this->queue->push($message));
+        $this->assertNull($this->queue->pop());
+
+        $this->assertTrue($this->queue->push($message));
+    }
+
     public function testPushRollback(): void
     {
         $this->db->begin();
@@ -376,6 +391,40 @@ trait DatabaseQueueTestTrait
         $this->assertSame(1, $this->queue->stats()['queued']);
     }
 
+    public function testRetryGoesBehindWaitingJobs(): void
+    {
+        $this->queueManager->push(MockJob::class, ['id' => 1]);
+        $this->queueManager->push(MockJob::class, ['id' => 2]);
+
+        $first = $this->queue->pop();
+
+        $this->assertInstanceOf(Message::class, $first);
+        $this->assertTrue($this->queue->fail($first));
+        $this->assertFalse($this->queue->fail($first));
+
+        $second = $this->queue->pop();
+        $retry = $this->queue->pop();
+
+        $this->assertInstanceOf(Message::class, $second);
+        $this->assertInstanceOf(Message::class, $retry);
+        $this->assertSame(['id' => 2], $second->getConfig()['arguments']);
+        $this->assertSame(['id' => 1], $retry->getConfig()['arguments']);
+
+        $this->queue->complete($second);
+        $this->queue->discard($retry);
+
+        $this->assertArraysAreIdentical(
+            [
+                'queued' => 0,
+                'delayed' => 0,
+                'completed' => 1,
+                'failed' => 1,
+                'total' => 3,
+            ],
+            $this->queue->stats()
+        );
+    }
+
     public function testSignedFailureRejectsDifferentKey(): void
     {
         $other = $this->queueManager->use('differentKey');
@@ -463,8 +512,9 @@ trait DatabaseQueueTestTrait
 
     protected static function createSchema(Connection $db): void
     {
-        static::$schemaContainer?->use(QueueJobsPreset::class)->check($db);
-        static::$schemaContainer?->use(QueueStatsPreset::class)->check($db);
+        $container = static::buildContainer();
+        $container->use(QueueJobsPreset::class)->check($db);
+        $container->use(QueueStatsPreset::class)->check($db);
     }
 
     #[Override]

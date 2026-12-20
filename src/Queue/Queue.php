@@ -286,4 +286,22 @@ abstract class Queue
             $failure :
             null;
     }
+
+    /**
+     * Restores a message for the queue that reserved it.
+     *
+     * @param string $body The serialized message.
+     * @param string $queue The queue name.
+     * @return Message|null The message, or null if it cannot be restored.
+     */
+    protected static function parseMessage(string $body, string $queue): Message|null
+    {
+        try {
+            $message = @unserialize($body);
+
+            return $message instanceof Message && $message->getQueue() === $queue ? $message : null;
+        } catch (Throwable) {
+            return null;
+        }
+    }
 }

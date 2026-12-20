@@ -5,7 +5,6 @@ namespace Tests\TestCase\Commands\Make;
 
 use Fyre\Console\Command;
 use Fyre\Console\CommandRunner;
-use Fyre\Console\Console;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\Core\Loader;
@@ -17,10 +16,9 @@ use Fyre\Utility\Inflector;
 use Fyre\Utility\Path;
 use Override;
 use PHPUnit\Framework\TestCase;
+use Tests\TestCase\Commands\ConsoleTestTrait;
 
-use function fclose;
 use function file_put_contents;
-use function fopen;
 use function glob;
 use function mkdir;
 use function pathinfo;
@@ -33,22 +31,9 @@ use const ROOT;
 
 final class MakeMigrationTest extends TestCase
 {
+    use ConsoleTestTrait;
+
     protected CommandRunner $commandRunner;
-
-    /**
-     * @var resource
-     */
-    protected $error;
-
-    /**
-     * @var resource
-     */
-    protected $input;
-
-    /**
-     * @var resource
-     */
-    protected $output;
 
     public function testMakeMigration(): void
     {
@@ -205,19 +190,7 @@ final class MakeMigrationTest extends TestCase
         ]);
         $container->use(MigrationRunner::class)->addNamespace('Example\Migrations');
 
-        $input = fopen('php://memory', 'r+b');
-        $output = fopen('php://memory', 'r+b');
-        $error = fopen('php://memory', 'r+b');
-
-        $this->assertIsResource($input);
-        $this->assertIsResource($output);
-        $this->assertIsResource($error);
-
-        $this->input = $input;
-        $this->output = $output;
-        $this->error = $error;
-
-        $container->instance(Console::class, new Console($input, $output, $error));
+        $this->setUpConsole($container);
 
         $this->commandRunner = $container->use(CommandRunner::class);
         $this->commandRunner->addNamespace('Fyre\Commands');
@@ -234,9 +207,5 @@ final class MakeMigrationTest extends TestCase
 
         @rmdir('tmp/Migrations');
         @rmdir('tmp');
-
-        fclose($this->input);
-        fclose($this->output);
-        fclose($this->error);
     }
 }

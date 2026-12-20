@@ -5,7 +5,6 @@ namespace Tests\TestCase\Commands;
 
 use Fyre\Console\Command;
 use Fyre\Console\CommandRunner;
-use Fyre\Console\Console;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\Core\Loader;
@@ -23,8 +22,6 @@ use Override;
 use PHPUnit\Framework\TestCase;
 
 use function array_column;
-use function fclose;
-use function fopen;
 use function ftruncate;
 use function getenv;
 use function rewind;
@@ -35,24 +32,11 @@ use const ROOT;
 
 final class DbLockCommandTest extends TestCase
 {
+    use ConsoleTestTrait;
+
     protected CommandRunner $commandRunner;
 
     protected Connection $db;
-
-    /**
-     * @var resource
-     */
-    protected $error;
-
-    /**
-     * @var resource
-     */
-    protected $input;
-
-    /**
-     * @var resource
-     */
-    protected $output;
 
     protected Schema $schema;
 
@@ -235,22 +219,7 @@ final class DbLockCommandTest extends TestCase
             'Fyre\Commands\\' => Path::join(ROOT, 'src/Commands'),
         ]);
 
-        $input = fopen('php://memory', 'r+b');
-        $output = fopen('php://memory', 'r+b');
-        $error = fopen('php://memory', 'r+b');
-
-        $this->assertIsResource($input);
-        $this->assertIsResource($output);
-        $this->assertIsResource($error);
-
-        $this->input = $input;
-        $this->output = $output;
-        $this->error = $error;
-
-        $container->instance(
-            Console::class,
-            new Console($this->input, $this->output, $this->error)
-        );
+        $this->setUpConsole($container);
 
         $this->commandRunner = $container->use(CommandRunner::class);
         $this->commandRunner->addNamespace('Fyre\Commands');
@@ -263,10 +232,6 @@ final class DbLockCommandTest extends TestCase
             $this->db->query('DROP TABLE IF EXISTS fyre__locks');
         } finally {
             $this->db->disconnect();
-
-            fclose($this->input);
-            fclose($this->output);
-            fclose($this->error);
         }
     }
 }

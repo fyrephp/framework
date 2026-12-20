@@ -22,15 +22,29 @@ use Throwable;
 use WeakMap;
 
 use function array_column;
+use function array_first;
 use function base64_decode;
 use function base64_encode;
 use function hash;
 use function max;
 use function time;
-use function unserialize;
 
 /**
  * Stores queued jobs, reservations and terminal failures in a database.
+ *
+ * available_at is the delivery time for queued and delayed jobs, the lease expiry
+ * for reserved jobs and null for failed jobs. Each delivery counts towards total
+ * when queued immediately or when a delayed or abandoned job is reserved.
+ *
+ * @phpstan-type JobRow array{
+ *     queue_id: string,
+ *     job_id: string,
+ *     status: string,
+ *     payload: string,
+ *     unique_hash: string|null,
+ *     available_at: string
+ * }
+ * @phpstan-type Reservation array{job_id: string, reservation: string}
  */
 class DatabaseQueue extends Queue
 {
@@ -47,7 +61,7 @@ class DatabaseQueue extends Queue
     protected Connection $db;
 
     /**
-     * @var WeakMap<Message, array{job_id: string, reservation: string}>
+     * @var WeakMap<Message, Reservation>
      */
     protected WeakMap $reservations;
 
@@ -90,21 +104,7 @@ class DatabaseQueue extends Queue
     #[Override]
     public function complete(Message $message): void
     {
-        if (!isset($this->reservations[$message])) {
-            return;
-        }
-
-        $this->db->transactional(function() use ($message): bool {
-            if (!$this->deleteReservation($this->reservations[$message])) {
-                return false;
-            }
-
-            $this->increment(static::queueId($message->getQueue()), 'completed');
-
-            return true;
-        });
-
-        unset($this->reservations[$message]);
+        $this->settle($message, 'complete');
     }
 
     /**
@@ -113,13 +113,7 @@ class DatabaseQueue extends Queue
     #[Override]
     public function discard(Message $message): void
     {
-        if (!isset($this->reservations[$message])) {
-            return;
-        }
-
-        $this->deleteReservation($this->reservations[$message]);
-
-        unset($this->reservations[$message]);
+        $this->settle($message, 'discard');
     }
 
     /**
@@ -132,50 +126,13 @@ class DatabaseQueue extends Queue
             return false;
         }
 
-        $queue = $message->getQueue();
-        $retry = $message->shouldRetry();
+        if ($message->shouldRetry()) {
+            return $this->settle($message, 'retry');
+        }
 
-        $settled = $this->db->transactional(function() use ($queue, $message, $retry, $exception): bool {
-            if ($retry) {
-                if (!$this->deleteReservation($this->reservations[$message])) {
-                    return false;
-                }
+        $this->settle($message, 'failed', $exception);
 
-                $this->increment(static::queueId($queue), 'failed');
-
-                $this->insertMessage($message, max(0, $message->getRetryDelay()));
-
-                return true;
-            }
-
-            $reservation = $this->reservations[$message];
-            $failure = new FailedMessage($message, time(), $exception);
-            $payload = $this->encodePayload($failure, $queue, $reservation['job_id']) |> base64_encode(...);
-
-            $this->db
-                ->update(QueueJobsPreset::TABLE)
-                ->set([
-                    'status' => 'failed',
-                    'payload' => $payload,
-                    'unique_hash' => null,
-                    'reservation' => null,
-                    'available_at' => null,
-                ])
-                ->where($reservation)
-                ->execute();
-
-            if ($this->db->affectedRows() !== 1) {
-                return false;
-            }
-
-            $this->increment(static::queueId($queue), 'failed');
-
-            return true;
-        });
-
-        unset($this->reservations[$message]);
-
-        return $settled && $retry;
+        return false;
     }
 
     /**
@@ -203,33 +160,7 @@ class DatabaseQueue extends Queue
     #[Override]
     public function getFailed(string $queue = self::DEFAULT): array
     {
-        $rows = $this->db
-            ->select([
-                'job_id',
-                'payload',
-            ])
-            ->from(QueueJobsPreset::TABLE)
-            ->where([
-                'queue_id' => static::queueId($queue),
-                'status' => 'failed',
-            ])
-            ->orderBy([
-                'id' => 'ASC',
-            ])
-            ->execute();
-
-        $failures = [];
-
-        foreach ($rows as $row) {
-            $id = $row['job_id'];
-            $failure = $this->decodeFailure($row['payload'], $queue, $id);
-
-            if ($failure !== null) {
-                $failures[$id] = $failure;
-            }
-        }
-
-        return $failures;
+        return $this->findFailures($queue);
     }
 
     /**
@@ -246,7 +177,7 @@ class DatabaseQueue extends Queue
         }
 
         $receipt = [
-            'job_id' => (string) $job['job_id'],
+            'job_id' => $job['job_id'],
             'reservation' => $reservation,
         ];
 
@@ -314,25 +245,7 @@ class DatabaseQueue extends Queue
     #[Override]
     public function retryFailed(string $id, string $queue = self::DEFAULT): bool
     {
-        $row = $this->db
-            ->select([
-                'job_id',
-                'payload',
-            ])
-            ->from(QueueJobsPreset::TABLE)
-            ->where([
-                'queue_id' => static::queueId($queue),
-                'job_id' => $id,
-                'status' => 'failed',
-            ])
-            ->execute()
-            ->first();
-
-        if ($row === null) {
-            return false;
-        }
-
-        $failure = $this->decodeFailure($row['payload'], $queue, $row['job_id']);
+        $failure = $this->findFailures($queue, $id) |> array_first(...);
 
         return $failure !== null && $this->enqueue($failure->getMessage(), $id);
     }
@@ -382,24 +295,9 @@ class DatabaseQueue extends Queue
     }
 
     /**
-     * Decodes a stored failure.
-     *
-     * @param string $payload The stored payload.
-     * @param string $queue The queue name.
-     * @param string $id The job identifier.
-     * @return FailedMessage|null The failed message.
-     */
-    protected function decodeFailure(string $payload, string $queue, string $id): FailedMessage|null
-    {
-        $data = base64_decode($payload, true);
-
-        return $data === false ? null : $this->readFailure($data, $queue, $id);
-    }
-
-    /**
      * Decodes a reserved job.
      *
-     * @param array<string, mixed> $job The job row.
+     * @param JobRow $job The job row.
      * @param string $queue The queue name.
      * @return Message|null The queued message.
      */
@@ -414,23 +312,13 @@ class DatabaseQueue extends Queue
         $header = $job['job_id'].($job['unique_hash'] ?? '');
         $body = $this->verifyPayload($payload, $queue, $header);
 
-        if ($body === null) {
-            return null;
-        }
-
-        try {
-            $message = @unserialize($body);
-        } catch (Throwable) {
-            return null;
-        }
-
-        return $message instanceof Message && $message->getQueue() === $queue ? $message : null;
+        return $body === null ? null : static::parseMessage($body, $queue);
     }
 
     /**
      * Deletes a job only while this worker owns the reservation.
      *
-     * @param array{job_id: string, reservation: string} $receipt The reservation details.
+     * @param Reservation $receipt The reservation details.
      * @return bool Whether the reservation was deleted.
      */
     protected function deleteReservation(array $receipt): bool
@@ -502,6 +390,55 @@ class DatabaseQueue extends Queue
     }
 
     /**
+     * Returns verified failures for inspection or retry.
+     *
+     * @param string $queue The queue name.
+     * @param string|null $id The job identifier, or null for all failures.
+     * @return array<string, FailedMessage> The failures indexed by job identifier.
+     */
+    protected function findFailures(string $queue, string|null $id = null): array
+    {
+        $query = $this->db
+            ->select([
+                'job_id',
+                'payload',
+            ])
+            ->from(QueueJobsPreset::TABLE)
+            ->where([
+                'queue_id' => static::queueId($queue),
+                'status' => 'failed',
+            ]);
+
+        if ($id !== null) {
+            $query->where(['job_id' => $id]);
+        }
+
+        $rows = $query
+            ->orderBy([
+                'id' => 'ASC',
+            ])
+            ->execute();
+
+        $failures = [];
+
+        foreach ($rows as $row) {
+            $payload = base64_decode($row['payload'], true);
+
+            if ($payload === false) {
+                continue;
+            }
+
+            $failure = $this->readFailure($payload, $queue, $row['job_id']);
+
+            if ($failure !== null) {
+                $failures[$row['job_id']] = $failure;
+            }
+        }
+
+        return $failures;
+    }
+
+    /**
      * Increments a counter within the current transaction.
      *
      * @param string $queueId The queue identifier.
@@ -563,7 +500,7 @@ class DatabaseQueue extends Queue
      *
      * @param string $queue The queue name.
      * @param bool $lock Whether to lock the row for this transaction.
-     * @return array<string, mixed>|null The next available job.
+     * @return JobRow|null The next available job.
      */
     protected function nextJob(string $queue, bool $lock = false): array|null
     {
@@ -584,7 +521,10 @@ class DatabaseQueue extends Queue
             $query->epilog('FOR UPDATE SKIP LOCKED');
         }
 
-        return $query->execute()->first();
+        /** @var JobRow|null $job */
+        $job = $query->execute()->first();
+
+        return $job;
     }
 
     /**
@@ -592,30 +532,18 @@ class DatabaseQueue extends Queue
      *
      * @param string $queue The queue name.
      * @param string $reservation The new reservation token.
-     * @return array<string, mixed>|null The reserved job.
+     * @return JobRow|null The reserved job.
      */
     protected function reserve(string $queue, string $reservation): array|null
     {
         if ($this->db->supports(DbFeature::SkipLocked)) {
-            $this->db->begin();
-            $rollback = true;
-
-            try {
+            $reserved = $this->db->transactional(function() use ($queue, $reservation, &$job): bool {
                 $job = $this->nextJob($queue, lock: true);
 
-                if ($job === null || !$this->updateReservation($job, $reservation)) {
-                    return null;
-                }
+                return $job !== null && $this->updateReservation($job, $reservation);
+            });
 
-                $this->db->commit();
-                $rollback = false;
-
-                return $job;
-            } finally {
-                if ($rollback) {
-                    $this->db->rollback();
-                }
-            }
+            return $reserved ? $job : null;
         }
 
         // Select before writing so SQLite never has to upgrade a read lock.
@@ -635,9 +563,83 @@ class DatabaseQueue extends Queue
     }
 
     /**
+     * Retains a terminal failure only while the worker still owns the reservation.
+     *
+     * @param Message $message The failed message.
+     * @param Reservation $receipt The reservation details.
+     * @param Throwable|null $exception The cause of the failure.
+     * @return bool Whether the failure was retained.
+     */
+    protected function retainFailure(Message $message, array $receipt, Throwable|null $exception): bool
+    {
+        $failure = new FailedMessage($message, time(), $exception);
+        $payload = $this->encodePayload($failure, $message->getQueue(), $receipt['job_id'])
+            |> base64_encode(...);
+
+        $this->db
+            ->update(QueueJobsPreset::TABLE)
+            ->set([
+                'status' => 'failed',
+                'payload' => $payload,
+                'unique_hash' => null,
+                'reservation' => null,
+                'available_at' => null,
+            ])
+            ->where($receipt)
+            ->execute();
+
+        return $this->db->affectedRows() === 1;
+    }
+
+    /**
+     * Settles a reservation and records its outcome in the same transaction.
+     *
+     * @param Message $message The reserved message.
+     * @param 'complete'|'discard'|'failed'|'retry' $action The settlement action.
+     * @param Throwable|null $exception The cause of a terminal failure.
+     * @return bool Whether this worker still owned the reservation.
+     */
+    protected function settle(Message $message, string $action, Throwable|null $exception = null): bool
+    {
+        $receipt = $this->reservations[$message] ?? null;
+
+        if ($receipt === null) {
+            return false;
+        }
+
+        $settled = $this->db->transactional(function() use ($message, $receipt, $action, $exception): bool {
+            $owned = match ($action) {
+                'failed' => $this->retainFailure($message, $receipt, $exception),
+                default => $this->deleteReservation($receipt),
+            };
+
+            if (!$owned || $action === 'discard') {
+                return $owned;
+            }
+
+            $queueId = $message->getQueue() |> static::queueId(...);
+            $counter = $action === 'complete' ? 'completed' : 'failed';
+
+            $this->increment($queueId, $counter);
+
+            if ($action === 'retry') {
+                // Insert at the back of the queue, even when delivery times are equal.
+                $delay = $message->getRetryDelay() |> max(0, ?);
+                $this->insertMessage($message, $delay);
+            }
+
+            return true;
+        });
+
+        unset($this->reservations[$message]);
+
+        return $settled;
+    }
+
+    /**
      * Updates a delivery only if another worker has not already reserved it.
      *
-     * @param array<string, mixed> $job The selected job.
+     * @param JobRow $job The selected job.
      * @param string $reservation The new reservation token.
      * @return bool Whether this worker reserved the job.
      */

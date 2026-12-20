@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Tests\TestCase\ORM\Shared;
 
+use Fiber;
 use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Exceptions\PersistenceFailedException;
 use Fyre\ORM\Factory;
@@ -141,6 +142,26 @@ trait FactoryTestTrait
         );
     }
 
+    public function testDataPreservesPlainAssociationsAlongsideFactories(): void
+    {
+        $users = $this->container->build(UsersFactory::class);
+        $posts = $this->container->build(PostsFactory::class);
+
+        $data = $users->data([
+            'address' => ['city' => 'London'],
+            'posts' => [$posts],
+        ]);
+
+        $this->assertArraysAreIdentical(
+            [
+                'name' => 'Ada',
+                'address' => ['city' => 'London'],
+                'posts' => [$posts->data()],
+            ],
+            $data
+        );
+    }
+
     public function testDataRejectsCircularFactoriesAndAllowsRetry(): void
     {
         $users = $this->container->build(UsersFactory::class);
@@ -167,6 +188,31 @@ trait FactoryTestTrait
             'Ada',
             $users->data()['name']
         );
+    }
+
+    public function testDataResolvesIndependentlyInFibers(): void
+    {
+        $factory = new class ($this->modelRegistry) extends PostsFactory
+        {
+            #[Override]
+            protected function definition(): array
+            {
+                if (Fiber::getCurrent()) {
+                    Fiber::suspend();
+                }
+
+                return parent::definition();
+            }
+        };
+
+        $fiber = new Fiber($factory->data(...));
+        $fiber->start();
+
+        $data = $factory->data();
+
+        $fiber->resume();
+
+        $this->assertArraysAreIdentical($data, $fiber->getReturn());
     }
 
     public function testDataStopsRecursiveDefinitionsWithFreshInstances(): void

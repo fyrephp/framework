@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Fyre\ORM;
 
+use Fiber;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Exceptions\PersistenceFailedException;
@@ -10,6 +11,7 @@ use InvalidArgumentException;
 use ReflectionClass;
 
 use function array_any;
+use function array_filter;
 use function count;
 use function is_array;
 use function preg_replace;
@@ -28,11 +30,6 @@ abstract class Factory
     use DebugTrait;
 
     protected const MAX_DEPTH = 64;
-
-    /**
-     * @var array<int, true>
-     */
-    protected static array $resolving = [];
 
     /**
      * @var array<mixed>|string|null
@@ -67,66 +64,7 @@ abstract class Factory
             return $data->buildData([], $model, $associated);
         }
 
-        if (!array_any($data, static::containsFactory(...))) {
-            return $data;
-        }
-
-        $properties = [];
-
-        if ($model) {
-            if ($associated !== null) {
-                $associated = Model::normalizeContain($associated, $model, 'associated')['associated'];
-            }
-
-            $relationships = $model->getRelationships();
-
-            foreach ($relationships as $relationship) {
-                $properties[$relationship->getProperty()] = $relationship;
-            }
-        }
-
-        foreach ($data as $key => $value) {
-            if (!($value instanceof Factory) && !is_array($value)) {
-                continue;
-            }
-
-            $relationship = $properties[$key] ?? null;
-
-            if (!$relationship) {
-                $data[$key] = static::resolveData($value);
-
-                continue;
-            }
-
-            $alias = $relationship->getName();
-
-            if ($associated !== null && !isset($associated[$alias])) {
-                unset($data[$key]);
-
-                continue;
-            }
-
-            $target = $relationship->getTarget();
-            $nested = $associated[$alias]['associated'] ?? [];
-
-            if (!$relationship->hasMultiple()) {
-                $data[$key] = static::resolveData($value, $target, $nested);
-
-                continue;
-            }
-
-            $rows = $value instanceof Factory ? [$value] : $value;
-
-            foreach ($rows as $index => $row) {
-                if ($row instanceof Factory || is_array($row)) {
-                    $rows[$index] = static::resolveData($row, $target, $nested);
-                }
-            }
-
-            $data[$key] = $rows;
-        }
-
-        return $data;
+        return static::resolveFields($data, $model, $associated);
     }
 
     /**
@@ -289,9 +227,14 @@ abstract class Factory
         Model|null $model = null,
         array|string|null $associated = null
     ): array {
+        // Calls to data() inside definition() share the current build's recursion guard.
+        static $paths = [];
+
+        $fiber = Fiber::getCurrent();
+        $context = $fiber ? spl_object_id($fiber) : 0;
         $key = spl_object_id($this);
 
-        if (isset(self::$resolving[$key])) {
+        if (isset($paths[$context][$key])) {
             throw new OrmException(sprintf(
                 'Circular factory definition for `%s`.',
                 static::class
@@ -299,30 +242,25 @@ abstract class Factory
         }
 
         // A recursive definition can construct a fresh factory at each level.
-        if (count(self::$resolving) >= static::MAX_DEPTH) {
+        if (count($paths[$context] ?? []) >= static::MAX_DEPTH) {
             throw new OrmException(sprintf(
                 'Factory nesting exceeds the maximum depth of %d.',
                 static::MAX_DEPTH
             ));
         }
 
-        self::$resolving[$key] = true;
+        $paths[$context][$key] = true;
 
         try {
             $data = [...$this->definition(), ...$this->state, ...$overrides];
 
-            if (!$model) {
-                if (!array_any($data, static::containsFactory(...))) {
-                    return $data;
-                }
-
-                $model = $this->getModel();
-                $associated = $this->associated();
-            }
-
-            return static::resolveData($data, $model, $associated);
+            return static::resolveFields($data, $model ?? $this, $associated);
         } finally {
-            unset(self::$resolving[$key]);
+            unset($paths[$context][$key]);
+
+            if ($paths[$context] === []) {
+                unset($paths[$context]);
+            }
         }
     }
 
@@ -338,10 +276,103 @@ abstract class Factory
      *
      * @param mixed $value The field value.
      * @return bool Whether the value contains a factory.
+     *
+     * @phpstan-assert-if-true array<mixed>|Factory $value
      */
     protected static function containsFactory(mixed $value): bool
     {
         return $value instanceof Factory ||
             (is_array($value) && array_any($value, static::containsFactory(...)));
+    }
+
+    /**
+     * Expands a single related row or a list of rows.
+     *
+     * @param array<mixed>|Factory $value The relationship input.
+     * @param Relationship $relationship The relationship.
+     * @param array<mixed> $associated The selected nested relationships.
+     * @return array<mixed> The resolved input.
+     */
+    protected static function resolveAssociation(
+        array|Factory $value,
+        Relationship $relationship,
+        array $associated
+    ): array {
+        $target = $relationship->getTarget();
+
+        if (!$relationship->hasMultiple()) {
+            return static::resolveData($value, $target, $associated);
+        }
+
+        $rows = $value instanceof Factory ? [$value] : $value;
+
+        foreach ($rows as $index => $row) {
+            if ($row instanceof Factory || is_array($row)) {
+                $rows[$index] = static::resolveData($row, $target, $associated);
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Resolves only fields containing factories, leaving plain input for the model.
+     *
+     * @template TKey of array-key
+     *
+     * @param array<TKey, mixed> $data The input fields.
+     * @param Factory|Model|null $source The factory or model supplying the relationships.
+     * @param array<mixed>|string|null $associated The selected relationships.
+     * @return array<TKey, mixed> The resolved fields.
+     */
+    protected static function resolveFields(
+        array $data,
+        Factory|Model|null $source,
+        array|string|null $associated
+    ): array {
+        $fields = array_filter($data, static::containsFactory(...));
+
+        if ($fields === []) {
+            return $data;
+        }
+
+        if ($source instanceof Factory) {
+            $associated = $source->associated();
+            $source = $source->getModel();
+        }
+
+        if ($source && $associated !== null) {
+            $associated = Model::normalizeContain($associated, $source, 'associated')['associated'];
+        }
+
+        $relationships = $source?->getRelationships() ?? [];
+        $properties = [];
+
+        foreach ($relationships as $relationship) {
+            $properties[$relationship->getProperty()] = $relationship;
+        }
+
+        foreach ($fields as $key => $value) {
+            $relationship = $properties[$key] ?? null;
+
+            if (!$relationship) {
+                $data[$key] = $value instanceof Factory ? $value->data() : static::resolveFields($value, null, null);
+
+                continue;
+            }
+
+            $alias = $relationship->getName();
+
+            if ($associated !== null && !isset($associated[$alias])) {
+                unset($data[$key]);
+
+                continue;
+            }
+
+            $nested = $associated[$alias]['associated'] ?? [];
+            $data[$key] = static::resolveAssociation($value, $relationship, $nested);
+        }
+
+        return $data;
     }
 }

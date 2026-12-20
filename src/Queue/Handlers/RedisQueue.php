@@ -24,7 +24,6 @@ use function strlen;
 use function strpbrk;
 use function substr;
 use function time;
-use function unserialize;
 
 /**
  * Queue implementation backed by Redis.
@@ -286,9 +285,9 @@ class RedisQueue extends Queue
         }
 
         $uniqueHash = static::getUniqueHash($payload);
-        $message = @unserialize($body);
+        $message = static::parseMessage($body, $queue);
 
-        if (!($message instanceof Message)) {
+        if ($message === null) {
             $this->settleReservation($queue, $data['reservation'], 'discard', $uniqueHash);
 
             return null;

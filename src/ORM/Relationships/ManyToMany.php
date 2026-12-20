@@ -395,13 +395,7 @@ class ManyToMany extends Relationship
             count($sourceValues) > 1 &&
             $newQuery->getLimit() !== null
         ) {
-            $newQuery
-                ->groupLimit(
-                    $newQuery->getLimit(),
-                    ($newQuery->getAlias() |> $sourceRelationship->aliasTargetFields(...)),
-                    $newQuery->getOffset()
-                )
-                ->limit(null, 0);
+            $sourceRelationship->applyGroupLimit($newQuery);
         }
 
         $groups = [];

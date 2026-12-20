@@ -21,6 +21,7 @@ use Redis;
 use RuntimeException;
 use Tests\Mock\Jobs\MockJob;
 use Tests\Mock\Queue\PausingRedisQueue;
+use Tests\Mock\Queue\UnrestorableArgument;
 
 use function array_key_first;
 use function array_keys;
@@ -286,6 +287,34 @@ final class RedisQueueTest extends TestCase
             0,
             $this->connection->zCard('queue:default:processing')
         );
+    }
+
+    public function testPopDiscardsUnrestorableMessage(): void
+    {
+        $message = new Message([
+            'className' => MockJob::class,
+            'arguments' => [new UnrestorableArgument()],
+            'unique' => true,
+        ]);
+
+        $this->assertTrue($this->queue->push($message));
+        $this->assertNull($this->queue->pop());
+
+        $this->assertTrue($this->queue->push($message));
+    }
+
+    public function testPopRejectsMessageFromAnotherQueue(): void
+    {
+        $this->queue->push(new Message(['className' => MockJob::class]));
+
+        $payload = $this->connection->rPop('queue:default');
+
+        $this->assertIsString($payload);
+
+        $this->connection->lPush('queue:other', $payload);
+
+        $this->assertNull($this->queue->pop('other'));
+        $this->assertSame(0, $this->connection->zCard('queue:other:processing'));
     }
 
     public function testPrefixIsolatesQueues(): void

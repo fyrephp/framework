@@ -8,10 +8,12 @@ use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
 use Fyre\Core\Traits\StaticMacroTrait;
 use InvalidArgumentException;
+use OverflowException;
 use Override;
 use Psr\Http\Message\StreamInterface;
 use RuntimeException;
 use Stringable;
+use Throwable;
 
 use function fclose;
 use function feof;
@@ -28,6 +30,8 @@ use function rewind;
 use function sprintf;
 use function stream_get_contents;
 use function stream_get_meta_data;
+use function strlen;
+use function substr;
 
 use const SEEK_SET;
 
@@ -41,6 +45,50 @@ class Stream implements StreamInterface, Stringable
     use DebugTrait;
     use MacroTrait;
     use StaticMacroTrait;
+
+    /**
+     * Copies from the current position, leaving both streams open.
+     *
+     * @param StreamInterface $source The source stream.
+     * @param StreamInterface $target The destination stream.
+     * @param int|null $maxSize The maximum number of bytes to accept.
+     *
+     * @throws OverflowException If the source exceeds the size limit.
+     * @throws RuntimeException If the transfer fails.
+     */
+    public static function copy(StreamInterface $source, StreamInterface $target, int|null $maxSize = null): void
+    {
+        $size = 0;
+
+        do {
+            try {
+                $data = $source->read(8192);
+                $eof = $source->eof();
+            } catch (Throwable $exception) {
+                throw new RuntimeException('Failed to read the source stream.', 0, $exception);
+            }
+
+            if ($data === '' && !$eof) {
+                throw new RuntimeException('Failed to read the source stream.');
+            }
+
+            $size += strlen($data);
+
+            if ($maxSize !== null && $size > $maxSize) {
+                throw new OverflowException('Stream exceeds the size limit.');
+            }
+
+            while ($data !== '') {
+                $written = $target->write($data);
+
+                if ($written <= 0) {
+                    throw new RuntimeException('Failed to write the destination stream.');
+                }
+
+                $data = substr($data, $written);
+            }
+        } while (!$eof);
+    }
 
     /**
      * Creates a Stream from a file path.

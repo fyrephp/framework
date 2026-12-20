@@ -5,7 +5,6 @@ namespace Tests\TestCase\Commands;
 
 use Fyre\Commands\QueueWorkerCommand;
 use Fyre\Console\Command;
-use Fyre\Console\Console;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\Event\EventManager;
@@ -17,8 +16,6 @@ use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use Tests\Mock\Jobs\MockJob;
 
-use function fclose;
-use function fopen;
 use function getenv;
 use function mkdir;
 use function rewind;
@@ -32,26 +29,11 @@ use const PHP_EOL;
 #[RequiresPhpExtension('redis')]
 final class QueueWorkerCommandTest extends TestCase
 {
-    protected Console $console;
+    use ConsoleTestTrait;
 
     protected Container $container;
 
-    /**
-     * @var resource
-     */
-    protected $error;
-
-    /**
-     * @var resource
-     */
-    protected $input;
-
     protected Queue $otherQueue;
-
-    /**
-     * @var resource
-     */
-    protected $output;
 
     protected Queue $queue;
 
@@ -62,7 +44,7 @@ final class QueueWorkerCommandTest extends TestCase
         $this->queueManager->push(MockJob::class, ['test' => 1]);
         $this->queueManager->push(MockJob::class, ['test' => 2]);
 
-        $command = new QueueWorkerCommand($this->console, $this->container);
+        $command = $this->container->build(QueueWorkerCommand::class);
 
         $this->assertSame(
             Command::CODE_SUCCESS,
@@ -111,7 +93,7 @@ final class QueueWorkerCommandTest extends TestCase
             'queue' => 'test',
         ]);
 
-        $command = new QueueWorkerCommand($this->console, $this->container);
+        $command = $this->container->build(QueueWorkerCommand::class);
 
         $this->assertSame(
             Command::CODE_SUCCESS,
@@ -179,22 +161,7 @@ final class QueueWorkerCommandTest extends TestCase
             ],
         ]);
 
-        $input = fopen('php://memory', 'r+b');
-        $output = fopen('php://memory', 'r+b');
-        $error = fopen('php://memory', 'r+b');
-
-        $this->assertIsResource($input);
-        $this->assertIsResource($output);
-        $this->assertIsResource($error);
-
-        $this->input = $input;
-        $this->output = $output;
-        $this->error = $error;
-
-        $this->console = $this->container->instance(
-            Console::class,
-            new Console($this->input, $this->output, $this->error)
-        );
+        $this->setUpConsole($this->container);
 
         $this->queueManager = $this->container->use(QueueManager::class);
         $this->queue = $this->queueManager->use();
@@ -218,9 +185,5 @@ final class QueueWorkerCommandTest extends TestCase
 
         @unlink('tmp/job');
         @rmdir('tmp');
-
-        fclose($this->input);
-        fclose($this->output);
-        fclose($this->error);
     }
 }

@@ -21,6 +21,7 @@ use function array_is_list;
 use function array_map;
 use function array_merge;
 use function array_unique;
+use function array_values;
 use function assert;
 use function count;
 use function in_array;
@@ -275,13 +276,7 @@ abstract class Relationship
             count($sourceValues) > 1 &&
             $query->getLimit() !== null
         ) {
-            $query
-                ->groupLimit(
-                    $query->getLimit(),
-                    ($query->getAlias() |> $this->aliasTargetFields(...)),
-                    $query->getOffset()
-                )
-                ->limit(null, 0);
+            $this->applyGroupLimit($query);
         }
 
         $result = $query->getResult();
@@ -534,13 +529,7 @@ abstract class Relationship
             count($sourceValues) > 1 &&
             $newQuery->getLimit() !== null
         ) {
-            $newQuery
-                ->groupLimit(
-                    $newQuery->getLimit(),
-                    ($newQuery->getAlias() |> $this->aliasTargetFields(...)),
-                    $newQuery->getOffset()
-                )
-                ->limit(null, 0);
+            $this->applyGroupLimit($newQuery);
         }
 
         $groups = [];
@@ -785,6 +774,20 @@ abstract class Relationship
     }
 
     /**
+     * Applies the limit and offset separately to each parent.
+     *
+     * @param SelectQuery<template-type<TTarget, Model, 'TEntity'>> $query The related query.
+     */
+    protected function applyGroupLimit(SelectQuery $query): void
+    {
+        $fields = $query->getAlias() |> $this->aliasTargetFields(...);
+
+        $query
+            ->groupLimit($query->getLimit(), $fields, $query->getOffset())
+            ->limit(null, 0);
+    }
+
+    /**
      * Builds the equality conditions for each pair of key columns.
      *
      * @param string $sourceAlias The source alias.
@@ -951,10 +954,11 @@ abstract class Relationship
                 continue;
             }
 
-            $sourceValues[] = $entity->extract($sourceKeys);
+            $values = $entity->extract($sourceKeys);
+            $sourceValues[serialize($values)] = $values;
         }
 
-        return $sourceValues;
+        return array_values($sourceValues);
     }
 
     /**

@@ -4,13 +4,38 @@ declare(strict_types=1);
 namespace Tests\TestCase\ORM\Shared\Model;
 
 use Fyre\ORM\Entity;
+use Fyre\ORM\Queries\SelectQuery;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
+use function array_fill;
 use function array_map;
+use function range;
 
 trait CompositeRelationshipTestTrait
 {
+    protected const ORDERS_WITH_ITEMS = [
+        ['tenant_id' => 1, 'id' => 42, 'order_items' => [['name' => 'Keyboard']]],
+        ['tenant_id' => 2, 'id' => 42, 'order_items' => [['name' => 'Mouse']]],
+    ];
+
+    protected const ORDERS_WITH_PRODUCTS = [
+        [
+            'tenant_id' => 1,
+            'id' => 42,
+            'products' => [
+                ['tenant_id' => 1, 'id' => 7, 'name' => 'Keyboard'],
+            ],
+        ],
+        [
+            'tenant_id' => 2,
+            'id' => 42,
+            'products' => [
+                ['tenant_id' => 2, 'id' => 7, 'name' => 'Mouse'],
+            ],
+        ],
+    ];
+
     /**
      * @return array<string, array{string}>
      */
@@ -62,6 +87,47 @@ trait CompositeRelationshipTestTrait
                 static fn(Entity $item): string|null => $item->get('order')?->get('name'),
                 $items
             )
+        );
+    }
+
+    public function testCompositeBelongsToRepeatedKeys(): void
+    {
+        $OrderItems = $this->modelRegistry->use('OrderItems');
+
+        $items = array_fill(0, 1000, ['tenant_id' => 1, 'order_id' => 42])
+            |> $OrderItems->newEntities(...);
+
+        $OrderItems->Orders->loadRelated($items, callback: function(SelectQuery $query): SelectQuery {
+            $this->assertStringNotContainsString(' OR ', $query->sql());
+
+            return $query;
+        });
+    }
+
+    public function testCompositeFindRelatedLargeKeySet(): void
+    {
+        $Orders = $this->modelRegistry->use('Orders');
+        $OrderItems = $this->modelRegistry->use('OrderItems');
+
+        $OrderItems->insertQuery()
+            ->values([
+                ['tenant_id' => 1, 'order_id' => 1, 'name' => 'First'],
+                ['tenant_id' => 2, 'order_id' => 1, 'name' => 'Other tenant'],
+                ['tenant_id' => 1, 'order_id' => 1000, 'name' => 'Last'],
+            ])
+            ->execute();
+
+        $orders = array_map(
+            static fn(int $id): array => ['tenant_id' => 1, 'id' => $id],
+            range(1, 1000)
+        )
+            |> $Orders->newEntities(...);
+
+        $items = $Orders->OrderItems->findRelated($orders, orderBy: 'OrderItems.id');
+
+        $this->assertArraysAreIdentical(
+            ['First', 'Last'],
+            $items->extract('name')->toArray()
         );
     }
 
@@ -185,10 +251,7 @@ trait CompositeRelationshipTestTrait
 
         $Orders->OrderItems->setDependent(true);
 
-        $orders = $Orders->newEntities([
-            ['tenant_id' => 1, 'id' => 42, 'order_items' => [['name' => 'Keyboard']]],
-            ['tenant_id' => 2, 'id' => 42, 'order_items' => [['name' => 'Mouse']]],
-        ]);
+        $orders = $Orders->newEntities(static::ORDERS_WITH_ITEMS);
 
         $this->assertTrue(
             $Orders->saveMany($orders)
@@ -212,10 +275,7 @@ trait CompositeRelationshipTestTrait
         $Orders = $this->modelRegistry->use('Orders');
         $OrderItems = $this->modelRegistry->use('OrderItems');
 
-        $orders = $Orders->newEntities([
-            ['tenant_id' => 1, 'id' => 42, 'order_items' => [['name' => 'Keyboard']]],
-            ['tenant_id' => 2, 'id' => 42, 'order_items' => [['name' => 'Mouse']]],
-        ]);
+        $orders = $Orders->newEntities(static::ORDERS_WITH_ITEMS);
 
         $this->assertTrue(
             $Orders->saveMany($orders)
@@ -353,22 +413,7 @@ trait CompositeRelationshipTestTrait
     {
         $Orders = $this->modelRegistry->use('Orders');
 
-        $orders = $Orders->newEntities([
-            [
-                'tenant_id' => 1,
-                'id' => 42,
-                'products' => [
-                    ['tenant_id' => 1, 'id' => 7, 'name' => 'Keyboard'],
-                ],
-            ],
-            [
-                'tenant_id' => 2,
-                'id' => 42,
-                'products' => [
-                    ['tenant_id' => 2, 'id' => 7, 'name' => 'Mouse'],
-                ],
-            ],
-        ]);
+        $orders = $Orders->newEntities(static::ORDERS_WITH_PRODUCTS);
 
         $this->assertTrue(
             $Orders->saveMany($orders)
@@ -512,22 +557,7 @@ trait CompositeRelationshipTestTrait
     {
         $Orders = $this->modelRegistry->use('Orders');
 
-        $orders = $Orders->newEntities([
-            [
-                'tenant_id' => 1,
-                'id' => 42,
-                'products' => [
-                    ['tenant_id' => 1, 'id' => 7, 'name' => 'Keyboard'],
-                ],
-            ],
-            [
-                'tenant_id' => 2,
-                'id' => 42,
-                'products' => [
-                    ['tenant_id' => 2, 'id' => 7, 'name' => 'Mouse'],
-                ],
-            ],
-        ]);
+        $orders = $Orders->newEntities(static::ORDERS_WITH_PRODUCTS);
 
         $this->assertTrue(
             $Orders->saveMany($orders)
@@ -547,22 +577,7 @@ trait CompositeRelationshipTestTrait
     {
         $Orders = $this->modelRegistry->use('Orders');
 
-        $orders = $Orders->newEntities([
-            [
-                'tenant_id' => 1,
-                'id' => 42,
-                'products' => [
-                    ['tenant_id' => 1, 'id' => 7],
-                ],
-            ],
-            [
-                'tenant_id' => 2,
-                'id' => 42,
-                'products' => [
-                    ['tenant_id' => 2, 'id' => 7],
-                ],
-            ],
-        ]);
+        $orders = $Orders->newEntities(static::ORDERS_WITH_PRODUCTS);
 
         $this->assertTrue(
             $Orders->saveMany($orders)
@@ -589,10 +604,7 @@ trait CompositeRelationshipTestTrait
     {
         $Orders = $this->modelRegistry->use('Orders');
 
-        $orders = $Orders->newEntities([
-            ['tenant_id' => 1, 'id' => 42, 'order_items' => [['name' => 'Keyboard']]],
-            ['tenant_id' => 2, 'id' => 42, 'order_items' => [['name' => 'Mouse']]],
-        ]);
+        $orders = $Orders->newEntities(static::ORDERS_WITH_ITEMS);
 
         $this->assertTrue(
             $Orders->saveMany($orders)

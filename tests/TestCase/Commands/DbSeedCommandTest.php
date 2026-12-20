@@ -5,7 +5,6 @@ namespace Tests\TestCase\Commands;
 
 use Fyre\Console\Command;
 use Fyre\Console\CommandRunner;
-use Fyre\Console\Console;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\Core\Loader;
@@ -19,8 +18,6 @@ use Override;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
-use function fclose;
-use function fopen;
 use function rewind;
 use function stream_get_contents;
 
@@ -28,24 +25,11 @@ use const ROOT;
 
 final class DbSeedCommandTest extends TestCase
 {
+    use ConsoleTestTrait;
+
     protected CommandRunner $commandRunner;
 
     protected Container $container;
-
-    /**
-     * @var resource
-     */
-    protected $error;
-
-    /**
-     * @var resource
-     */
-    protected $input;
-
-    /**
-     * @var resource
-     */
-    protected $output;
 
     public function testDbSeed(): void
     {
@@ -154,29 +138,9 @@ final class DbSeedCommandTest extends TestCase
             'Fyre\Commands\\' => Path::join(ROOT, 'src/Commands'),
         ]);
 
-        $input = fopen('php://memory', 'r+b');
-        $output = fopen('php://memory', 'r+b');
-        $error = fopen('php://memory', 'r+b');
-
-        $this->assertIsResource($input);
-        $this->assertIsResource($output);
-        $this->assertIsResource($error);
-
-        $this->input = $input;
-        $this->output = $output;
-        $this->error = $error;
-
-        $this->container->instance(Console::class, new Console($input, $output, $error));
+        $this->setUpConsole($this->container);
 
         $this->commandRunner = $this->container->use(CommandRunner::class);
         $this->commandRunner->addNamespace('Fyre\Commands');
-    }
-
-    #[Override]
-    protected function tearDown(): void
-    {
-        fclose($this->input);
-        fclose($this->output);
-        fclose($this->error);
     }
 }

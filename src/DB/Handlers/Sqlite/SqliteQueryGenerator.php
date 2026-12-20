@@ -10,11 +10,13 @@ use Fyre\DB\ValueBinder;
 use InvalidArgumentException;
 use Override;
 
+use function array_chunk;
 use function array_filter;
 use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_unique;
+use function count;
 use function implode;
 use function in_array;
 use function sprintf;
@@ -25,6 +27,8 @@ use function strtolower;
  */
 class SqliteQueryGenerator extends QueryGenerator
 {
+    protected const CONDITION_GROUP_SIZE = 128;
+
     /**
      * {@inheritDoc}
      */
@@ -159,5 +163,22 @@ class SqliteQueryGenerator extends QueryGenerator
             |> implode(', ', ?);
 
         return $query;
+    }
+
+    /**
+     * Groups long chains of AND or OR to stay below SQLite's expression depth limit.
+     */
+    #[Override]
+    protected static function buildConditionGroup(array $groups, string $type): string|null
+    {
+        while (count($groups) > static::CONDITION_GROUP_SIZE) {
+            $groups = array_chunk($groups, static::CONDITION_GROUP_SIZE)
+                |> array_map(
+                    static fn(array $chunk): array => [(string) parent::buildConditionGroup($chunk, $type)],
+                    ?
+                );
+        }
+
+        return parent::buildConditionGroup($groups, $type);
     }
 }
