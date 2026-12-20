@@ -1,0 +1,16 @@
+<?php
+declare(strict_types=1);
+
+namespace {namespace};
+
+use Fyre\DB\Seed\Seeder;
+use Override;
+
+class {class} extends Seeder
+{
+    #[Override]
+    public function run(): void
+    {
+        //
+    }
+}

@@ -16,7 +16,7 @@ In the [application skeleton](../getting-started.md#create-an-application), add 
 
 Review [Test configuration](configuration.md) before adding tests that use a database or other services, then extend [`TestCase`](test-case.md). Use [Fixtures](fixtures.md) for database state and add the traits you need for each test.
 
-Use [Timers](timers.md) to measure a single operation or [Benchmark](benchmark.md) to compare repeated calls.
+Use [Entity Factories](../orm/factories.md) to build individual records with different field values or states. Use [Timers](timers.md) to measure a single operation or [Benchmark](benchmark.md) to compare repeated calls.
 
 ## Installation
 

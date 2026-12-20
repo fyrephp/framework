@@ -21,6 +21,7 @@ When saving an existing entity, the ORM skips unchanged records before checking 
 
 - [Models](models.md) - table metadata, query construction, persistence, and model lookup
 - [Entities](entities.md) - record state, dirty tracking, errors, and serialization
+- [Entity Factories](factories.md) - build or persist sample entities for tests and seeders
 - [Finding Data](finding.md) - use `find()`, `get()`, `contain()`, and result sets
 - [Saving Data](saving.md) - create and patch entities, save changes, and run bulk updates
 - [Deleting Data](deleting.md) - delete entities, configure cascades, and run bulk deletes

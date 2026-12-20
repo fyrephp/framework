@@ -1,0 +1,20 @@
+<?php
+declare(strict_types=1);
+
+namespace {namespace};
+
+{uses}
+
+/**
+ * @extends Factory<{entityClass}>
+ */
+class {class} extends Factory
+{
+    #[Override]
+    protected function definition(): array
+    {
+        return [
+            // Add default field values here.
+        ];
+    }
+}

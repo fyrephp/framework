@@ -10,6 +10,7 @@ Use fixtures through [`TestCase`](test-case.md) for automatic setup and cleanup.
 - [Load fixtures in a test](#load-fixtures-in-a-test)
 - [Discover fixtures](#discover-fixtures)
 - [Load associated data](#load-associated-data)
+- [Use factories in fixtures](#use-factories-in-fixtures)
 - [Generate fixtures](#generate-fixtures)
 - [Method guide](#method-guide)
   - [`FixtureRegistry`](#fixtureregistry)
@@ -130,7 +131,54 @@ final class ItemsFixture extends Fixture
 }
 ```
 
-`getTables()` follows that association configuration and returns every table affected by setup or cleanup, including `ManyToMany` junction tables.
+`getTables()` follows that association configuration and returns every table affected by setup or cleanup, including `ManyToMany` junction tables. Setting `$associated` to `null` includes all direct relationships and their tables. The default `[]` includes only the fixture's own table.
+
+## Use factories in fixtures
+
+Inject [entity factories](../orm/factories.md) into a fixture and return them from `data()`.
+This fixture loads one user from the factory defaults and a second user with a published post.
+
+```php
+namespace Tests\Fixtures;
+
+use App\Factories\PostsFactory;
+use App\Factories\UsersFactory;
+use Fyre\ORM\ModelRegistry;
+use Fyre\TestSuite\Fixture\Fixture;
+use Override;
+
+final class UsersFixture extends Fixture
+{
+    #[Override]
+    protected array|string|null $associated = 'Posts';
+
+    public function __construct(
+        ModelRegistry $modelRegistry,
+        protected UsersFactory $users,
+        protected PostsFactory $posts
+    ) {
+        parent::__construct($modelRegistry);
+    }
+
+    #[Override]
+    public function data(): iterable
+    {
+        return [
+            $this->users,
+            [
+                'name' => 'Grace',
+                'posts' => [$this->posts->published()],
+            ],
+        ];
+    }
+}
+```
+
+Each factory supplies its default fields and state. The fixture controls the model, allowed
+associations and save options. Here `TestCase` loads and cleans up `users` and `posts`.
+Even if the user factory allows `Posts.Comments`, the fixture skips any comment factories
+without evaluating them. Use repeatable defaults or explicit states when tests depend on
+particular values.
 
 ## Generate fixtures
 
@@ -188,3 +236,4 @@ The setup above uses the shared registry and the `ItemsFixture` definition. The 
 - [`TestCase`](test-case.md)
 - [Integration Testing](integration.md)
 - [Models](../orm/models.md)
+- [Entity Factories](../orm/factories.md)

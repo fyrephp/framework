@@ -110,12 +110,12 @@ For the lower-level lifetime rules, see [Container](container.md).
 - **Core services**: `Config`, `Lang`, `ErrorHandler`, `Loader`, `Make`
 - **HTTP runtime**: `ServerRequest`, `MiddlewareQueue`, `MiddlewareRegistry`, `Session`
 - **Auth and security**: `Auth`, `Identifier`, `PolicyRegistry`, `CsrfProtection`, `ContentSecurityPolicy`, `EncryptionManager`
-- **Data access**: `ConnectionManager`, `MigrationRunner`, `SchemaRegistry`, `TypeParser`, `ModelRegistry`, `EntityLocator`
+- **Data access**: `ConnectionManager`, `MigrationRunner`, `SeederRunner`, `SchemaRegistry`, `TypeParser`, `ModelRegistry`, `EntityLocator`
 - **Application services**: `CacheManager`, `LogManager`, `MailManager`, `QueueManager`
 - **Console and discovery**: `CommandRunner`, `Console`, `RouteLocator`
 - **View and utility services**: `Router`, `TemplateLocator`, `CellRegistry`, `HelperRegistry`, `FormBuilder`, `Formatter`, `HtmlHelper`, `Inflector`
 
-Namespace and path defaults are also added for the usual application locations, including `App\Commands`, `App\Models`, `App\Policies`, `App\Entities`, `App\Cells`, `App\Helpers`, and the `TEMPLATES` path when that constant is defined.
+Namespace and path defaults are also added for the usual application locations, including `App\Commands`, `App\Models`, `App\Policies`, `App\Entities`, `App\Cells`, `App\Helpers`, `App\Seeders`, and the `TEMPLATES` path when that constant is defined.
 
 ## Behavior notes
 

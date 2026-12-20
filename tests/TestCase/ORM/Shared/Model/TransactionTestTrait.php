@@ -2195,7 +2195,7 @@ trait TransactionTestTrait
     public function testSetTemporaryFieldWithoutTransaction(): void
     {
         $this->expectException(OrmException::class);
-        $this->expectExceptionMessage('Cannot set a temporary field outside a transaction.');
+        $this->expectExceptionMessageIs('Cannot set a temporary field outside a transaction.');
 
         $Items = $this->modelRegistry->use('Items');
         $item = $Items->newEntity([

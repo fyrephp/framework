@@ -5,6 +5,7 @@ namespace Fyre\TestSuite\Fixture;
 
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\DB\Connection;
+use Fyre\ORM\Factory;
 use Fyre\ORM\Model;
 use Fyre\ORM\ModelRegistry;
 use Fyre\ORM\Relationship;
@@ -12,6 +13,7 @@ use Fyre\ORM\Relationships\ManyToMany;
 use ReflectionClass;
 use RuntimeException;
 
+use function array_keys;
 use function array_map;
 use function array_unique;
 use function array_values;
@@ -38,7 +40,7 @@ abstract class Fixture
     protected string $classAlias;
 
     /**
-     * @var iterable<mixed>
+     * @var iterable<array<string, mixed>|Factory>
      */
     protected iterable $data = [];
 
@@ -69,7 +71,7 @@ abstract class Fixture
     /**
      * Returns the fixture data.
      *
-     * @return iterable<mixed> The fixture data.
+     * @return iterable<array<string, mixed>|Factory> The fixture rows or factories.
      */
     public function data(): iterable
     {
@@ -83,7 +85,8 @@ abstract class Fixture
      */
     public function getClassAlias(): string
     {
-        return $this->classAlias ??= (string) preg_replace('/Fixture\z/', '', new ReflectionClass(static::class)->getShortName());
+        return $this->classAlias ??= (string) (new ReflectionClass(static::class)->getShortName()
+            |> preg_replace('/Fixture\z/', '', ?));
     }
 
     /**
@@ -118,9 +121,10 @@ abstract class Fixture
      */
     public function getTablesByConnection(): array
     {
+        $models = $this->getModels();
         $groups = [];
 
-        foreach ($this->getModels() as $model) {
+        foreach ($models as $model) {
             $connection = $model->getConnection();
             $key = spl_object_id($connection);
             $groups[$key] ??= ['connection' => $connection, 'tables' => []];
@@ -149,7 +153,8 @@ abstract class Fixture
         $associated = $this->associated();
 
         foreach ($data as $i => $row) {
-            $entity = $model->newEntity($row, $associated, guard: false, validate: false);
+            $entity = Factory::resolveData($row, $model, $associated)
+                |> $model->newEntity(?, $associated, guard: false, validate: false);
 
             if (!$model->save($entity, checkExists: false, checkRules: false)) {
                 throw new RuntimeException(sprintf(
@@ -169,7 +174,8 @@ abstract class Fixture
     protected function getModels(): array
     {
         $model = $this->getModel();
-        $associated = Model::normalizeContain($this->associated() ?? [], $model, 'associated')['associated'];
+        $associated = $this->associated() ?? ($model->getRelationships() |> array_keys(...));
+        $associated = Model::normalizeContain($associated, $model, 'associated')['associated'];
 
         $models = [$model];
 

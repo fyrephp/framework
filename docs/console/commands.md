@@ -138,6 +138,14 @@ Options:
 ./bin/fyre db:rollback --lock-expires=600
 ```
 
+#### `db:seed`
+
+Runs a named [database seeder](../database/seeders.md) using the application's configured connections. Supply the name without the `Seeder` suffix. Each invocation runs the seeder again. A failure identifies the seeder on stderr and returns exit code `1`.
+
+```bash
+./bin/fyre db:seed Demo
+```
+
 #### `db:status`
 
 Displays every discovered or recorded migration with its status and batch. A status of `up` means the migration is discovered and recorded, `down` means it is discovered but not recorded, and `missing` means it is recorded but its implementation cannot be discovered.
@@ -251,6 +259,7 @@ Common generators:
 - `make:controller` - generate a controller class
 - `make:entity` - generate an entity class
 - `make:enum` - generate an enum class
+- `make:factory` - generate an [entity factory](../orm/factories.md) for a model alias under `App\Factories`
 - `make:fixture` - generate a fixture class; pass `--data` to include existing model data (`--limit` defaults to `10`)
 - `make:form` - generate a form class
 - `make:helper` - generate a helper class
@@ -261,6 +270,7 @@ Common generators:
 - `make:migration` - generate a migration class
 - `make:model` - generate a model class
 - `make:policy` - generate a policy class
+- `make:seeder` - generate a [database seeder](../database/seeders.md) in the first registered seeder namespace
 - `make:cell` - generate a cell class
 - `make:cell_template` - generate a cell template
 - `make:element` - generate an element template

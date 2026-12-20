@@ -2,6 +2,18 @@
 
 This file records user-visible changes to FyreFramework. Internal refactors, test-only changes, and other changes that do not affect users are omitted.
 
+## Unreleased
+
+### Added
+
+- Add [database seeders](docs/database/seeders.md) with constructor injection, ordered calls, `make:seeder` and `db:seed`.
+- Add [entity factories](docs/orm/factories.md) with named states, field overrides, nested associations, batch creation and `make:factory`.
+- Allow [fixtures](docs/testing/fixtures.md#use-factories-in-fixtures) to use factories as rows and related records.
+
+### Fixed
+
+- Include direct relationship tables in fixture setup and cleanup when `$associated` is explicitly set to `null`.
+
 ## 3.0.0 - 2026-12-12
 
 ### Breaking Changes

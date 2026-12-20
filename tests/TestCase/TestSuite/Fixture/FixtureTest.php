@@ -7,6 +7,8 @@ use Fyre\Core\Traits\DebugTrait;
 use Fyre\ORM\Entity;
 use Fyre\TestSuite\Fixture\Fixture;
 use Fyre\TestSuite\TestCase;
+use Override;
+use Tests\Mock\Fixtures\ItemsAssociatedFixture;
 
 use function class_uses;
 
@@ -74,6 +76,20 @@ final class FixtureTest extends TestCase
         $this->assertArraysAreIdentical(
             ['items', 'children'],
             $this->associatedFixture->getTables()
+        );
+    }
+
+    public function testGetTablesWithNullAssociations(): void
+    {
+        $fixture = new class ($this->modelRegistry) extends ItemsAssociatedFixture
+        {
+            #[Override]
+            protected array|string|null $associated = null;
+        };
+
+        $this->assertArraysAreIdentical(
+            ['items', 'children'],
+            $fixture->getTables()
         );
     }
 

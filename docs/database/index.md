@@ -22,6 +22,7 @@ Use [Schema](schema.md) to inspect existing structures and [Forge](forge.md) to 
 - [Schema](schema.md) - inspect tables, columns, indexes, and constraints
 - [Forge](forge.md) - create, modify, and preview schema changes from PHP
 - [Database migrations](migrations.md) - plan, apply, inspect, and roll back versioned changes
+- [Database seeders](seeders.md) - populate reference data and demo records on demand
 - [Database types](types.md) - cast database values and register custom types
 
 ## Related

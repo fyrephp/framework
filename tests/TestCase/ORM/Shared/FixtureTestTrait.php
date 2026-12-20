@@ -1,0 +1,82 @@
+<?php
+declare(strict_types=1);
+
+namespace Tests\TestCase\ORM\Shared;
+
+use Fyre\ORM\Factory;
+use Tests\Mock\Factories\PostsFactory;
+use Tests\Mock\Factories\UsersFactory;
+use Tests\Mock\Fixtures\UsersFixture;
+
+trait FixtureTestTrait
+{
+    public function testControlsFactoryAssociations(): void
+    {
+        $users = $this->container->build(UsersFactory::class);
+        $posts = $this->container->build(PostsFactory::class);
+
+        $comment = $this->getMockBuilder(Factory::class)
+            ->setConstructorArgs([$this->modelRegistry])
+            ->onlyMethods(['definition'])
+            ->getMock();
+
+        $comment->expects($this->never())->method('definition');
+
+        $post = $posts->state([
+            'comments' => [$comment],
+        ]);
+
+        $author = $users->state([
+            'posts' => [$post],
+        ]);
+
+        $fixture = new UsersFixture($this->modelRegistry, $author, $posts);
+
+        $fixture->run();
+
+        $this->assertSame(
+            ['users', 'posts'],
+            $fixture->getTables()
+        );
+
+        $this->assertSame(
+            2,
+            $this->modelRegistry->use('Posts')->find()->count()
+        );
+
+        $this->assertSame(
+            0,
+            $this->modelRegistry->use('Comments')->find()->count()
+        );
+    }
+
+    public function testUsesFactoryData(): void
+    {
+        $fixture = $this->container->build(UsersFixture::class);
+        $fixture->getModel()->getRules()->add(static fn(): bool => false);
+
+        $fixture->run();
+
+        [$first, $second] = $this->modelRegistry->use('Users')
+            ->find()
+            ->contain('Posts')
+            ->orderBy(['id' => 'ASC'])
+            ->all()
+            ->toArray();
+
+        $this->assertSame(
+            'Ada',
+            $first->name
+        );
+
+        $this->assertSame(
+            'Grace',
+            $second->name
+        );
+
+        $this->assertSame(
+            'Published',
+            $second->posts[0]->content
+        );
+    }
+}

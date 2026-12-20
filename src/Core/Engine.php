@@ -18,6 +18,7 @@ use Fyre\DB\ConnectionManager;
 use Fyre\DB\Forge\ForgeRegistry;
 use Fyre\DB\Migration\MigrationRunner;
 use Fyre\DB\Schema\SchemaRegistry;
+use Fyre\DB\Seed\SeederRunner;
 use Fyre\DB\TypeParser;
 use Fyre\Event\EventManager;
 use Fyre\Event\Traits\EventDispatcherTrait;
@@ -250,6 +251,11 @@ class Engine extends Container
                 return $router;
             })
             ->singleton(SchemaRegistry::class)
+            ->singleton(
+                SeederRunner::class,
+                fn(): SeederRunner => $this->build(SeederRunner::class)
+                    ->addNamespace('App\Seeders')
+            )
             ->singleton(ServerRequestFactory::class)
             ->singleton(ServerRequestFactoryInterface::class, ServerRequestFactory::class)
             ->singleton(Session::class)
