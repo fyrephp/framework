@@ -117,6 +117,7 @@ trait FactoryTestTrait
     public function testCreateValidates(): void
     {
         $this->expectException(PersistenceFailedException::class);
+        $this->expectExceptionMessageIs('Failed to save entity for model `Posts`.');
 
         $factory = $this->container->build(PostsFactory::class);
 
@@ -247,6 +248,7 @@ trait FactoryTestTrait
     public function testMakeManyNegativeCount(): void
     {
         $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The entity count cannot be negative.');
 
         $factory = $this->container->build(PostsFactory::class);
 

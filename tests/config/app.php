@@ -5,6 +5,7 @@ use Fyre\Cache\Handlers\Null\NullCacher;
 use Fyre\DB\Handlers\Sqlite\SqliteConnection;
 use Fyre\Log\Handlers\FileLogger;
 use Fyre\Mail\Handlers\SendmailMailer;
+use Fyre\Storage\Handlers\LocalStorage;
 use Tests\Mock\Http\Session\Handlers\MockSessionHandler;
 
 return [
@@ -52,5 +53,15 @@ return [
     ],
     'Session' => [
         'className' => MockSessionHandler::class,
+    ],
+    'Storage' => [
+        'default' => [
+            'className' => LocalStorage::class,
+            'path' => 'tmp/storage',
+        ],
+        'other' => [
+            'className' => LocalStorage::class,
+            'path' => 'tmp/uploads',
+        ],
     ],
 ];

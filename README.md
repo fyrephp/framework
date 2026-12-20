@@ -81,7 +81,7 @@ directly to the area you need:
 - **HTTP applications**: [HTTP](docs/http/index.md) → [Routing](docs/routing/index.md) → [Controllers](docs/routing/controllers.md)
 - **Data and persistence**: [Database](docs/database/index.md) → [ORM](docs/orm/index.md)
 - **Auth and security**: [Auth](docs/auth/index.md), [Security](docs/security/index.md)
-- **Shared services**: [Events](docs/events/index.md), [Logging](docs/logging/index.md), [Mail](docs/mail/index.md), [Cache](docs/cache/index.md), [Queue](docs/queue/index.md)
+- **Shared services**: [Events](docs/events/index.md), [Logging](docs/logging/index.md), [Mail](docs/mail/index.md), [Cache](docs/cache/index.md), [Queue](docs/queue/index.md), [File storage](docs/storage/index.md)
 - **Rendering and forms**: [View](docs/view/index.md), [Form](docs/form/index.md)
 - **Tooling and tests**: [Console](docs/console/index.md), [Testing](docs/testing/index.md), [Utilities](docs/utilities/index.md)
 

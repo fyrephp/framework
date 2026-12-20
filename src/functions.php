@@ -39,6 +39,8 @@ use Fyre\Router\Exceptions\RouterException;
 use Fyre\Router\Router;
 use Fyre\Security\Encryption\Encrypter;
 use Fyre\Security\Encryption\EncryptionManager;
+use Fyre\Storage\Storage;
+use Fyre\Storage\StorageManager;
 use Fyre\Utility\Collection;
 use Fyre\Utility\DateTime\DateTime;
 use Fyre\Utility\HtmlHelper;
@@ -583,6 +585,19 @@ if (!function_exists('session')) {
         }
 
         return $session->set($key, $value);
+    }
+}
+
+if (!function_exists('storage')) {
+    /**
+     * Returns a shared storage handler.
+     *
+     * @param string $key The storage config key.
+     * @return Storage The Storage instance.
+     */
+    function storage(string $key = StorageManager::DEFAULT): Storage
+    {
+        return app(StorageManager::class)->use($key);
     }
 }
 

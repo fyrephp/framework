@@ -70,7 +70,10 @@ final class ScheduleCommandTest extends TestCase
             $this->commandRunner->run('schedule:list')
         );
 
-        $output = $this->getOutput();
+        rewind($this->output);
+        $output = stream_get_contents($this->output);
+
+        $this->assertIsString($output);
 
         $this->assertStringContainsString('missing', $output);
         $this->assertStringContainsString('UTC', $output);
@@ -81,7 +84,10 @@ final class ScheduleCommandTest extends TestCase
         $this->assertStringContainsString('2026-05-16 22:00 +10:00', $output);
 
         $this->assertSame([], TestQueue::getMessages());
-        $this->assertSame('', $this->getError());
+
+        rewind($this->error);
+
+        $this->assertSame('', stream_get_contents($this->error));
     }
 
     public function testListEmpty(): void
@@ -91,7 +97,11 @@ final class ScheduleCommandTest extends TestCase
             $this->commandRunner->run('schedule:list')
         );
 
-        $this->assertStringContainsString('No scheduled tasks.', $this->getOutput());
+        rewind($this->output);
+        $output = stream_get_contents($this->output);
+
+        $this->assertIsString($output);
+        $this->assertStringContainsString('No scheduled tasks.', $output);
     }
 
     public function testRun(): void
@@ -110,7 +120,10 @@ final class ScheduleCommandTest extends TestCase
             $this->commandRunner->run('schedule:run')
         );
 
-        $output = $this->getOutput();
+        rewind($this->output);
+        $output = stream_get_contents($this->output);
+
+        $this->assertIsString($output);
 
         $this->assertStringContainsString('Ran `arguments`.', $output);
         $this->assertStringNotContainsString('missing', $output);
@@ -127,12 +140,19 @@ final class ScheduleCommandTest extends TestCase
             $this->commandRunner->run('schedule:run')
         );
 
-        $error = $this->getError();
+        rewind($this->error);
+        $error = stream_get_contents($this->error);
+
+        $this->assertIsString($error);
 
         $this->assertStringContainsString('Failed `first`: Command `arguments` exited with code 1.', $error);
         $this->assertStringContainsString('Failed `second`', $error);
 
-        $this->assertStringContainsString('Ran `tester`.', $this->getOutput());
+        rewind($this->output);
+        $output = stream_get_contents($this->output);
+
+        $this->assertIsString($output);
+        $this->assertStringContainsString('Ran `tester`.', $output);
     }
 
     public function testRunDisabledCache(): void
@@ -148,8 +168,15 @@ final class ScheduleCommandTest extends TestCase
             $this->commandRunner->run('schedule:run')
         );
 
-        $this->assertStringContainsString('Cache `shared` does not support shared locks.', $this->getError());
-        $this->assertSame('', $this->getOutput());
+        rewind($this->error);
+        $error = stream_get_contents($this->error);
+
+        $this->assertIsString($error);
+        $this->assertStringContainsString('Cache `shared` does not support shared locks.', $error);
+
+        rewind($this->output);
+
+        $this->assertSame('', stream_get_contents($this->output));
     }
 
     public function testRunJob(): void
@@ -167,7 +194,11 @@ final class ScheduleCommandTest extends TestCase
             $this->commandRunner->run('schedule:run')
         );
 
-        $this->assertStringContainsString(MockJob::class, $this->getOutput());
+        rewind($this->output);
+        $output = stream_get_contents($this->output);
+
+        $this->assertIsString($output);
+        $this->assertStringContainsString(MockJob::class, $output);
 
         $messages = TestQueue::getMessages();
 
@@ -186,8 +217,15 @@ final class ScheduleCommandTest extends TestCase
             $this->commandRunner->run('schedule:run')
         );
 
-        $this->assertStringContainsString('Cache config `missing` does not exist.', $this->getError());
-        $this->assertSame('', $this->getOutput());
+        rewind($this->error);
+        $error = stream_get_contents($this->error);
+
+        $this->assertIsString($error);
+        $this->assertStringContainsString('Cache config `missing` does not exist.', $error);
+
+        rewind($this->output);
+
+        $this->assertSame('', stream_get_contents($this->output));
     }
 
     public function testRunNoDueTasks(): void
@@ -199,8 +237,13 @@ final class ScheduleCommandTest extends TestCase
             $this->commandRunner->run('schedule:run')
         );
 
-        $this->assertSame('', $this->getOutput());
-        $this->assertSame('', $this->getError());
+        rewind($this->output);
+
+        $this->assertSame('', stream_get_contents($this->output));
+
+        rewind($this->error);
+
+        $this->assertSame('', stream_get_contents($this->error));
     }
 
     public function testRunPrompt(): void
@@ -216,8 +259,17 @@ final class ScheduleCommandTest extends TestCase
             $this->commandRunner->run('schedule:run')
         );
 
-        $this->assertStringContainsString('Console input is disabled.', $this->getError());
-        $this->assertStringContainsString('Ran `tester`.', $this->getOutput());
+        rewind($this->error);
+        $error = stream_get_contents($this->error);
+
+        $this->assertIsString($error);
+        $this->assertStringContainsString('Console input is disabled.', $error);
+
+        rewind($this->output);
+        $output = stream_get_contents($this->output);
+
+        $this->assertIsString($output);
+        $this->assertStringContainsString('Ran `tester`.', $output);
 
         $this->assertSame('value', $this->container->use(Console::class)->input());
     }
@@ -237,7 +289,11 @@ final class ScheduleCommandTest extends TestCase
             $this->commandRunner->run('schedule:run')
         );
 
-        $this->assertStringContainsString('Queue `reports` rejected the job.', $this->getError());
+        rewind($this->error);
+        $error = stream_get_contents($this->error);
+
+        $this->assertIsString($error);
+        $this->assertStringContainsString('Queue `reports` rejected the job.', $error);
     }
 
     public function testRunUnsupportedLocks(): void
@@ -254,33 +310,17 @@ final class ScheduleCommandTest extends TestCase
             $this->commandRunner->run('schedule:run')
         );
 
-        $error = $this->getError();
-
-        $this->assertStringContainsString('Cache `array` does not support shared locks.', $error);
-        $this->assertStringContainsString('Cache `null` does not support shared locks.', $error);
-        $this->assertSame('', $this->getOutput());
-    }
-
-    protected function getError(): string
-    {
         rewind($this->error);
-
         $error = stream_get_contents($this->error);
 
         $this->assertIsString($error);
 
-        return $error;
-    }
+        $this->assertStringContainsString('Cache `array` does not support shared locks.', $error);
+        $this->assertStringContainsString('Cache `null` does not support shared locks.', $error);
 
-    protected function getOutput(): string
-    {
         rewind($this->output);
 
-        $output = stream_get_contents($this->output);
-
-        $this->assertIsString($output);
-
-        return $output;
+        $this->assertSame('', stream_get_contents($this->output));
     }
 
     #[Override]

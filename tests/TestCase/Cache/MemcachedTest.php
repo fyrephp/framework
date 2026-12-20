@@ -110,6 +110,9 @@ final class MemcachedTest extends TestCase
     #[DataProvider('disallowedClearOptionsProvider')]
     public function testClearRequiresUnprefixedServerFlush(array $options): void
     {
+        $this->expectException(CacheException::class);
+        $this->expectExceptionMessageIs('Memcached cache clear requires an empty prefix and flushServer enabled.');
+
         $cache = $this->cacheManager->build([
             'className' => MemcachedCacher::class,
             'host' => getenv('MEMCACHED_HOST'),
@@ -120,9 +123,6 @@ final class MemcachedTest extends TestCase
         $this->assertTrue($this->cacher->set('test', 'value'));
         $lock = $this->cacher->lock('test');
         $this->assertTrue($lock->acquire());
-
-        $this->expectException(CacheException::class);
-        $this->expectExceptionMessageIs('Memcached cache clear requires an empty prefix and flushServer enabled.');
 
         try {
             $cache->clear();

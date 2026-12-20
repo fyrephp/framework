@@ -3,8 +3,10 @@ declare(strict_types=1);
 
 namespace Fyre\Http;
 
+use Closure;
 use finfo;
 use Fyre\Core\Traits\DebugTrait;
+use Fyre\Storage\Storage;
 use InvalidArgumentException;
 use Override;
 use Psr\Http\Message\StreamInterface;
@@ -26,6 +28,7 @@ use function rename;
 use function sprintf;
 use function strlen;
 use function substr;
+use function sys_get_temp_dir;
 use function unlink;
 
 use const FILEINFO_MIME_TYPE;
@@ -184,39 +187,69 @@ class UploadedFile implements UploadedFileInterface
     {
         $this->checkUpload();
 
-        $path = static::validateStoreOptions($directory, $allowedTypes, $maxSize);
-        $source = $this->getStream();
+        static::validateStoreOptions($allowedTypes, $maxSize);
 
-        $suffix = random_bytes(16) |> bin2hex(...);
-        $temporaryPath = $path.'/.'.$suffix.'.tmp';
-        $target = @Stream::createFromFile($temporaryPath, 'xb');
+        $path = realpath($directory);
+
+        if ($directory === '' || $path === false || !is_dir($path)) {
+            throw new InvalidArgumentException('Upload directory must exist.');
+        }
+
+        [$temporaryPath, $name] = $this->prepareUpload($path, $allowedTypes, $maxSize);
+        $destination = $path.'/'.$name;
 
         try {
-            if (!@chmod($temporaryPath, 0600)) {
-                throw new RuntimeException('Failed to secure upload permissions.');
+            if (!@link($temporaryPath, $destination)) {
+                throw new RuntimeException('Failed to store upload.');
             }
-
-            $this->copyStream($source, $target, $maxSize);
-            $target->close();
-            $target = null;
-
-            $type = new finfo(FILEINFO_MIME_TYPE)->file($temporaryPath);
-
-            if ($type === false || !isset($allowedTypes[$type])) {
-                throw new RuntimeException('Upload type is not allowed.');
-            }
-
-            $id = random_bytes(16) |> bin2hex(...);
-            $name = $id.'.'.$allowedTypes[$type];
-
-            $this->publishUpload($source, $temporaryPath, $path.'/'.$name);
-            $this->hasMoved = true;
-
-            return $name;
         } finally {
-            $target?->close();
             @unlink($temporaryPath);
         }
+
+        $this->completeUpload($destination, static function(string $path): void {
+            @unlink($path);
+        });
+
+        return $name;
+    }
+
+    /**
+     * Stores an upload using a storage handler without replacing an existing file.
+     *
+     * @param Storage $storage The destination handler.
+     * @param string $directory The relative directory, or an empty string for the root.
+     * @param array<string, string> $allowedTypes The allowed MIME types and file extensions.
+     * @param int $maxSize The maximum size in bytes.
+     * @return string The generated key, including the directory.
+     *
+     * @throws InvalidArgumentException If the storage options are invalid.
+     * @throws RuntimeException If the upload is invalid or cannot be stored.
+     */
+    public function storeTo(Storage $storage, string $directory, array $allowedTypes, int $maxSize): string
+    {
+        $this->checkUpload();
+
+        if ($directory !== '') {
+            Storage::validateKey($directory);
+        }
+
+        static::validateStoreOptions($allowedTypes, $maxSize);
+
+        [$temporaryPath, $name] = $this->prepareUpload(sys_get_temp_dir(), $allowedTypes, $maxSize);
+        $key = $directory === '' ? $name : $directory.'/'.$name;
+        $stream = null;
+
+        try {
+            $stream = Stream::createFromFile($temporaryPath, 'rb');
+            $storage->writeStream($key, $stream, overwrite: false);
+        } finally {
+            $stream?->close();
+            @unlink($temporaryPath);
+        }
+
+        $this->completeUpload($key, $storage->delete(...));
+
+        return $key;
     }
 
     /**
@@ -239,6 +272,32 @@ class UploadedFile implements UploadedFileInterface
                 $this->clientFilename ?? ''
             ));
         }
+    }
+
+    /**
+     * Consumes the upload or removes the published file if cleanup fails.
+     *
+     * @param string $destination The published path or storage key.
+     * @param Closure(string): void $delete The destination cleanup callback.
+     *
+     * @throws RuntimeException If the upload source cannot be removed.
+     */
+    protected function completeUpload(string $destination, Closure $delete): void
+    {
+        try {
+            $this->stream?->close();
+            $this->stream = null;
+
+            if ($this->file !== null && !@unlink($this->file)) {
+                throw new RuntimeException('Failed to remove upload source.');
+            }
+        } catch (Throwable $exception) {
+            $delete($destination);
+
+            throw $exception;
+        }
+
+        $this->hasMoved = true;
     }
 
     /**
@@ -337,47 +396,58 @@ class UploadedFile implements UploadedFileInterface
     }
 
     /**
-     * Links the validated upload without overwriting an existing file.
+     * Stages the upload and generates a filename from its detected MIME type.
      *
-     * Removes the destination if the source cannot be closed or removed.
+     * @param string $directory The temporary directory.
+     * @param array<string, string> $allowedTypes The allowed MIME types and file extensions.
+     * @param int $maxSize The maximum size in bytes.
+     * @return array{string, string} The temporary path and generated filename.
      *
-     * @param StreamInterface $source The upload stream.
-     * @param string $temporaryPath The validated temporary file path.
-     * @param string $destination The destination file path.
-     *
-     * @throws RuntimeException If the file cannot be linked or the source cannot be removed.
+     * @throws RuntimeException If the upload cannot be staged or its contents are invalid.
      */
-    protected function publishUpload(StreamInterface $source, string $temporaryPath, string $destination): void
+    protected function prepareUpload(string $directory, array $allowedTypes, int $maxSize): array
     {
-        if (!@link($temporaryPath, $destination)) {
-            throw new RuntimeException('Failed to store upload.');
-        }
+        $source = $this->getStream();
+
+        $suffix = random_bytes(16) |> bin2hex(...);
+        $temporaryPath = $directory.'/.'.$suffix.'.tmp';
+        $target = @Stream::createFromFile($temporaryPath, 'xb');
 
         try {
-            $source->close();
-            $this->stream = null;
-
-            if ($this->file !== null && !@unlink($this->file)) {
-                throw new RuntimeException('Failed to remove upload source.');
+            if (!@chmod($temporaryPath, 0600)) {
+                throw new RuntimeException('Failed to secure upload permissions.');
             }
+
+            $this->copyStream($source, $target, $maxSize);
+            $target->close();
+            $target = null;
+
+            $type = new finfo(FILEINFO_MIME_TYPE)->file($temporaryPath);
+
+            if ($type === false || !isset($allowedTypes[$type])) {
+                throw new RuntimeException('Upload type is not allowed.');
+            }
+
+            $id = random_bytes(16) |> bin2hex(...);
+
+            return [$temporaryPath, $id.'.'.$allowedTypes[$type]];
         } catch (Throwable $exception) {
-            @unlink($destination);
+            $target?->close();
+            @unlink($temporaryPath);
 
             throw $exception;
         }
     }
 
     /**
-     * Validates the upload storage options and resolves the destination directory.
+     * Validates the upload size limit and allowed file extensions.
      *
-     * @param string $directory The destination directory.
      * @param array<string, string> $allowedTypes The allowed MIME types and file extensions.
      * @param int $maxSize The maximum size in bytes.
-     * @return string The absolute directory path.
      *
      * @throws InvalidArgumentException If the storage options are invalid.
      */
-    protected static function validateStoreOptions(string $directory, array $allowedTypes, int $maxSize): string
+    protected static function validateStoreOptions(array $allowedTypes, int $maxSize): void
     {
         if ($maxSize < 1) {
             throw new InvalidArgumentException('Maximum upload size must be greater than 0.');
@@ -392,13 +462,5 @@ class UploadedFile implements UploadedFileInterface
                 throw new InvalidArgumentException('Upload extensions must be alphanumeric.');
             }
         }
-
-        $path = realpath($directory);
-
-        if ($directory === '' || $path === false || !is_dir($path)) {
-            throw new InvalidArgumentException('Upload directory must exist.');
-        }
-
-        return $path;
     }
 }

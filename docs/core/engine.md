@@ -112,7 +112,7 @@ For the lower-level lifetime rules, see [Container](container.md).
 - **HTTP runtime**: `ServerRequest`, `MiddlewareQueue`, `MiddlewareRegistry`, `Session`
 - **Auth and security**: `Auth`, `Identifier`, `PolicyRegistry`, `CsrfProtection`, `ContentSecurityPolicy`, `EncryptionManager`
 - **Data access**: `ConnectionManager`, `MigrationRunner`, `SeederRunner`, `SchemaRegistry`, `TypeParser`, `ModelRegistry`, `EntityLocator`
-- **Application services**: `CacheManager`, `LogManager`, `MailManager`, `QueueManager`
+- **Application services**: `CacheManager`, `LogManager`, `MailManager`, `QueueManager`, `StorageManager`
 - **Console and discovery**: `CommandRunner`, `Console`, `RouteLocator`
 - **View and utility services**: `Router`, `TemplateLocator`, `CellRegistry`, `HelperRegistry`, `FormBuilder`, `Formatter`, `HtmlHelper`, `Inflector`
 

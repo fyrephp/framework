@@ -923,6 +923,9 @@ trait ManyToManyTestTrait
 
     public function testManyToManyJunctionForeignKeyMismatch(): void
     {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Relationship `LinkedOthers` on `Contains` is incompatible with the many-to-many relationship on `Items`.');
+
         $Contains = $this->modelRegistry->use('Contains');
         $Contains->belongsTo('LinkedOthers', [
             'classAlias' => 'Others',
@@ -935,14 +938,14 @@ trait ManyToManyTestTrait
             'targetForeignKey' => 'contained_item_id',
         ]);
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Relationship `LinkedOthers` on `Contains` is incompatible with the many-to-many relationship on `Items`.');
-
         $relationship->getTargetRelationship();
     }
 
     public function testManyToManyJunctionRelationshipTypeMismatch(): void
     {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Relationship `LinkedOthers` on `Contains` is incompatible with the many-to-many relationship on `Items`.');
+
         $Contains = $this->modelRegistry->use('Contains');
         $Contains->hasMany('LinkedOthers', [
             'classAlias' => 'Others',
@@ -955,14 +958,14 @@ trait ManyToManyTestTrait
             'targetForeignKey' => 'contained_item_id',
         ]);
 
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Relationship `LinkedOthers` on `Contains` is incompatible with the many-to-many relationship on `Items`.');
-
         $relationship->getTargetRelationship();
     }
 
     public function testManyToManyJunctionTargetMismatch(): void
     {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Relationship `LinkedOthers` on `Contains` is incompatible with the many-to-many relationship on `Items`.');
+
         $Items = $this->modelRegistry->use('Items');
         $Contains = $this->modelRegistry->use('Contains');
         $Contains->belongsTo('LinkedOthers', [
@@ -975,9 +978,6 @@ trait ManyToManyTestTrait
             'through' => 'Contains',
             'targetForeignKey' => 'contained_item_id',
         ]);
-
-        $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Relationship `LinkedOthers` on `Contains` is incompatible with the many-to-many relationship on `Items`.');
 
         $relationship->getTargetRelationship();
     }

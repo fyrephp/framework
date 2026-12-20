@@ -39,6 +39,7 @@ Start with [Getting Started](getting-started.md) to create a project with `fyre/
 - [Logging](logging/index.md) - loggers, levels, scopes, and handlers
 - [Mail](mail/index.md) - building and sending email
 - [Queue](queue/index.md) - jobs, queues, and worker processing
+- [File storage](storage/index.md) - named storage handlers, relative file keys, streams and uploads
 - [Console](console/index.md) - commands, prompts and [task scheduling](console/scheduling.md)
 - [Testing](testing/index.md) - PHPUnit helpers, fixtures, and framework test utilities
 - [Utilities](utilities/index.md) - general-purpose helpers such as files, images, colors, collections, promises, and date/time tools

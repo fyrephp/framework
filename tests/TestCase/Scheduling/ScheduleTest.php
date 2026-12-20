@@ -18,10 +18,10 @@ final class ScheduleTest extends TestCase
 
     public function testDuplicateName(): void
     {
-        $this->schedule->command('tester', as: 'reports');
-
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('Scheduled task `reports` already exists.');
+
+        $this->schedule->command('tester', as: 'reports');
 
         $this->schedule->job(MockJob::class, as: 'reports');
     }

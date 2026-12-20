@@ -50,6 +50,7 @@ use Fyre\Security\Encryption\EncryptionManager;
 use Fyre\Security\Middleware\CorsMiddleware;
 use Fyre\Security\Middleware\CspMiddleware;
 use Fyre\Security\Middleware\CsrfProtectionMiddleware;
+use Fyre\Storage\StorageManager;
 use Fyre\TestSuite\Benchmark;
 use Fyre\TestSuite\Fixture\FixtureRegistry;
 use Fyre\TestSuite\Timer;
@@ -273,6 +274,7 @@ class Engine extends Container
             ->singleton(ServerRequestFactory::class)
             ->singleton(ServerRequestFactoryInterface::class, ServerRequestFactory::class)
             ->singleton(Session::class)
+            ->singleton(StorageManager::class)
             ->singleton(StreamFactory::class)
             ->singleton(StreamFactoryInterface::class, StreamFactory::class)
             ->singleton(

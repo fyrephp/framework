@@ -20,7 +20,6 @@ use Fyre\View\View;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Psr\Http\Message\ServerRequestInterface;
 
 use function count;
 use function html_entity_decode;
@@ -37,6 +36,8 @@ final class SignedUrlTest extends TestCase
 
     protected Router $router;
 
+    protected ServerRequestFactory $serverRequestFactory;
+
     /**
      * @return array<string, array{string, string}>
      */
@@ -50,6 +51,25 @@ final class SignedUrlTest extends TestCase
             'query encoding' => ['one+two', 'one%20two'],
             'repeated query parameter' => ['q=', 'q=extra&q='],
             'expiry' => ['expires=', 'expires=9'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{'next'|'numbers'|'previous'|'sort', array<string, string>[]}>
+     */
+    public static function paginationLinksProvider(): array
+    {
+        return [
+            'next page' => ['next', [['page' => '3']]],
+            'page numbers' => [
+                'numbers',
+                [
+                    ['page' => '1'],
+                    ['page' => '3'],
+                ],
+            ],
+            'previous cursor' => ['previous', [['cursor' => 'before']]],
+            'sort' => ['sort', [['sort' => 'name', 'direction' => 'asc']]],
         ];
     }
 
@@ -73,7 +93,7 @@ final class SignedUrlTest extends TestCase
 
         $params = Uri::createFromString($url)->getQueryParams();
 
-        $request = $this->app->use(ServerRequestFactory::class)
+        $request = $this->serverRequestFactory
             ->createServerRequest('GET', $url)
             ->withQueryParams($params)
             |> $this->router->parseRequest(...);
@@ -104,7 +124,9 @@ final class SignedUrlTest extends TestCase
         $handler = $this->app->use(RouteHandler::class);
 
         foreach ($methods as $method) {
-            $request = $this->match($url, $method);
+            $request = $this->serverRequestFactory->createServerRequest($method, $url)
+                |> $this->router->parseRequest(...);
+
             $response = $handler->handle($request);
 
             $this->assertSame(
@@ -117,6 +139,10 @@ final class SignedUrlTest extends TestCase
     #[DataProvider('alteredLinkProvider')]
     public function testAlteredLink(string $search, string $replacement): void
     {
+        $this->expectException(ForbiddenException::class);
+        $this->expectExceptionCode(403);
+        $this->expectExceptionMessageIs('Invalid or expired signed URL.');
+
         $url = $this->router->url('download', [
             'id' => 1,
             '?' => ['q' => 'one two'],
@@ -124,30 +150,32 @@ final class SignedUrlTest extends TestCase
 
         $altered = str_replace($search, $replacement, $url);
 
-        $this->expectException(ForbiddenException::class);
-        $this->expectExceptionCode(403);
-
-        $this->match($altered);
+        $this->serverRequestFactory->createServerRequest('GET', $altered)
+            |> $this->router->parseRequest(...);
     }
 
     public function testAppendedQueryParameter(): void
     {
-        $url = $this->router->url('download', ['id' => 1]);
-
         $this->expectException(ForbiddenException::class);
         $this->expectExceptionCode(403);
+        $this->expectExceptionMessageIs('Invalid or expired signed URL.');
 
-        $this->match($url.'&extra=1');
+        $url = $this->router->url('download', ['id' => 1]);
+
+        $this->serverRequestFactory->createServerRequest('GET', $url.'&extra=1')
+            |> $this->router->parseRequest(...);
     }
 
     public function testAppendedSignature(): void
     {
-        $url = $this->router->url('download', ['id' => 1]);
-
         $this->expectException(ForbiddenException::class);
         $this->expectExceptionCode(403);
+        $this->expectExceptionMessageIs('Invalid or expired signed URL.');
 
-        $this->match($url.'&signature=invalid');
+        $url = $this->router->url('download', ['id' => 1]);
+
+        $this->serverRequestFactory->createServerRequest('GET', $url.'&signature=invalid')
+            |> $this->router->parseRequest(...);
     }
 
     public function testDefaultLifetime(): void
@@ -164,20 +192,23 @@ final class SignedUrlTest extends TestCase
         $this->assertGreaterThanOrEqual($start + 900, $expires);
         $this->assertLessThanOrEqual($end + 900, $expires);
 
-        $request = $this->match($url);
+        $request = $this->serverRequestFactory->createServerRequest('GET', $url)
+            |> $this->router->parseRequest(...);
 
         $this->assertTrue($this->router->hasValidSignature($request));
     }
 
     public function testDifferentRouteAtSamePath(): void
     {
+        $this->expectException(ForbiddenException::class);
+        $this->expectExceptionMessageIs('Invalid or expired signed URL.');
+
         $this->router->post('files/{id}', static fn(): string => 'Upload', as: 'upload', signed: true);
 
         $url = $this->router->url('download', ['id' => 1]);
 
-        $this->expectException(ForbiddenException::class);
-
-        $this->match($url, 'POST');
+        $this->serverRequestFactory->createServerRequest('POST', $url)
+            |> $this->router->parseRequest(...);
     }
 
     public function testDiscoveredRoutes(): void
@@ -196,7 +227,8 @@ final class SignedUrlTest extends TestCase
             $url
         );
 
-        $request = $this->match($url);
+        $request = $this->serverRequestFactory->createServerRequest('GET', $url)
+            |> $this->router->parseRequest(...);
 
         $this->assertTrue($this->router->hasValidSignature($request));
 
@@ -208,13 +240,15 @@ final class SignedUrlTest extends TestCase
 
     public function testExpiredLinkStopsDispatch(): void
     {
-        $url = $this->router->url('download', ['id' => 1], expires: time() - 1);
-
         $this->expectException(ForbiddenException::class);
         $this->expectExceptionCode(403);
+        $this->expectExceptionMessageIs('Invalid or expired signed URL.');
+
+        $url = $this->router->url('download', ['id' => 1], expires: time() - 1);
 
         try {
-            $request = $this->match($url);
+            $request = $this->serverRequestFactory->createServerRequest('GET', $url)
+                |> $this->router->parseRequest(...);
 
             $this->app->use(RouteHandler::class)->handle($request);
         } finally {
@@ -233,7 +267,8 @@ final class SignedUrlTest extends TestCase
 
         $this->assertSame((string) $expires, $query['expires']);
 
-        $request = $this->match($url);
+        $request = $this->serverRequestFactory->createServerRequest('GET', $url)
+            |> $this->router->parseRequest(...);
 
         $this->assertTrue($this->router->hasValidSignature($request));
     }
@@ -249,7 +284,8 @@ final class SignedUrlTest extends TestCase
 
         $this->assertStringStartsWith('/app/docs/old?signature=', $url);
 
-        $request = $this->match($url);
+        $request = $this->serverRequestFactory->createServerRequest('GET', $url)
+            |> $this->router->parseRequest(...);
 
         $this->assertTrue($this->router->hasValidSignature($request));
 
@@ -269,11 +305,12 @@ final class SignedUrlTest extends TestCase
 
     public function testMethodNotAllowed(): void
     {
-        $url = $this->router->url('download', ['id' => 1]);
-
         $this->expectException(MethodNotAllowedException::class);
 
-        $this->match($url, 'POST');
+        $url = $this->router->url('download', ['id' => 1]);
+
+        $this->serverRequestFactory->createServerRequest('POST', $url)
+            |> $this->router->parseRequest(...);
     }
 
     public function testMissingAlias(): void
@@ -286,32 +323,41 @@ final class SignedUrlTest extends TestCase
 
     public function testMissingKey(): void
     {
-        $router = new Engine(new Loader())->use(Router::class);
-        $router->get('files', static fn(): string => '', as: 'files', signed: true);
-
         $this->expectException(RouterException::class);
         $this->expectExceptionMessageIs('A non-empty `Router.signingKey` is required for signed URLs.');
+
+        $router = new Engine(new Loader())->use(Router::class);
+        $router->get('files', static fn(): string => '', as: 'files', signed: true);
 
         $router->url('files');
     }
 
     public function testMissingSignatureDoesNotFallThrough(): void
     {
+        $this->expectException(ForbiddenException::class);
+        $this->expectExceptionMessageIs('Invalid or expired signed URL.');
+
         $this->router->get('files/{id}', static fn(): string => 'Public');
 
-        $this->expectException(ForbiddenException::class);
-
-        $this->match('/app/files/1');
+        $this->serverRequestFactory->createServerRequest('GET', '/app/files/1')
+            |> $this->router->parseRequest(...);
     }
 
     public function testMissingSignatureOnHeadFallback(): void
     {
         $this->expectException(ForbiddenException::class);
+        $this->expectExceptionMessageIs('Invalid or expired signed URL.');
 
-        $this->match('/app/files/1', 'HEAD');
+        $this->serverRequestFactory->createServerRequest('HEAD', '/app/files/1')
+            |> $this->router->parseRequest(...);
     }
 
-    public function testPaginationLinks(): void
+    /**
+     * @param 'next'|'numbers'|'previous'|'sort' $link
+     * @param array<string, string>[] $queries
+     */
+    #[DataProvider('paginationLinksProvider')]
+    public function testPaginationLinks(string $link, array $queries): void
     {
         $this->router->get('reports/{id}', static fn(): string => '', as: 'reports', signed: 900);
 
@@ -321,7 +367,9 @@ final class SignedUrlTest extends TestCase
             '?' => ['tag' => 'R&D', 'page' => 2],
         ], full: true, expires: $expires);
 
-        $request = $this->match($url);
+        $request = $this->serverRequestFactory->createServerRequest('GET', $url)
+            |> $this->router->parseRequest(...);
+
         $view = $this->app->build(View::class, ['request' => $request]);
 
         $page = $this->createStub(PageWithTotal::class);
@@ -329,35 +377,40 @@ final class SignedUrlTest extends TestCase
         $page->method('totalPages')->willReturn(3);
         $page->method('nextPage')->willReturn(3);
 
-        $this->assertPaginationLinks(
-            $view->Pagination->next($page),
-            $expires,
-            [['page' => '3']]
-        );
-
-        $this->assertPaginationLinks(
-            $view->Pagination->numbers($page),
-            $expires,
-            [
-                ['page' => '1'],
-                ['page' => '3'],
-            ]
-        );
-
         $cursor = $this->createStub(CursorPage::class);
         $cursor->method('previousCursor')->willReturn('before');
 
-        $this->assertPaginationLinks(
-            $view->Pagination->previous($cursor),
-            $expires,
-            [['cursor' => 'before']]
-        );
+        $html = match ($link) {
+            'next' => $view->Pagination->next($page),
+            'numbers' => $view->Pagination->numbers($page),
+            'previous' => $view->Pagination->previous($cursor),
+            'sort' => $view->Pagination->sort('name'),
+        };
 
-        $this->assertPaginationLinks(
-            $view->Pagination->sort('name'),
-            $expires,
-            [['sort' => 'name', 'direction' => 'asc']]
-        );
+        preg_match_all('/href="([^"]+)"/', $html, $matches);
+
+        $this->assertCount(count($queries), $matches[1]);
+
+        foreach ($matches[1] as $index => $href) {
+            $url = html_entity_decode($href);
+
+            $this->assertStringStartsWith('https://example.com/app/reports/42?', $url);
+
+            $request = $this->serverRequestFactory->createServerRequest('GET', $url)
+                |> $this->router->parseRequest(...);
+
+            parse_str($request->getUri()->getQuery(), $params);
+            unset($params['signature']);
+
+            $this->assertArraysAreIdentical(
+                [
+                    'tag' => 'R&D',
+                    ...$queries[$index],
+                    'expires' => (string) $expires,
+                ],
+                $params
+            );
+        }
     }
 
     public function testProtocolRelativeLink(): void
@@ -377,8 +430,10 @@ final class SignedUrlTest extends TestCase
 
         $this->assertStringStartsWith('//example.com/app/preview?signature=', $url);
 
-        $https = $this->match('https:'.$url);
-        $http = $this->match('http:'.$url);
+        $https = $this->serverRequestFactory->createServerRequest('GET', 'https:'.$url)
+            |> $this->router->parseRequest(...);
+        $http = $this->serverRequestFactory->createServerRequest('GET', 'http:'.$url)
+            |> $this->router->parseRequest(...);
 
         $this->assertTrue($this->router->hasValidSignature($https));
         $this->assertTrue($this->router->hasValidSignature($http));
@@ -397,8 +452,11 @@ final class SignedUrlTest extends TestCase
         $this->assertStringStartsWith('/app/files/2?signature=', $url);
 
         $absolute = 'https://example.com'.$url;
-        $get = $this->match($absolute);
-        $head = $this->match($absolute, 'HEAD');
+
+        $get = $this->serverRequestFactory->createServerRequest('GET', $absolute)
+            |> $this->router->parseRequest(...);
+        $head = $this->serverRequestFactory->createServerRequest('HEAD', $absolute)
+            |> $this->router->parseRequest(...);
 
         $this->assertTrue($this->router->hasValidSignature($get));
         $this->assertTrue($this->router->hasValidSignature($head));
@@ -407,7 +465,9 @@ final class SignedUrlTest extends TestCase
     public function testReplacedQueryParams(): void
     {
         $url = $this->router->url('download', ['id' => 1]);
-        $request = $this->match($url);
+
+        $request = $this->serverRequestFactory->createServerRequest('GET', $url)
+            |> $this->router->parseRequest(...);
 
         $this->assertFalse(
             $this->router->hasValidSignature($request->withQueryParams(['extra' => '1']))
@@ -435,7 +495,9 @@ final class SignedUrlTest extends TestCase
 
         $this->assertSame('/app/public?expires=123', $url);
 
-        $request = $this->match($url);
+        $request = $this->serverRequestFactory->createServerRequest('GET', $url)
+            |> $this->router->parseRequest(...);
+
         $response = $this->app->use(RouteHandler::class)->handle($request);
 
         $this->assertSame(
@@ -446,49 +508,12 @@ final class SignedUrlTest extends TestCase
 
     public function testUnsignedRouteExpiry(): void
     {
-        $this->router->get('public', static fn(): string => '', as: 'public');
-
         $this->expectException(RouterException::class);
         $this->expectExceptionMessageIs('An expiry requires a signed route.');
 
+        $this->router->get('public', static fn(): string => '', as: 'public');
+
         $this->router->url('public', expires: time() + 60);
-    }
-
-    /**
-     * @param array<string, string>[] $queries The expected pagination parameters for each link.
-     */
-    protected function assertPaginationLinks(string $html, int $expires, array $queries): void
-    {
-        preg_match_all('/href="([^"]+)"/', $html, $matches);
-
-        $this->assertCount(count($queries), $matches[1]);
-
-        foreach ($matches[1] as $index => $href) {
-            $url = html_entity_decode($href);
-
-            $this->assertStringStartsWith('https://example.com/app/reports/42?', $url);
-
-            $request = $this->match($url);
-
-            parse_str($request->getUri()->getQuery(), $params);
-            unset($params['signature']);
-
-            $this->assertArraysAreIdentical(
-                [
-                    'tag' => 'R&D',
-                    ...$queries[$index],
-                    'expires' => (string) $expires,
-                ],
-                $params
-            );
-        }
-    }
-
-    protected function match(string $url, string $method = 'GET'): ServerRequestInterface
-    {
-        return $this->app->use(ServerRequestFactory::class)
-            ->createServerRequest($method, $url)
-            |> $this->router->parseRequest(...);
     }
 
     #[Override]
@@ -500,7 +525,9 @@ final class SignedUrlTest extends TestCase
             ->set('App.baseUri', 'https://example.com/app')
             ->set('Router.signingKey', 'test-key');
 
+        $this->serverRequestFactory = $this->app->use(ServerRequestFactory::class);
         $this->router = $this->app->use(Router::class);
+
         $this->router->get('files/{id}', function(): string {
             $this->calls++;
 

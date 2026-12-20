@@ -73,6 +73,7 @@ final class RateLimiterMiddlewareTest extends TestCase
     public function testProcessDeniedDoesNotForwardRequest(): void
     {
         $this->expectException(TooManyRequestsException::class);
+        $this->expectExceptionMessageIs('Rate limit exceeded');
 
         $limiter = $this->createStub(SlidingWindowRateLimiter::class);
         $limiter->method('checkLimit')->willReturn([

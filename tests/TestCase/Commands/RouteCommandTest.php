@@ -63,7 +63,10 @@ final class RouteCommandTest extends TestCase
             $this->commandRunner->run('route:list')
         );
 
-        $output = $this->getOutput();
+        rewind($this->output);
+        $output = stream_get_contents($this->output);
+
+        $this->assertIsString($output);
 
         $this->assertStringContainsString('/api/items/{id}', $output);
         $this->assertStringContainsString('api.show', $output);
@@ -83,7 +86,10 @@ final class RouteCommandTest extends TestCase
             $this->commandRunner->run('route:list')
         );
 
-        $output = $this->getOutput();
+        rewind($this->output);
+        $output = stream_get_contents($this->output);
+
+        $this->assertIsString($output);
 
         $this->assertStringContainsString('comments.get', $output);
         $this->assertStringContainsString('comments.delete', $output);
@@ -97,9 +103,11 @@ final class RouteCommandTest extends TestCase
             $this->commandRunner->run('route:list')
         );
 
+        rewind($this->output);
+
         $this->assertSame(
             "\033[0;34mNo routes found.\033[0m".PHP_EOL,
-            $this->getOutput()
+            stream_get_contents($this->output)
         );
     }
 
@@ -112,7 +120,10 @@ final class RouteCommandTest extends TestCase
             $this->commandRunner->run('route:list')
         );
 
-        $output = $this->getOutput();
+        rewind($this->output);
+        $output = stream_get_contents($this->output);
+
+        $this->assertIsString($output);
 
         $this->assertStringContainsString('/legacy', $output);
         $this->assertStringContainsString('Redirect to /new', $output);
@@ -132,7 +143,10 @@ final class RouteCommandTest extends TestCase
             $this->commandRunner->run('route:match', ['get', '/app/comments/get/42?preview=1'])
         );
 
-        $output = $this->getOutput();
+        rewind($this->output);
+        $output = stream_get_contents($this->output);
+
+        $this->assertIsString($output);
 
         $this->assertStringContainsString('comments.get', $output);
         $this->assertStringContainsString('CommentsController::get', $output);
@@ -157,7 +171,10 @@ final class RouteCommandTest extends TestCase
             $this->commandRunner->run('route:match', ['HEAD', 'https://example.com/app/items/1'])
         );
 
-        $output = $this->getOutput();
+        rewind($this->output);
+        $output = stream_get_contents($this->output);
+
+        $this->assertIsString($output);
 
         $this->assertStringContainsString('items.show', $output);
         $this->assertStringContainsString('Closure', $output);
@@ -195,17 +212,6 @@ final class RouteCommandTest extends TestCase
             "\033[0;31mNo route found for the path `/missing`.\033[0m".PHP_EOL,
             stream_get_contents($this->error)
         );
-    }
-
-    protected function getOutput(): string
-    {
-        rewind($this->output);
-
-        $output = stream_get_contents($this->output);
-
-        $this->assertIsString($output);
-
-        return $output;
     }
 
     #[Override]

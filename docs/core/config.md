@@ -124,6 +124,7 @@ The following map covers the main framework-owned namespaces. Application code c
 | `Queue` | [Queue](../queue/index.md) |
 | `Router.signingKey` | [Signed URLs](../routing/url-generation.md#signed-urls) |
 | `Session` | [Sessions](../http/sessions.md) |
+| `Storage` | [File storage](../storage/index.md) |
 
 ## Application config
 

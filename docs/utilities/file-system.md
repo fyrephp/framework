@@ -4,6 +4,8 @@
 
 These objects describe one path; operations act on the filesystem immediately and throw when the underlying PHP operation fails.
 
+For files identified by relative keys and accessed through a configured handler, see [File storage](../storage/index.md).
+
 ## Table of Contents
 
 - [Create file and folder objects](#create-file-and-folder-objects)

@@ -103,6 +103,20 @@ if ($file instanceof UploadedFile && $file->getError() === UPLOAD_ERR_OK) {
 
 The returned filename consists of a random identifier and the configured extension. The client filename and declared type are ignored. A successful call consumes the upload just like `moveTo()`. The directory must support hard links so the validated file can be stored without overwriting another file.
 
+To save the same upload through a [configured storage handler](../storage/index.md#configure-storage), use `storeTo()` in place of `store()`. It applies the same checks and returns a relative key such as `avatars/2a517e5abf7341839ea0d34e758fd047.jpg`. Pass an empty directory string to store the file at the root.
+
+```php
+$key = $file->storeTo(
+    storage('uploads'),
+    'avatars',
+    allowedTypes: [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+    ],
+    maxSize: 5 * 1024 * 1024
+);
+```
+
 Invalid options throw `InvalidArgumentException`. Upload errors, oversized files, disallowed types and storage failures throw `RuntimeException`. Apply any format-specific checks your application needs, such as decoding and resizing avatars before serving them.
 
 When replacing the upload collection with `withUploadedFiles()`, every leaf value must implement `UploadedFileInterface`.

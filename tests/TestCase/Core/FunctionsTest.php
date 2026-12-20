@@ -35,6 +35,7 @@ use Fyre\ORM\Model;
 use Fyre\Queue\QueueManager;
 use Fyre\Router\Router;
 use Fyre\Security\Encryption\EncryptionManager;
+use Fyre\Storage\StorageManager;
 use Fyre\Utility\Collection;
 use Fyre\Utility\DateTime\DateTime;
 use Override;
@@ -68,6 +69,7 @@ use function redirect;
 use function request;
 use function route;
 use function session;
+use function storage;
 use function type;
 use function user;
 use function view;
@@ -421,17 +423,15 @@ final class FunctionsTest extends TestCase
 
     public function testQueue(): void
     {
-        config()->set('Queue', [
-            'default' => [
-                'className' => TestQueue::class,
-            ],
-        ]);
-
         TestQueue::resetMessages();
 
-        queue(MockJob::class, ['id' => 1], ['queue' => 'test']);
+        try {
+            queue(MockJob::class, ['id' => 1], ['queue' => 'test']);
 
-        $messages = TestQueue::getMessages();
+            $messages = TestQueue::getMessages();
+        } finally {
+            TestQueue::resetMessages();
+        }
 
         $this->assertCount(
             1,
@@ -542,6 +542,22 @@ final class FunctionsTest extends TestCase
         $this->assertSame(
             1,
             session('a')
+        );
+    }
+
+    public function testStorage(): void
+    {
+        $this->assertSame(
+            $this->app->use(StorageManager::class)->use(),
+            storage()
+        );
+    }
+
+    public function testStorageKey(): void
+    {
+        $this->assertSame(
+            $this->app->use(StorageManager::class)->use('other'),
+            storage('other')
         );
     }
 

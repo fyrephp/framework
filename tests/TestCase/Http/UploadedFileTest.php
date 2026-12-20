@@ -4,9 +4,15 @@ declare(strict_types=1);
 namespace Tests\TestCase\Http;
 
 use Closure;
+use Fyre\Core\Container;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Http\Stream;
 use Fyre\Http\UploadedFile;
+use Fyre\Storage\Exceptions\StorageException;
+use Fyre\Storage\Handlers\LocalStorage;
+use Fyre\Storage\Storage;
+use Fyre\Storage\StorageManager;
+use Fyre\Utility\FileSystem\Folder;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
@@ -508,6 +514,207 @@ final class UploadedFileTest extends TestCase
             $file->getStream();
         } finally {
             @unlink($path);
+        }
+    }
+
+    #[RequiresPhpExtension('fileinfo')]
+    public function testStoreTo(): void
+    {
+        $suffix = random_bytes(8) |> bin2hex(...);
+        $directory = sys_get_temp_dir().'/fyre-upload-'.$suffix;
+
+        $storage = new Container()
+            ->use(StorageManager::class)
+            ->build([
+                'className' => LocalStorage::class,
+                'path' => $directory,
+            ]);
+
+        $source = $directory.'/source';
+        file_put_contents($source, 'This is a test.');
+
+        $file = new UploadedFile($source, clientFilename: '../client.png', clientMediaType: 'image/png');
+
+        try {
+            $key = $file->storeTo($storage, 'docs/text', ['text/plain' => 'txt'], 15);
+
+            $this->assertMatchesRegularExpression(
+                '#^docs/text/[a-f0-9]{32}\.txt$#',
+                $key
+            );
+            $this->assertSame(
+                'This is a test.',
+                $storage->read($key)
+            );
+            $this->assertFileDoesNotExist($source);
+        } finally {
+            new Folder($directory)->delete();
+        }
+    }
+
+    #[RequiresPhpExtension('fileinfo')]
+    public function testStoreToConsumesUpload(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Upload already moved: test.txt');
+
+        $storage = $this->createStub(Storage::class);
+        $stream = Stream::createFromString('This is a test.');
+        $file = new UploadedFile($stream, clientFilename: 'test.txt');
+
+        $file->storeTo($storage, 'docs', ['text/plain' => 'txt'], 1024);
+
+        $file->getStream();
+    }
+
+    #[RequiresPhpExtension('fileinfo')]
+    public function testStoreToFailedWriteKeepsSource(): void
+    {
+        $this->expectException(StorageException::class);
+        $this->expectExceptionMessageIs('Write failed.');
+
+        $storage = $this->createMock(Storage::class);
+        $storage->expects($this->once())
+            ->method('writeStream')
+            ->with(
+                $this->matchesRegularExpression('/^[a-f0-9]{32}\.txt$/'),
+                $this->isInstanceOf(StreamInterface::class),
+                false
+            )
+            ->willThrowException(new StorageException('Write failed.'));
+        $storage->expects($this->never())
+            ->method('delete');
+
+        $stream = Stream::createFromString('This is a test.');
+        $file = new UploadedFile($stream);
+
+        try {
+            $file->storeTo($storage, '', ['text/plain' => 'txt'], 1024);
+        } finally {
+            $this->assertSame(
+                $stream,
+                $file->getStream()
+            );
+            $this->assertTrue(
+                $stream->isReadable()
+            );
+        }
+    }
+
+    public function testStoreToInvalidDirectory(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid storage key path segment.');
+
+        $storage = $this->createStub(Storage::class);
+        $file = new UploadedFile(Stream::createFromString('This is a test.'));
+
+        $file->storeTo($storage, '../docs', ['text/plain' => 'txt'], 1024);
+    }
+
+    /**
+     * @param array<string, string> $allowedTypes
+     */
+    #[DataProvider('invalidStoreOptionsProvider')]
+    public function testStoreToInvalidOptions(array $allowedTypes, int $maxSize, string $message): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs($message);
+
+        $storage = $this->createMock(Storage::class);
+        $storage->expects($this->never())
+            ->method('writeStream');
+
+        $file = new UploadedFile(Stream::createFromString('This is a test.'));
+
+        $file->storeTo($storage, 'docs', $allowedTypes, $maxSize);
+    }
+
+    public function testStoreToInvalidUpload(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Upload is not valid: test.txt');
+
+        $storage = $this->createMock(Storage::class);
+        $storage->expects($this->never())
+            ->method('writeStream');
+
+        $file = new UploadedFile(
+            '',
+            error: UPLOAD_ERR_NO_FILE,
+            clientFilename: 'test.txt'
+        );
+
+        $file->storeTo($storage, 'docs', ['text/plain' => 'txt'], 1024);
+    }
+
+    #[RequiresPhpExtension('fileinfo')]
+    public function testStoreToRejectsClientMediaType(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Upload type is not allowed.');
+
+        $storage = $this->createMock(Storage::class);
+        $storage->expects($this->never())
+            ->method('writeStream');
+
+        $stream = Stream::createFromString('This is a test.');
+        $file = new UploadedFile($stream, clientMediaType: 'image/png');
+
+        $file->storeTo($storage, 'images', ['image/png' => 'png'], 1024);
+    }
+
+    public function testStoreToSizeLimit(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Upload exceeds the size limit.');
+
+        $storage = $this->createMock(Storage::class);
+        $storage->expects($this->never())
+            ->method('writeStream');
+
+        $stream = Stream::createFromString('This is a test.');
+        $stream->read(5);
+        $file = new UploadedFile($stream, 1);
+
+        $file->storeTo($storage, 'docs', ['text/plain' => 'txt'], 10);
+    }
+
+    #[RequiresPhpExtension('fileinfo')]
+    public function testStoreToSourceCloseFailureCleansUp(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Failed to close source.');
+
+        $suffix = random_bytes(8) |> bin2hex(...);
+        $directory = sys_get_temp_dir().'/fyre-upload-'.$suffix;
+
+        $storage = new Container()
+            ->use(StorageManager::class)
+            ->build([
+                'className' => LocalStorage::class,
+                'path' => $directory,
+            ]);
+
+        $stream = $this->createStub(StreamInterface::class);
+        $stream->method('read')
+            ->willReturn('This is a test.');
+        $stream->method('eof')
+            ->willReturn(true);
+        $stream->method('close')
+            ->willThrowException(new RuntimeException('Failed to close source.'));
+
+        $file = new UploadedFile($stream);
+
+        try {
+            $file->storeTo($storage, '', ['text/plain' => 'txt'], 1024);
+        } finally {
+            $this->assertSame(
+                ['.', '..'],
+                scandir($directory)
+            );
+
+            new Folder($directory)->delete();
         }
     }
 }

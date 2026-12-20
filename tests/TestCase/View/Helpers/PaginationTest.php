@@ -72,10 +72,10 @@ final class PaginationTest extends TestCase
 
     public function testNumbersInvalidRadius(): void
     {
-        $page = $this->createStub(PageWithTotal::class);
-
         $this->expectException(InvalidArgumentException::class);
         $this->expectExceptionMessageIs('The page radius cannot be negative.');
+
+        $page = $this->createStub(PageWithTotal::class);
 
         $this->view->Pagination->numbers($page, -1);
     }

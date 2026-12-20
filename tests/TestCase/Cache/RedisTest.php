@@ -124,14 +124,14 @@ final class RedisTest extends TestCase
 
     public function testClearWithoutPrefixRequiresBooleanOptIn(): void
     {
+        $this->expectException(CacheException::class);
+        $this->expectExceptionMessageIs('Redis cache clear requires a non-empty prefix or flushDatabase enabled.');
+
         $cache = $this->cacheManager->build([
             ...$this->cacher->getConfig(),
             'prefix' => '',
             'flushDatabase' => 'false',
         ]);
-
-        $this->expectException(CacheException::class);
-        $this->expectExceptionMessageIs('Redis cache clear requires a non-empty prefix or flushDatabase enabled.');
 
         $cache->clear();
     }

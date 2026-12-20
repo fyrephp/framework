@@ -69,15 +69,20 @@ final class ScheduledTaskTest extends TestCase
 
     public function testLockReleasedAfterFailure(): void
     {
-        $manager = $this->createCacheManager();
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Task failed.');
+
+        $manager = new Container()->use(CacheManager::class);
+        $manager->setConfig('locks', [
+            'className' => FileCacher::class,
+            'path' => 'tmp/schedule',
+        ]);
+
         $other = new ScheduledTask('reports', static function(): void {}, lockExpires: 300, cache: 'locks');
 
         $task = new ScheduledTask('reports', static function(): void {
             throw new RuntimeException('Task failed.');
         }, lockExpires: 300, cache: 'locks');
-
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessageIs('Task failed.');
 
         try {
             $task->run($manager);
@@ -130,8 +135,16 @@ final class ScheduledTaskTest extends TestCase
 
     public function testWithoutOverlapping(): void
     {
-        $first = $this->createCacheManager();
-        $second = $this->createCacheManager();
+        $options = [
+            'className' => FileCacher::class,
+            'path' => 'tmp/schedule',
+        ];
+
+        $first = new Container()->use(CacheManager::class);
+        $first->setConfig('locks', $options);
+
+        $second = new Container()->use(CacheManager::class);
+        $second->setConfig('locks', $options);
 
         $other = new ScheduledTask('reports', static function(): void {}, lockExpires: 300, cache: 'locks');
 
@@ -143,17 +156,6 @@ final class ScheduledTaskTest extends TestCase
 
         // A completed task does not reserve the rest of the minute.
         $this->assertTrue($other->run($second));
-    }
-
-    protected function createCacheManager(): CacheManager
-    {
-        $manager = new Container()->use(CacheManager::class);
-        $manager->setConfig('locks', [
-            'className' => FileCacher::class,
-            'path' => 'tmp/schedule',
-        ]);
-
-        return $manager;
     }
 
     #[Override]

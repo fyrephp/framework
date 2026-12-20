@@ -122,6 +122,7 @@ session('wizard.step', 2);
 | `email(string $key = 'default'): Email` | new email from the configured mailer |
 | `encryption(string $key = 'default'): Encrypter` | shared configured encryption handler |
 | `queue(string $className, array $arguments = [], array $options = []): void` | enqueue a job through the shared queue manager |
+| `storage(string $key = 'default'): Storage` | shared [storage handler](../storage/index.md) |
 | `type(string\|null $type = null): Type\|TypeParser` | shared `TypeParser` without a name, or the named type handler |
 
 ### Utilities and debugging
