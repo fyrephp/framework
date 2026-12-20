@@ -42,14 +42,14 @@ final class RedisQueueManagerTest extends TestCase
             [
                 '[class]' => RedisQueue::class,
                 'config' => [
+                    'signingKey' => '[*****]',
+                    'visibilityTimeout' => 300,
                     'host' => '[*****]',
                     'password' => '',
                     'port' => '[*****]',
                     'database' => '',
                     'prefix' => '',
-                    'signingKey' => '[*****]',
                     'timeout' => 0,
-                    'visibilityTimeout' => 300,
                     'persist' => true,
                     'tls' => false,
                     'ssl' => [

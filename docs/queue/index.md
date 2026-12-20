@@ -10,8 +10,9 @@ Move slow or retryable work, such as sending email or generating reports, to a q
   - [Base handler options](#base-handler-options)
   - [Example configuration](#example-configuration)
 - [Built-in queue handlers](#built-in-queue-handlers)
+  - [Database](#database)
   - [Redis](#redis)
-  - [Signing Redis messages](#signing-redis-messages)
+  - [Signing queue messages](#signing-queue-messages)
 - [Writing jobs](#writing-jobs)
 - [Pushing jobs](#pushing-jobs)
   - [Message options](#message-options)
@@ -59,6 +60,11 @@ These options apply to all handlers:
 
 - `className` (`class-string`) - handler class name, which must extend `Queue`
 
+Both built-in handlers use these options.
+
+- `signingKey` defaults to `null`. Set a non-empty string shared by producers and workers to enable [message signing](#signing-queue-messages).
+- `visibilityTimeout` defaults to `300` seconds. Use a positive integer longer than the expected job runtime. Integer strings from environment variables are accepted.
+
 Other options depend on the selected handler.
 
 ### Example configuration
@@ -88,6 +94,44 @@ If you need a one-off handler without storing it under a config key, pass its op
 
 ## Built-in queue handlers
 
+### Database
+
+Use `DatabaseQueue` to run the existing worker and queue commands on a configured database connection. Producers and workers must connect to the same database. For SQLite, use a shared database file so separate processes see the same jobs.
+
+```php
+use Fyre\Queue\Handlers\DatabaseQueue;
+
+return [
+    'Queue' => [
+        'default' => [
+            'className' => DatabaseQueue::class,
+            'connectionKey' => 'default',
+            'visibilityTimeout' => 300,
+            'signingKey' => env('QUEUE_SIGNING_KEY'),
+        ],
+    ],
+];
+```
+
+Run [`db:queue:setup`](../console/commands.md#dbqueuesetup) once on the selected connection before pushing jobs. This creates `fyre__queue_jobs` and `fyre__queue_stats`. The worker needs read and write access to both tables. Only setup needs schema permissions.
+
+```bash
+./bin/fyre db:queue:setup --db=default
+./bin/fyre queue:worker --config=default
+```
+
+`connectionKey` selects the database connection and defaults to `default`. This is the `--db` value for setup. The worker’s `--config` selects the queue handler.
+
+When a reservation expires, another worker can claim the job with a new token. The previous worker can no longer complete, discard or retry it.
+
+The database clock determines when jobs become available and reservations expire. Use the same database time zone for producers and workers, preferably UTC. Jobs are ordered by `available_at` and then by insertion ID.
+
+Database queues on MySQL, MariaDB and PostgreSQL use `FOR UPDATE SKIP LOCKED` so workers can reserve different jobs concurrently. This requires MySQL 8.0.1+, MariaDB 10.6+ with InnoDB, or PostgreSQL 9.5+.
+
+On SQLite, the worker checks that `available_at` is unchanged when it reserves a job. If another worker gets there first, it tries again, up to three attempts per poll.
+
+The handler uses the configured connection’s transactions. A job pushed inside a transaction on that connection becomes visible to other workers after commit and is removed on rollback. Run the worker outside an application transaction so reservations commit before jobs execute.
+
 ### Redis
 
 `RedisQueue` requires `ext-redis` and supports delayed jobs, retries, and queue inspection.
@@ -98,19 +142,15 @@ Options:
 - `port` (`int`) - Redis port (default: `6379`)
 - `password` (`string|null`) - Redis password (default: `null`)
 - `database` (`int|null`) - Redis database index (default: `null`)
-- `signingKey` (`string|null`) - shared secret for signing jobs and retained failures (default: `null`)
 - `prefix` (`string`) - prefix for every queue storage key and queue discovery (default: `''`); glob characters (`*`, `?`, `[`, `]`, and `\`) are not allowed
 - `timeout` (`int`) - connection timeout in seconds (default: `0`)
-- `visibilityTimeout` (`int`) - seconds before an uncompleted job can be delivered again (default: `300`)
 - `persist` (`bool`) - whether to use a persistent connection (default: `true`)
 - `tls` (`bool`) - whether to connect using `tls://` (default: `false`)
 - `ssl` (`array`) - TLS client settings (`key`, `cert`, `ca`)
 
-`RedisQueue` uses PHP serialization. Restrict access to trusted applications and workers.
+### Signing queue messages
 
-### Signing Redis messages
-
-The skeleton reads `QUEUE_SIGNING_KEY` into `Queue.default.signingKey`. Generate a secret once with `bin2hex(random_bytes(32))`, keep it outside Redis, and set the same value on every producer and worker. Leaving the variable empty disables signing because [`env()`](../core/config.md#environment-variables) returns `null`.
+Both built-in handlers support signing. The skeleton reads `QUEUE_SIGNING_KEY` into `Queue.default.signingKey`. Generate a secret once with `bin2hex(random_bytes(32))`, keep it outside the queue backend, and set the same value on every producer and worker. Leaving the variable empty disables signing because [`env()`](../core/config.md#environment-variables) returns `null`.
 
 To require signing, check for the key in `config/app.php` before returning the configuration. The following example stops startup if the key is missing.
 
@@ -131,9 +171,9 @@ return [
 
 With a key configured, the queue verifies HMAC-SHA256 signatures before deserialization. Workers discard jobs with missing or invalid signatures. Invalid retained failures are excluded from `getFailed()` and cannot be retried. Automatic and manual retries are signed again.
 
-Before enabling signing or changing keys, drain pending, delayed and in-flight jobs and resolve retained failures. Alternatively, switch producers and workers to a fresh `prefix` and drain the old queue separately. A missing or `null` option keeps the unsigned format. An empty string is invalid.
+Before enabling signing or changing keys, drain pending, delayed and in-flight jobs and resolve retained failures. For Redis, you can also switch to a fresh `prefix` and drain the old queue separately. A missing or `null` option keeps the unsigned format. An empty string is invalid.
 
-Signing protects message integrity. Keep Redis access restricted because signing leaves job contents readable and cannot prevent deletion or replay.
+Both handlers use PHP serialization. Restrict access to trusted applications and workers. Signing protects message integrity but leaves job contents readable and cannot prevent deletion or replay.
 
 ## Writing jobs
 
@@ -215,11 +255,11 @@ To process the welcome email from the [queue overview](#queue-overview), start a
 ./bin/fyre queue:worker --queue=emails
 ```
 
-Queues are designed for at-least-once processing. `RedisQueue` reserves each popped job until it is completed, failed, or discarded. If the worker stops first, the job becomes available again after `visibilityTimeout` seconds.
+Queues are designed for at-least-once processing. Each built-in handler reserves each popped job until it is completed, failed, or discarded. If the worker stops first, the job becomes available again after `visibilityTimeout` seconds.
 
 A job may run more than once, so prefer idempotent job design and set `visibilityTimeout` longer than the expected job runtime.
 
-When a failed job can be retried, a positive `backoff` places it in the existing delayed queue until the selected delay has elapsed. When retries are disabled or exhausted, `RedisQueue` retains the message config, failure time, and exception metadata. A job that returns `false` has no exception metadata.
+When a failed job can be retried, a positive `backoff` places it in the existing delayed queue until the selected delay has elapsed. When retries are disabled or exhausted, the handler retains the message config, failure time, and exception metadata. A job that returns `false` has no exception metadata.
 
 ## Inspecting queues
 
@@ -232,13 +272,15 @@ $queueNames = $queue->queues();
 $stats = $queue->stats('search');
 ```
 
-`RedisQueue` reports these statistics:
+Both built-in handlers report the following statistics.
 
 - `queued` - messages currently ready for a worker
 - `delayed` - messages waiting for their `after` timestamp
 - `completed` - successful completions since the statistics were last reset
 - `failed` - failed execution attempts since the last reset, including attempts that were retried
 - `total` - delivery attempts made available since the last reset, including retries and recovered reservations
+
+The database handler counts delayed jobs and expired reservations as new delivery attempts when a worker claims them.
 
 `reset($queue)` clears the `completed`, `failed`, and `total` counters. `clear($queue)` removes ready, delayed, and reserved jobs together with their uniqueness keys, but leaves statistics and retained terminal failures intact.
 
@@ -288,7 +330,7 @@ For event listening patterns, see [Events](../events/index.md).
 - `Message::shouldRetry()` increments the retry counter, so call it only once for a given failure.
 - `maxRetries` includes the initial execution, so a value of `5` permits the initial attempt and up to four retries.
 - An integer `backoff` applies to every retry. An array applies successive delays and reuses its final value when there are more retries than values.
-- `RedisQueue` holds a message's uniqueness key while it is delayed, queued, processing, or waiting for a retry. The key is removed when the message is completed, permanently failed, or discarded.
+- Each built-in handler holds a message's uniqueness key while it is delayed, queued, processing, or waiting for a retry. The key is removed when the message is completed, permanently failed, or discarded.
 - Terminal failure records are separate from the `failed` statistics counter. Resetting statistics does not remove retained failures.
 - `RedisQueue` storage is internal to the handler. Drain or clear existing queues before upgrading from a version that used a different storage format.
 - Delays and expiries depend on system time, so keep worker hosts time-synced.

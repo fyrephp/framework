@@ -53,13 +53,13 @@ The worker handles results like this:
 - Throwing an exception marks the job as failed and emits `Queue.exception`.
 - Any other return value marks the job as successful and emits `Queue.success`.
 
-When a failure is retryable, the job's `backoff` option controls when it becomes available again. When retries are exhausted or disabled, `RedisQueue` retains the job and its failure metadata for inspection, retry, or removal. See [Recovering failed jobs](index.md#recovering-failed-jobs).
+When a failure is retryable, the job's `backoff` option controls when it becomes available again. When retries are exhausted or disabled, the built-in handlers retain the job and its failure metadata for inspection, retry, or removal. See [Recovering failed jobs](index.md#recovering-failed-jobs).
 
 Before each valid job runs, the worker clears scoped container services so each job gets a fresh scoped state; see [Container](../core/container.md).
 
 There is no built-in per-job timeout. If jobs call external systems, set timeouts in those clients and let your process supervisor restart stuck workers if needed.
 
-With `RedisQueue`, a job that is not settled within the handler's `visibilityTimeout` can be delivered to another worker. Set the timeout longer than the longest expected job runtime.
+With [DatabaseQueue](index.md#database) and [RedisQueue](index.md#redis), a job that is not settled within the handler's `visibilityTimeout` can be delivered to another worker. Set the timeout longer than the longest expected job runtime.
 
 ## Lifecycle events
 
@@ -152,7 +152,7 @@ $worker = new Worker($container, $queueManager, $eventManager, [
 $worker->run();
 ```
 
-Use `runOnce()` to poll and process at most one available message without sleeping or installing signal handlers. It returns `true` when a message was found, including an invalid or expired message, and `false` when the configured queue was empty.
+Use `runOnce()` to poll and process at most one available message without sleeping or installing signal handlers. It returns `true` when a message was found, including an invalid or expired message, and `false` when no job was reserved.
 
 ```php
 if (!$worker->runOnce()) {

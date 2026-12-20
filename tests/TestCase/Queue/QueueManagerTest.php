@@ -41,6 +41,31 @@ final class QueueManagerTest extends TestCase
         ]);
     }
 
+    public function testBuildInvalidVisibilityTimeout(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Queue option `visibilityTimeout` must be a positive integer.');
+
+        $this->queueManager->build([
+            'className' => TestQueue::class,
+            'visibilityTimeout' => '1.5',
+        ]);
+    }
+
+    public function testBuildQueueOptions(): void
+    {
+        $queue = $this->queueManager->build([
+            'className' => TestQueue::class,
+            'signingKey' => 'test-key',
+            'visibilityTimeout' => '60',
+        ]);
+
+        $config = $queue->__debugInfo()['config'];
+
+        $this->assertSame('[*****]', $config['signingKey']);
+        $this->assertSame(60, $config['visibilityTimeout']);
+    }
+
     public function testClear(): void
     {
         $this->queueManager->use();

@@ -3,12 +3,27 @@ declare(strict_types=1);
 
 namespace Fyre\Queue;
 
+use Fyre\Core\Attributes\SensitivePropertyArray;
 use Fyre\Core\Container;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
+use InvalidArgumentException;
 use Throwable;
 
 use function array_replace;
+use function bin2hex;
+use function filter_var;
+use function hash_equals;
+use function hash_hmac;
+use function is_int;
+use function is_string;
+use function random_bytes;
+use function serialize;
+use function strlen;
+use function substr;
+use function unserialize;
+
+use const FILTER_VALIDATE_INT;
 
 /**
  * Provides a base queue handler implementation.
@@ -23,14 +38,22 @@ abstract class Queue
 
     public const DEFAULT = 'default';
 
-    /**
-     * @var array<string, mixed>
-     */
-    protected static array $defaults = [];
+    protected const ID_LENGTH = 32;
+
+    protected const SIGNATURE_LENGTH = 32;
 
     /**
      * @var array<string, mixed>
      */
+    protected static array $defaults = [
+        'signingKey' => null,
+        'visibilityTimeout' => 300,
+    ];
+
+    /**
+     * @var array<string, mixed>
+     */
+    #[SensitivePropertyArray(['signingKey'])]
     protected array $config;
 
     /**
@@ -38,12 +61,32 @@ abstract class Queue
      *
      * @param Container $container The Container.
      * @param array<string, mixed> $options The queue options.
+     *
+     * @throws InvalidArgumentException If a queue option is not valid.
      */
     public function __construct(
         protected Container $container,
         array $options = []
     ) {
         $this->config = array_replace(self::$defaults, static::$defaults, $options);
+
+        $key = $this->config['signingKey'];
+
+        if ($key !== null && (!is_string($key) || $key === '')) {
+            throw new InvalidArgumentException('Queue option `signingKey` must be a non-empty string or null.');
+        }
+
+        $timeout = $this->config['visibilityTimeout'];
+
+        if (is_string($timeout)) {
+            $timeout = filter_var($timeout, FILTER_VALIDATE_INT);
+        }
+
+        if (!is_int($timeout) || $timeout <= 0) {
+            throw new InvalidArgumentException('Queue option `visibilityTimeout` must be a positive integer.');
+        }
+
+        $this->config['visibilityTimeout'] = $timeout;
     }
 
     /**
@@ -139,4 +182,108 @@ abstract class Queue
      * @return array<string, int> The queue statistics.
      */
     abstract public function stats(string $queue = self::DEFAULT): array;
+
+    /**
+     * Signs the body together with its queue prefix, name and record header.
+     *
+     * @param string $body The serialized body.
+     * @param string $queue The queue name.
+     * @param string $header The message header or failure ID.
+     * @return string The binary signature.
+     */
+    protected function createSignature(string $body, string $queue, string $header): string
+    {
+        $context = serialize([$this->config['prefix'] ?? null, $queue, $header]);
+
+        return hash_hmac('sha256', $context.$body, $this->config['signingKey'], true);
+    }
+
+    /**
+     * Serializes a queued or failed message and signs it when a key is configured.
+     *
+     * @param FailedMessage|Message $message The message.
+     * @param string $queue The queue name.
+     * @param string $header The message header or failure ID.
+     * @return string The encoded payload.
+     */
+    protected function encodePayload(FailedMessage|Message $message, string $queue, string $header): string
+    {
+        $body = serialize($message);
+
+        return $this->config['signingKey'] === null ?
+            $body :
+            $this->createSignature($body, $queue, $header).$body;
+    }
+
+    /**
+     * Verifies and parses a retained failure.
+     *
+     * @param string $failure The encoded failure.
+     * @param string $queue The queue name.
+     * @param string $id The failure ID.
+     * @return FailedMessage|null The failure, or null if it is not valid.
+     */
+    protected function readFailure(string $failure, string $queue, string $id): FailedMessage|null
+    {
+        if ($this->config['signingKey'] !== null && strlen($id) !== static::ID_LENGTH) {
+            return null;
+        }
+
+        $body = $this->verifyPayload($failure, $queue, $id);
+
+        return $body === null ?
+            null :
+            static::parseFailure($body);
+    }
+
+    /**
+     * Verifies a payload before deserialization when signing is enabled.
+     *
+     * @param string $payload The encoded payload.
+     * @param string $queue The queue name.
+     * @param string $header The message header or failure ID.
+     * @return string|null The serialized body, or null if verification fails.
+     */
+    protected function verifyPayload(string $payload, string $queue, string $header): string|null
+    {
+        if ($this->config['signingKey'] === null) {
+            return $payload;
+        }
+
+        $signature = substr($payload, 0, static::SIGNATURE_LENGTH);
+        $body = substr($payload, static::SIGNATURE_LENGTH);
+
+        return hash_equals($this->createSignature($body, $queue, $header), $signature) ?
+            $body :
+            null;
+    }
+
+    /**
+     * Generates a queue identifier.
+     *
+     * @return string The identifier.
+     */
+    protected static function generateId(): string
+    {
+        return random_bytes(16) |> bin2hex(...);
+    }
+
+    /**
+     * Parses serialized failure data.
+     *
+     * @param string $failure The serialized failure data.
+     * @return FailedMessage|null The failure data.
+     */
+    protected static function parseFailure(string $failure): FailedMessage|null
+    {
+        try {
+            $failure = @unserialize($failure);
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $failure instanceof FailedMessage ?
+            $failure :
+            null;
+    }
 }

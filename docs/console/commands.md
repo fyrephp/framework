@@ -138,6 +138,16 @@ Options:
 
 See [Database migrations](../database/migrations.md) for the migration workflow itself.
 
+#### `db:queue:setup`
+
+Initializes the job and statistics tables for the [database queue](../queue/index.md#database). Run it once per database connection. Running it again preserves existing jobs and counters.
+
+Use `--db` to select the database connection matching the handler’s `connectionKey`. It defaults to `default`.
+
+```bash
+./bin/fyre db:queue:setup --db=default
+```
+
 #### `db:rollback`
 
 Rolls back previously applied migrations.

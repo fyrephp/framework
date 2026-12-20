@@ -192,6 +192,7 @@ class PostgresConnection extends Connection
         return match ($feature) {
             DbFeature::DeleteUsing,
             DbFeature::InsertReturning,
+            DbFeature::SkipLocked,
             DbFeature::UpdateFrom => true,
             default => false,
         };

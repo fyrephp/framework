@@ -89,7 +89,7 @@ secret values. Common secrets include:
 - database, Redis, Memcached, and SMTP credentials
 - encryption keys
 - `Csrf.salt`
-- the Redis queue signing key, when enabled
+- the queue signing key, when enabled
 - the `CookieAuthenticator` salt
 - external API credentials and bearer tokens
 
@@ -157,6 +157,7 @@ processes the access they need. The relevant storage depends on the selected han
 | file sessions | writable `Session.path` directory |
 | PHP and framework temporary files | writable system temporary directory |
 | Redis or Memcached handlers | reachable, access-controlled service with the intended database or key prefix |
+| Database queue | run [`db:queue:setup`](console/commands.md#dbqueuesetup) on the shared database before starting producers or workers |
 | Redis queue | reachable, protected Redis service; there is no local queue path |
 
 File handlers can create their configured directory when the parent is writable, but creating
@@ -165,7 +166,7 @@ system temporary storage for data that must survive host restarts or release cle
 
 When the application runs on more than one host, local cache and session files are not shared.
 Choose a shared handler when requests or workers need consistent state across those hosts.
-Treat Redis queue data and serialized messages as trusted infrastructure and restrict access to
+Treat queue data and serialized messages as trusted infrastructure and restrict access to
 the queue backend.
 
 See [Cache](cache/index.md), [Sessions](http/sessions.md), [Logging](logging/index.md), and
@@ -265,7 +266,7 @@ See [CORS](security/cors.md), [HTTP Middleware](http/middleware.md), and
 
 ## Run queue workers
 
-If you enable [Redis message signing](queue/index.md#signing-redis-messages), set the same
+If you enable [queue message signing](queue/index.md#signing-queue-messages), set the same
 `QUEUE_SIGNING_KEY` on every producer and worker. Plan for pending jobs and retained failures
 before you switch keys.
 

@@ -232,6 +232,7 @@ class MysqlConnection extends Connection
             DbFeature::DeleteLimit,
             DbFeature::DeleteMultipleTables,
             DbFeature::DeleteOrderBy,
+            DbFeature::SkipLocked,
             DbFeature::UpdateJoin,
             DbFeature::UpdateMultipleTables => true,
             default => false,

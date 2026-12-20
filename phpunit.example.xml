@@ -18,6 +18,7 @@
             <exclude>tests/TestCase/Cache/RedisTest.php</exclude>
             <exclude>tests/TestCase/Commands/DbLockCommandTest.php</exclude>
             <exclude>tests/TestCase/Commands/DbMigrationCommandTest.php</exclude>
+            <exclude>tests/TestCase/Commands/DbQueueCommandTest.php</exclude>
             <exclude>tests/TestCase/Commands/Make/MakeFixtureTest.php</exclude>
             <exclude>tests/TestCase/Commands/Make/MakeModelTest.php</exclude>
             <exclude>tests/TestCase/Commands/QueueWorkerCommandTest.php</exclude>
@@ -54,6 +55,9 @@
             <exclude>tests/TestCase/ORM/Postgres</exclude>
             <exclude>tests/TestCase/ORM/Sqlite</exclude>
             <exclude>tests/TestCase/Queue/ListenerTest.php</exclude>
+            <exclude>tests/TestCase/Queue/MariaDb</exclude>
+            <exclude>tests/TestCase/Queue/Mysql</exclude>
+            <exclude>tests/TestCase/Queue/Postgres</exclude>
             <exclude>tests/TestCase/Queue/RedisQueueManagerTest.php</exclude>
             <exclude>tests/TestCase/Queue/RedisQueueTest.php</exclude>
             <exclude>tests/TestCase/Queue/Sqlite</exclude>
@@ -72,6 +76,7 @@
             <directory>tests/TestCase/DB/Mysql</directory>
             <directory>tests/TestCase/DB/Schema/Mysql</directory>
             <directory>tests/TestCase/ORM/Mysql</directory>
+            <directory>tests/TestCase/Queue/Mysql</directory>
             <directory>tests/TestCase/TestSuite/Fixture</directory>
             <directory>tests/TestCase/View/Helpers/Form/Context/Mysql</directory>
             <file>tests/TestCase/Auth/AccessTest.php</file>
@@ -94,6 +99,7 @@
             <directory>tests/TestCase/DB/MariaDb</directory>
             <directory>tests/TestCase/DB/Schema/MariaDb</directory>
             <directory>tests/TestCase/ORM/MariaDb</directory>
+            <directory>tests/TestCase/Queue/MariaDb</directory>
             <directory>tests/TestCase/View/Helpers/Form/Context/MariaDb</directory>
             <file>tests/TestCase/Http/Session/MariaDbTest.php</file>
         </testsuite>
@@ -103,6 +109,7 @@
             <directory>tests/TestCase/DB/Postgres</directory>
             <directory>tests/TestCase/DB/Schema/Postgres</directory>
             <directory>tests/TestCase/ORM/Postgres</directory>
+            <directory>tests/TestCase/Queue/Postgres</directory>
             <directory>tests/TestCase/View/Helpers/Form/Context/Postgres</directory>
             <file>tests/TestCase/Http/Session/PostgresTest.php</file>
         </testsuite>
@@ -114,6 +121,7 @@
             <directory>tests/TestCase/ORM/Sqlite</directory>
             <directory>tests/TestCase/Queue/Sqlite</directory>
             <directory>tests/TestCase/View/Helpers/Form/Context/Sqlite</directory>
+            <file>tests/TestCase/Commands/DbQueueCommandTest.php</file>
             <file>tests/TestCase/Commands/Make/MakeFixtureTest.php</file>
             <file>tests/TestCase/Commands/Make/MakeModelTest.php</file>
             <file>tests/TestCase/Http/Session/SqliteTest.php</file>

@@ -16,14 +16,9 @@ use RedisException;
 use Throwable;
 use WeakMap;
 
-use function bin2hex;
 use function explode;
-use function hash_equals;
-use function hash_hmac;
 use function in_array;
 use function is_string;
-use function random_bytes;
-use function serialize;
 use function sprintf;
 use function strlen;
 use function strpbrk;
@@ -39,15 +34,11 @@ use function unserialize;
  */
 class RedisQueue extends Queue
 {
-    protected const ID_LENGTH = 32;
-
     protected const NO_UNIQUE_HASH = '--------------------------------';
 
     protected const PAYLOAD_HEADER_LENGTH = 64;
 
     protected const RELEASE_LIMIT = 100;
-
-    protected const SIGNATURE_LENGTH = 32;
 
     /**
      * @var array<string, mixed>
@@ -59,9 +50,7 @@ class RedisQueue extends Queue
         'port' => 6379,
         'database' => null,
         'prefix' => '',
-        'signingKey' => null,
         'timeout' => 0,
-        'visibilityTimeout' => 300,
         'persist' => true,
         'tls' => false,
         'ssl' => [
@@ -116,12 +105,6 @@ class RedisQueue extends Queue
 
         $this->reservations = new WeakMap();
 
-        $key = $this->config['signingKey'];
-
-        if ($key !== null && (!is_string($key) || $key === '')) {
-            throw new InvalidArgumentException('Redis queue option `signingKey` must be a non-empty string or null.');
-        }
-
         if (
             !is_string($this->config['prefix']) ||
             strpbrk($this->config['prefix'], '*?[]\\') !== false
@@ -131,10 +114,6 @@ class RedisQueue extends Queue
 
         try {
             $this->connection = new Redis();
-
-            if ($this->config['visibilityTimeout'] <= 0) {
-                throw new InvalidArgumentException('Redis queue option `visibilityTimeout` must be greater than 0.');
-            }
 
             $tls = $this->config['tls'] ? 'tls://' : '';
 
@@ -404,38 +383,6 @@ class RedisQueue extends Queue
     }
 
     /**
-     * Signs the body together with its queue prefix, name and record header.
-     *
-     * @param string $body The serialized body.
-     * @param string $queue The queue name.
-     * @param string $header The message header or failure ID.
-     * @return string The binary signature.
-     */
-    protected function createSignature(string $body, string $queue, string $header): string
-    {
-        $context = serialize([$this->config['prefix'], $queue, $header]);
-
-        return hash_hmac('sha256', $context.$body, $this->config['signingKey'], true);
-    }
-
-    /**
-     * Serializes a queued or failed message and signs it when a key is configured.
-     *
-     * @param FailedMessage|Message $message The message.
-     * @param string $queue The queue name.
-     * @param string $header The message header or failure ID.
-     * @return string The encoded payload.
-     */
-    protected function encodePayload(FailedMessage|Message $message, string $queue, string $header): string
-    {
-        $body = serialize($message);
-
-        return $this->config['signingKey'] === null ?
-            $body :
-            $this->createSignature($body, $queue, $header).$body;
-    }
-
-    /**
      * Enqueues a message and consumes its retained failure, if supplied, in the same Redis script.
      *
      * @param Message $message The message to enqueue.
@@ -513,27 +460,6 @@ class RedisQueue extends Queue
     protected function prepareKey(string $queue, string $suffix = ''): string
     {
         return $this->config['prefix'].'queue:'.$queue.($suffix ? ':'.$suffix : '');
-    }
-
-    /**
-     * Verifies and parses a retained failure.
-     *
-     * @param string $failure The encoded failure.
-     * @param string $queue The queue name.
-     * @param string $id The failure ID.
-     * @return FailedMessage|null The failure, or null if it is not valid.
-     */
-    protected function readFailure(string $failure, string $queue, string $id): FailedMessage|null
-    {
-        if ($this->config['signingKey'] !== null && strlen($id) !== static::ID_LENGTH) {
-            return null;
-        }
-
-        $body = $this->verifyPayload($failure, $queue, $id);
-
-        return $body === null ?
-            null :
-            static::parseFailure($body);
     }
 
     /**
@@ -745,38 +671,6 @@ class RedisQueue extends Queue
     }
 
     /**
-     * Verifies a payload before deserialization when signing is enabled.
-     *
-     * @param string $payload The encoded payload.
-     * @param string $queue The queue name.
-     * @param string $header The message header or failure ID.
-     * @return string|null The serialized body, or null if verification fails.
-     */
-    protected function verifyPayload(string $payload, string $queue, string $header): string|null
-    {
-        if ($this->config['signingKey'] === null) {
-            return $payload;
-        }
-
-        $signature = substr($payload, 0, static::SIGNATURE_LENGTH);
-        $body = substr($payload, static::SIGNATURE_LENGTH);
-
-        return hash_equals($this->createSignature($body, $queue, $header), $signature) ?
-            $body :
-            null;
-    }
-
-    /**
-     * Generates a queue identifier.
-     *
-     * @return string The identifier.
-     */
-    protected static function generateId(): string
-    {
-        return random_bytes(16) |> bin2hex(...);
-    }
-
-    /**
      * Returns the uniqueness hash from a payload.
      *
      * @param string $payload The payload.
@@ -793,24 +687,5 @@ class RedisQueue extends Queue
         return $uniqueHash === static::NO_UNIQUE_HASH ?
             null :
             $uniqueHash;
-    }
-
-    /**
-     * Parses serialized failure data.
-     *
-     * @param string $failure The serialized failure data.
-     * @return FailedMessage|null The failure data.
-     */
-    protected static function parseFailure(string $failure): FailedMessage|null
-    {
-        try {
-            $failure = @unserialize($failure);
-        } catch (Throwable) {
-            return null;
-        }
-
-        return $failure instanceof FailedMessage ?
-            $failure :
-            null;
     }
 }

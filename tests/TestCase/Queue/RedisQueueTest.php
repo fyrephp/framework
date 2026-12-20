@@ -240,7 +240,7 @@ final class RedisQueueTest extends TestCase
     public function testInvalidSigningKey(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Redis queue option `signingKey` must be a non-empty string or null.');
+        $this->expectExceptionMessageIs('Queue option `signingKey` must be a non-empty string or null.');
 
         $this->queueManager->build([
             'className' => RedisQueue::class,
@@ -251,7 +251,7 @@ final class RedisQueueTest extends TestCase
     public function testInvalidVisibilityTimeout(): void
     {
         $this->expectException(InvalidArgumentException::class);
-        $this->expectExceptionMessageIs('Redis queue option `visibilityTimeout` must be greater than 0.');
+        $this->expectExceptionMessageIs('Queue option `visibilityTimeout` must be a positive integer.');
 
         $this->queueManager->build([
             'className' => RedisQueue::class,

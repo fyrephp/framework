@@ -15,6 +15,8 @@ trait DatabaseLifecycleTrait
 {
     protected static Connection|null $schemaConnection = null;
 
+    protected static Container|null $schemaContainer = null;
+
     abstract protected static function buildContainer(): Container;
 
     abstract protected static function clearSchema(Connection $db): void;
@@ -34,6 +36,7 @@ trait DatabaseLifecycleTrait
         $connection = $container->use(ConnectionManager::class)->use();
 
         static::$schemaConnection = $connection;
+        static::$schemaContainer = $container;
 
         static::clearSchema($connection);
         static::createSchema($connection);
@@ -52,6 +55,7 @@ trait DatabaseLifecycleTrait
         } finally {
             $connection->disconnect();
             static::$schemaConnection = null;
+            static::$schemaContainer = null;
         }
     }
 
