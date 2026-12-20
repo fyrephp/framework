@@ -15,6 +15,8 @@ use Override;
 use PHPUnit\Framework\TestCase;
 use Tests\Mock\Controllers\HomeController;
 
+use function time;
+
 final class UrlTest extends TestCase
 {
     protected Router $router;
@@ -116,6 +118,18 @@ final class UrlTest extends TestCase
         );
     }
 
+    public function testToSigned(): void
+    {
+        $this->router->get('home/{id}', HomeController::class, as: 'home', signed: true);
+
+        $expires = time() + 300;
+
+        $this->assertSame(
+            $this->router->url('home', ['id' => 1], expires: $expires),
+            $this->view->Url->to('home', ['id' => 1], expires: $expires)
+        );
+    }
+
     #[Override]
     protected function setUp(): void
     {
@@ -126,7 +140,9 @@ final class UrlTest extends TestCase
         $container->singleton(CellRegistry::class);
         $container->singleton(Router::class);
 
-        $container->use(Config::class)->set('App.baseUri', 'https://test.com/');
+        $container->use(Config::class)
+            ->set('App.baseUri', 'https://test.com/')
+            ->set('Router.signingKey', 'test-key');
 
         $this->router = $container->use(Router::class);
 

@@ -6,8 +6,10 @@ Use console commands to run framework tasks such as migrations and queue workers
 
 - [Running commands](#running-commands)
 - [Built-in commands](#built-in-commands)
+  - [Cache commands](#cache-commands)
   - [Database commands](#database-commands)
   - [Queue commands](#queue-commands)
+  - [Routing commands](#routing-commands)
   - [Make commands](#make-commands)
 - [Writing custom commands](#writing-custom-commands)
   - [Creating a command](#creating-a-command)
@@ -77,6 +79,20 @@ Command input follows a few simple rules:
 For example, `db:rollback default 2 --steps 5` resolves as `db = default`, `batches = 2`, `steps = 5`.
 
 ## Built-in commands
+
+### Cache commands
+
+#### `cache:clear`
+
+Clears entries from a [configured cache](../cache/index.md#clearing-entries) and keeps its configuration. Omit the name to use `default`.
+
+```bash
+./bin/fyre cache:clear
+./bin/fyre cache:clear pages
+./bin/fyre cache:clear --config=pages
+```
+
+The command runs without prompting. Check the handler settings before clearing shared storage. An allowed flush can clear an entire Redis database or Memcached server. A missing configuration, disabled cache or failed clear returns exit code `1`.
 
 ### Database commands
 
@@ -243,6 +259,27 @@ Options:
 ./bin/fyre queue:stats
 ./bin/fyre queue:stats --config=default
 ```
+
+### Routing commands
+
+#### `route:list`
+
+Lists registered routes in matching order, including [discovered routes](../routing/router.md#route-attributes-and-discovery). Each row shows the HTTP methods, path, alias, destination, route middleware and whether the route requires a signature. Routes without an explicit method list show the router's default methods.
+
+```bash
+./bin/fyre route:list
+```
+
+#### `route:match`
+
+Shows the route that matches an HTTP method and URL without checking signatures, running middleware or dispatching the destination. Include the application's base path and use an absolute URL for routes constrained by scheme, host or port.
+
+```bash
+./bin/fyre route:match GET /posts/42
+./bin/fyre route:match HEAD 'https://example.com/app/posts/42?preview=1'
+```
+
+The command returns exit code `1` if no route matches. If the path matches a different method, the error lists the allowed methods.
 
 ### Make commands
 

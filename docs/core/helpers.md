@@ -68,13 +68,13 @@ Most helpers delegate to the same shared services available through the containe
 | `request(string\|null $key = null, string\|null $as = null): mixed` | current `ServerRequest` without arguments, or request data parsed through `getData()` |
 | `response(): ClientResponse` | new response resolved through the response factory binding |
 | `json(mixed $data, bool $stream = false): ClientResponse` | JSON response; streaming emits an iterable as a JSON array |
-| `route(string $name, array $arguments = [], string\|null $scheme = null, string\|null $host = null, int\|null $port = null, bool\|null $full = null): string` | URL generated from a route alias, placeholders, and optional origin overrides |
+| `route(string $name, array $arguments = [], string\|null $scheme = null, string\|null $host = null, int\|null $port = null, bool\|null $full = null, DateTimeInterface\|int\|null $expires = null): string` | URL generated from a route alias, placeholders, and optional origin overrides |
 | `redirect(string\|Uri $uri, int $code = 302, array $options = []): RedirectResponse` | redirect response for a URI |
 | `abort(int $code = 500, string\|null $message = null): never` | throws the HTTP exception mapped to the status code |
 | `session(string\|null $key = null, mixed $value = null): mixed` | current `Session`, a stored value, or the result of writing a value |
 | `asset(string $path, bool $full = false): string` | normalized asset URL, optionally resolved against `App.baseUri` |
 
-`route()` accepts optional `$scheme`, `$host`, `$port`, and `$full` arguments after the route arguments. It throws `RouterException` when the alias is missing, a required placeholder is absent, or a value does not match its route pattern.
+`route()` accepts optional `$scheme`, `$host`, `$port` and `$full` arguments. For [signed routes](../routing/url-generation.md#signed-urls), the helper signs the URL automatically and accepts an optional `$expires` override. It throws `RouterException` when the alias is missing, a required placeholder is absent, or a value does not match its route pattern.
 
 Both request and response objects are immutable. Return the value produced by response `with*()` methods:
 

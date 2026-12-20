@@ -59,7 +59,7 @@ A queue entry may be a PSR-15 middleware instance, a middleware closure, or a st
 | `cors` | `CorsMiddleware` | apply Cross-Origin Resource Sharing policy and handle preflight requests |
 | `csrf` | `CsrfProtectionMiddleware` | validate CSRF tokens and apply response behavior |
 | `csp` | `CspMiddleware` | apply Content Security Policy headers |
-| `router` | `RouterMiddleware` | match the request and attach route context |
+| `router` | `RouterMiddleware` | match the request, verify [signed URLs](../routing/url-generation.md#signed-urls) and attach route context |
 | `bindings` | `SubstituteBindingsMiddleware` | resolve route parameters to entities, enums, or custom values |
 
 `RateLimiterMiddleware` is also included, but it is not mapped by default. Map it under an alias such as `throttle` when needed.

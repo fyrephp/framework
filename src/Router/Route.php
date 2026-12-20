@@ -17,6 +17,7 @@ use ReflectionParameter;
 use function count;
 use function explode;
 use function getservbyname;
+use function is_int;
 use function is_string;
 use function preg_match;
 use function preg_match_all;
@@ -85,6 +86,8 @@ abstract class Route
      * @param string[]|null $methods The methods.
      * @param array<Closure|MiddlewareInterface|string> $middleware The middleware.
      * @param array<string, string> $placeholders The placeholders.
+     * @param string|null $alias The route alias.
+     * @param bool|int $signed Whether to sign URLs, or their default lifetime in seconds.
      * @param array<string, Closure> $bindingCallbacks The route binding callbacks.
      *
      * @throws InvalidArgumentException If the path or port is not valid.
@@ -99,6 +102,8 @@ abstract class Route
         protected array|null $methods = null,
         protected array $middleware = [],
         protected array $placeholders = [],
+        protected string|null $alias = null,
+        protected bool|int $signed = false,
         protected array $bindingCallbacks = []
     ) {
         if (preg_match('`[^/]\{[^}]+\?\}|\{[^}]+\?\}[^/]`', $this->path)) {
@@ -112,6 +117,16 @@ abstract class Route
         if ($this->port !== null) {
             $this->setPort($this->port);
         }
+    }
+
+    /**
+     * Returns the alias assigned when the route was connected.
+     *
+     * @return string|null The route alias.
+     */
+    public function getAlias(): string|null
+    {
+        return $this->alias;
     }
 
     /**
@@ -242,6 +257,16 @@ abstract class Route
     }
 
     /**
+     * Returns the default lifetime for signed URLs.
+     *
+     * @return int|null The lifetime in seconds, or null for no default expiry.
+     */
+    public function getSignatureTtl(): int|null
+    {
+        return is_int($this->signed) ? $this->signed : null;
+    }
+
+    /**
      * Handles the route.
      *
      * Note: If the route returns a string, it will be wrapped in a {@see ClientResponse}
@@ -263,6 +288,16 @@ abstract class Route
                 'body' => $result,
             ],
         ]);
+    }
+
+    /**
+     * Checks whether this route requires signed URLs.
+     *
+     * @return bool Whether the route is signed.
+     */
+    public function isSigned(): bool
+    {
+        return $this->signed !== false;
     }
 
     /**

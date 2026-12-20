@@ -39,6 +39,20 @@ final class RouterTest extends TestCase
 
     protected Container $container;
 
+    public function testActiveAlias(): void
+    {
+        $router = $this->container->use(Router::class);
+        $original = $router->get('old', static function(): void {}, as: 'home');
+        $current = $router->get('new', static function(): void {}, as: 'home');
+
+        $this->assertNull($router->getRouteAlias($original));
+        $this->assertSame('home', $router->getRouteAlias($current));
+
+        $router->clear();
+
+        $this->assertNull($router->getRouteAlias($current));
+    }
+
     public function testClear(): void
     {
         $this->expectException(RouterException::class);

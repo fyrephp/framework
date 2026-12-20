@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Fyre\View\Helpers;
 
+use DateTimeInterface;
 use Fyre\Http\Uri;
 use Fyre\Router\Router;
 use Fyre\Utility\HtmlHelper;
@@ -89,6 +90,7 @@ class UrlHelper extends Helper
      * @param string|null $host The route host.
      * @param int|null $port The route port.
      * @param bool|null $full Whether to use a full URL.
+     * @param DateTimeInterface|int|null $expires The signed URL expiry time or Unix timestamp.
      * @return string The URL.
      */
     public function to(
@@ -97,7 +99,8 @@ class UrlHelper extends Helper
         string|null $scheme = null,
         string|null $host = null,
         int|null $port = null,
-        bool|null $full = null
+        bool|null $full = null,
+        DateTimeInterface|int|null $expires = null
     ): string {
         return $this->router->url(
             $name,
@@ -105,7 +108,8 @@ class UrlHelper extends Helper
             $scheme,
             $host,
             $port,
-            $full
+            $full,
+            $expires
         );
     }
 }

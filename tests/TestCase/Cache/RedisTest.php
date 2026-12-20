@@ -8,8 +8,12 @@ use Fyre\Cache\CacheManager;
 use Fyre\Cache\Cacher;
 use Fyre\Cache\Exceptions\CacheException;
 use Fyre\Cache\Handlers\Redis\RedisCacher;
+use Fyre\Commands\CacheClearCommand;
+use Fyre\Console\Command;
+use Fyre\Console\Console;
 use Fyre\Core\Container;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use Redis;
@@ -43,6 +47,67 @@ final class RedisTest extends TestCase
 
     protected Cacher $cacher;
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function clearPrefixProvider(): array
+    {
+        return [
+            'wildcard' => ['pre*.'],
+            'zero' => ['0'],
+        ];
+    }
+
+    public function testClearCommandFlushesDatabase(): void
+    {
+        $this->cacheManager->setConfig('default', [
+            ...$this->cacher->getConfig(),
+            'prefix' => '',
+            'flushDatabase' => true,
+        ]);
+
+        $this->cacher->set('test', 'value');
+
+        $io = $this->createMock(Console::class);
+        $io->expects($this->never())->method('confirm');
+
+        $command = new CacheClearCommand($io, $this->cacheManager);
+
+        $this->assertSame(
+            Command::CODE_SUCCESS,
+            $command->run()
+        );
+
+        $this->assertFalse($this->cacher->has('test'));
+    }
+
+    #[DataProvider('clearPrefixProvider')]
+    public function testClearCommandTreatsPrefixLiterally(string $prefix): void
+    {
+        $this->cacheManager->setConfig('other', [
+            ...$this->cacher->getConfig(),
+            'prefix' => $prefix,
+        ]);
+
+        $other = $this->cacheManager->use('other');
+
+        $other->set('test', 'remove');
+        $this->cacher->set('test', 'keep');
+
+        $io = $this->createMock(Console::class);
+        $io->expects($this->never())->method('confirm');
+
+        $command = new CacheClearCommand($io, $this->cacheManager);
+
+        $this->assertSame(
+            Command::CODE_SUCCESS,
+            $command->run('other')
+        );
+
+        $this->assertFalse($other->has('test'));
+        $this->assertSame('keep', $this->cacher->get('test'));
+    }
+
     public function testClearWithoutPrefixAllowsFlushWhenEnabled(): void
     {
         $cache = $this->cacheManager->build([
@@ -55,6 +120,20 @@ final class RedisTest extends TestCase
         ]);
 
         $this->assertTrue($cache->clear());
+    }
+
+    public function testClearWithoutPrefixRequiresBooleanOptIn(): void
+    {
+        $cache = $this->cacheManager->build([
+            ...$this->cacher->getConfig(),
+            'prefix' => '',
+            'flushDatabase' => 'false',
+        ]);
+
+        $this->expectException(CacheException::class);
+        $this->expectExceptionMessageIs('Redis cache clear requires a non-empty prefix or flushDatabase enabled.');
+
+        $cache->clear();
     }
 
     public function testClearWithoutPrefixThrows(): void

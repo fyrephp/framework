@@ -337,6 +337,12 @@ class RouteLocator
                     $data['middleware'] = array_merge($routeDefaults['middleware'] ?? [], $route['middleware'] ?? []);
                     $data['placeholders'] = array_merge($routeDefaults['placeholders'] ?? [], $route['placeholders'] ?? []);
 
+                    $signed = $route['signed'] ?? $routeDefaults['signed'] ?? null;
+
+                    if ($signed !== null) {
+                        $data['signed'] = $signed;
+                    }
+
                     $data['hasBindingCallbacks'] = $hasDefaultBindingCallbacks ||
                         ($route['bindingCallbacks'] ?? []) !== [];
 

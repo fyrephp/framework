@@ -9,6 +9,7 @@ Use `Fyre\Router\Router::url()` or the `route()` helper to generate links from r
   - [Generate a URL (`Router::url()`)](#generate-a-url-routerurl)
 - [Query strings and fragments](#query-strings-and-fragments)
 - [Base URI and full URLs](#base-uri-and-full-urls)
+- [Signed URLs](#signed-urls)
 - [Behavior notes](#behavior-notes)
 - [Related](#related)
 
@@ -47,6 +48,7 @@ Arguments:
 - `$host` (`string|null`): override the host used for URL generation.
 - `$port` (`int|null`): override the port used for URL generation.
 - `$full` (`bool|null`): whether to generate a full URL when a scheme and host are available.
+- `$expires` (`DateTimeInterface|int|null`) overrides the expiry of a [signed URL](#signed-urls).
 
 ```php
 $url = $router->url('posts.show', [
@@ -113,6 +115,51 @@ When generating full URLs, `App.baseUri` also acts as the default source for sch
 If the base URI path is empty or `/`, it has no effect on request parsing or URL generation. When it includes a non-root path, stripping during request parsing only occurs when the incoming request path starts with that base path.
 
 To configure the base URI, set `App.baseUri` in your application config (see [Config](../core/config.md)). If you need to inspect it later, use `Router::getBaseUri()`.
+
+## Signed URLs
+
+Use a signed URL to share a link such as a time-limited file download. Anyone with the link can use it until it expires. Keep authentication or authorization middleware on the route when access also depends on the user.
+
+Set `Router.signingKey` in `config/app.php` before the router is loaded. Supply a private, randomly generated value through the environment and use the same value on every application server. Changing it invalidates existing links.
+
+```php
+'Router' => [
+    'signingKey' => env('ROUTE_SIGNING_KEY'),
+],
+```
+
+Enable signing on a named route in `config/routes.php`. Set `signed: true` for links with no default expiry or supply a positive lifetime in seconds. This example gives each link a 15-minute lifetime.
+
+```php
+$router->get('files/{id}', [FilesController::class, 'download'], as: 'files.download', signed: 900);
+```
+
+`route()`, `Router::url()` and `$this->Url->to()` sign URLs automatically for this route. Check that the recipient should have access before generating a link.
+
+```php
+$url = route('files.download', [
+    'id' => 42,
+    '?' => ['name' => 'Sales & returns.pdf'],
+], full: true);
+
+$shortLived = route('files.download', ['id' => 42], expires: time() + 60);
+```
+
+`expires` accepts a Unix timestamp or a `DateTimeInterface` for an individual link. Generating a signed URL without a signing key or passing `expires` to an unsigned route throws a `RouterException`.
+
+The signature covers the route alias, path including the base path, and encoded query string. The URL format determines which parts of the origin are included.
+
+- An absolute URL such as `https://example.com/files/42` includes the scheme, host and port.
+- A protocol-relative URL such as `//example.com/files/42` includes the host and port. The browser supplies the scheme.
+- A path such as `/files/42` can be served on different hosts. Use `full: false` to generate a path.
+
+Set `App.baseUri` to the public URL when generating absolute links from a console command.
+
+Include all query parameters when generating the URL. Verification uses the encoded query after URI normalization. Reordering parameters or replacing `+` with `%20` invalidates the link. The parameters `signature` and `expires` are reserved. A fragment stays in the browser and is excluded from verification.
+
+The route determines which HTTP methods are allowed. A signed URL works for every method on that named route, including `POST`, `PUT`, `PATCH` and `DELETE`. Use separate route aliases when different actions share a path and need distinct signatures. The signature does not cover the request body. Keep [CSRF protection](../security/csrf.md) and request validation in place.
+
+`Router::parseRequest()` verifies the signature after matching the route and before dispatch. A missing, altered or expired signature raises a `ForbiddenException` (403). Matching stops there, even if a later route also matches the path.
 
 ## Behavior notes
 

@@ -107,6 +107,7 @@ Use `Fyre\Router\Attributes\Route` when you want to set `methods` explicitly (in
 - `middleware` (`array<Closure|MiddlewareInterface|string>`)
 - `placeholders` (`array<string, string>` placeholder patterns)
 - `as` (`string|null`)
+- `signed` (`bool|int|null`) enables [signed URLs](url-generation.md#signed-urls) or sets their default lifetime in seconds
 - `bindingCallbacks` (`array<string, Closure>` callbacks indexed by parameter name)
 
 ```php
@@ -218,7 +219,7 @@ Alias generation follows this order:
 
 You can define defaults at the controller level and override at the method level:
 
-- `scheme`, `host`, `port`, and `methods` use method-level values when provided; otherwise they fall back to controller-level defaults.
+- `scheme`, `host`, `port`, `methods` and `signed` use method-level values when provided and fall back to controller-level defaults. Use `#[Get(signed: false)]` to opt a single action out of controller-level signing.
 - `middleware`, `placeholders`, and `bindingCallbacks` are merged: controller values first, then method values. Method callbacks replace controller callbacks with the same parameter name.
 
 If a method attribute provides a `path`, it replaces any controller `path` value (the controller `path` is not automatically prefixed or combined).

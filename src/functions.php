@@ -532,12 +532,20 @@ if (!function_exists('route')) {
      * @param string|null $host The route host.
      * @param int|null $port The route port.
      * @param bool|null $full Whether to use a full URL.
+     * @param DateTimeInterface|int|null $expires The signed URL expiry time or Unix timestamp.
      * @return string The URL.
      *
-     * @throws RouterException If the route alias does not exist, required arguments are missing, or a parameter value is invalid.
+     * @throws RouterException If the alias, route arguments or signing options are invalid.
      */
-    function route(string $name, array $arguments = [], string|null $scheme = null, string|null $host = null, int|null $port = null, bool|null $full = null): string
-    {
+    function route(
+        string $name,
+        array $arguments = [],
+        string|null $scheme = null,
+        string|null $host = null,
+        int|null $port = null,
+        bool|null $full = null,
+        DateTimeInterface|int|null $expires = null
+    ): string {
         return app(Router::class)
             ->url(
                 $name,
@@ -545,7 +553,8 @@ if (!function_exists('route')) {
                 $scheme,
                 $host,
                 $port,
-                $full
+                $full,
+                $expires
             );
     }
 }

@@ -194,6 +194,8 @@ When ordering results for cursor pagination, keep these requirements in mind.
 
 See [Database query pagination](../database/queries.md#pagination) for details on reading results and passing cursors between requests.
 
+Use the [Pagination helper](../view/helpers.md#pagination-helper) to render navigation and sorting links in a template.
+
 ## Finding one record
 
 `Model::get()` retrieves a single entity by the model primary key(s). It builds a `find()` query, adds primary key conditions, and returns `first()`.

@@ -56,6 +56,22 @@ final class FileTest extends TestCase
         );
     }
 
+    public function testClearWithZeroPrefix(): void
+    {
+        $other = $this->cacheManager->build([
+            ...$this->cacher->getConfig(),
+            'prefix' => '0',
+        ]);
+
+        $other->set('test', 'remove');
+        $this->cacher->set('test', 'keep');
+
+        $this->assertTrue($other->clear());
+
+        $this->assertFalse($other->has('test'));
+        $this->assertSame('keep', $this->cacher->get('test'));
+    }
+
     #[RequiresPhpExtension('pcntl')]
     public function testConcurrentSynchronizedUpdates(): void
     {

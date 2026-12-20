@@ -18,6 +18,7 @@ use function gettype;
 use function iterator_to_array;
 use function serialize;
 use function sprintf;
+use function strtr;
 use function unserialize;
 
 /**
@@ -140,8 +141,10 @@ class RedisCacher extends Cacher
     #[Override]
     public function clear(): bool
     {
-        if (!$this->config['prefix']) {
-            if (!$this->config['flushDatabase']) {
+        $prefix = (string) $this->config['prefix'];
+
+        if ($prefix === '') {
+            if ($this->config['flushDatabase'] !== true) {
                 throw new CacheException('Redis cache clear requires a non-empty prefix or flushDatabase enabled.');
             }
 
@@ -149,7 +152,12 @@ class RedisCacher extends Cacher
         }
 
         $iterator = null;
-        $pattern = $this->config['prefix'].'*';
+        $pattern = strtr($prefix, [
+            '\\' => '\\\\',
+            '*' => '\\*',
+            '?' => '\\?',
+            '[' => '\\[',
+        ]).'*';
 
         while (($keys = $this->connection->scan($iterator, $pattern, 50)) !== false) {
             if ($keys && $this->connection->unlink($keys) === false) {

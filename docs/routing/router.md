@@ -47,6 +47,8 @@ All route paths are normalized to exactly one leading slash and no trailing slas
 
 Call `clear()` to remove every connected route and alias when the router needs to be rebuilt.
 
+Use [`route:list` and `route:match`](../console/commands.md#routing-commands) to inspect the registered routes or check which route handles a request without dispatching it. In PHP, `getRoutes()` returns the routes in matching order. `getRouteMethods($route)` applies the router's default methods when the route omits them. `getRouteAlias($route)` returns the active alias or `null` if the alias was reassigned or the route is unnamed.
+
 ### Basic route (closure destination)
 
 ```php
@@ -208,9 +210,13 @@ $arguments = $routedRequest->getAttribute('routeArguments');
 
 The router throws a `NotFoundException` when no path matches. When the path matches but the method does not, it throws a `MethodNotAllowedException` with the permitted methods in the `Allow` header.
 
+For a [signed route](url-generation.md#signed-urls), the router also checks the signature and expiry before returning the matched request. A failed check raises a `ForbiddenException` (403).
+
 ## Aliases and URL generation
 
 When you connect a route with `as: 'name'`, the router registers the route as an alias. You can then generate URLs with `Router::url()`.
+
+Set `signed: true` on a named route or group to sign generated URLs automatically. A positive integer such as `signed: 900` sets the default lifetime in seconds. Routes inherit the nearest group setting unless they specify their own value, including `signed: false` to opt out.
 
 Special argument keys:
 

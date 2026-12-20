@@ -98,13 +98,10 @@ class FileCacher extends Cacher
     public function clear(): bool
     {
         $iterator = new DirectoryIterator($this->path);
+        $prefix = (string) $this->config['prefix'];
 
         foreach ($iterator as $item) {
-            if ($item->isDir()) {
-                continue;
-            }
-
-            if ($this->config['prefix'] && !str_starts_with($item->getBasename(), $this->config['prefix'])) {
+            if ($item->isDir() || !str_starts_with($item->getBasename(), $prefix)) {
                 continue;
             }
 

@@ -7,6 +7,7 @@ Helpers expose reusable view-side operations through template properties such as
 - [Use helpers in templates](#use-helpers-in-templates)
 - [Built-in helpers](#built-in-helpers)
   - [URL helper](#url-helper)
+  - [Pagination helper](#pagination-helper)
   - [CSP helper](#csp-helper)
   - [Format and form helpers](#format-and-form-helpers)
 - [Create a custom helper](#create-a-custom-helper)
@@ -41,6 +42,7 @@ Options apply only when the helper is first loaded. Later calls with different o
 | Property | Class | Purpose |
 | --- | --- | --- |
 | `$this->Url` | `UrlHelper` | generate links, paths, and named-route URLs |
+| `$this->Pagination` | `PaginationHelper` | render page navigation and sorting links |
 | `$this->Form` | `FormHelper` | generate forms and controls |
 | `$this->Format` | `FormatHelper` | forward formatting calls to `Formatter` |
 | `$this->Csp` | `CspHelper` | generate CSP nonces for inline scripts and styles |
@@ -51,7 +53,7 @@ Options apply only when the helper is first loaded. Later calls with different o
 
 | Method | Purpose |
 | --- | --- |
-| `to($name, $arguments = [], $scheme = null, $host = null, $port = null, $full = null)` | generate a URL from a route alias |
+| `to($name, $arguments = [], $scheme = null, $host = null, $port = null, $full = null, $expires = null)` | generate a URL from a route alias, automatically signing it for [signed routes](../routing/url-generation.md#signed-urls) |
 | `path($path, $full = false)` | normalize a path, optionally resolving it against the router's base URI |
 | `link($content, $attributes = [], $escape = true)` | render an anchor with supplied attributes |
 
@@ -66,6 +68,28 @@ echo $this->Url->link('View post', [
 ```
 
 See [URL Generation](../routing/url-generation.md) for route arguments and full-URL behavior.
+
+### Pagination helper
+
+Pass a [page returned by a query](../orm/finding.md#paginating-entities) to the helper in your template.
+
+```php
+<?= $this->Pagination->sort('title', 'Title') ?>
+
+<nav aria-label="Pages">
+    <?= $this->Pagination->previous($page) ?>
+    <?= $this->Pagination->numbers($page, radius: 2) ?>
+    <?= $this->Pagination->next($page) ?>
+</nav>
+```
+
+`previous()` and `next()` use `page` for `Page` and `PageWithTotal`, and `cursor` for `CursorPage`. Each returns an empty string when there is no page in that direction. Pass a label and HTML attributes to customize a link, for example `$this->Pagination->next($page, 'Older posts', ['class' => 'older'])`.
+
+`numbers()` renders links only for `PageWithTotal`. It marks the current page with `aria-current="page"` and shows up to `radius` pages on either side.
+
+Links preserve the current path and query filters. `sort()` sets `sort` and `direction`, starts a new field in ascending order, and toggles the current field between `asc` and `desc`. Sorting removes both `page` and `cursor`. In the controller, map allowed sort names to known columns and validate the direction before applying the order to the query.
+
+On a [signed route](../routing/url-generation.md#signed-urls), each pagination and sorting link gets a fresh signature for its updated query. The links keep the original expiry, so navigating between pages does not extend access.
 
 ### CSP helper
 

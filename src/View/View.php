@@ -11,6 +11,7 @@ use Fyre\Event\Traits\EventDispatcherTrait;
 use Fyre\View\Helpers\CspHelper;
 use Fyre\View\Helpers\FormatHelper;
 use Fyre\View\Helpers\FormHelper;
+use Fyre\View\Helpers\PaginationHelper;
 use Fyre\View\Helpers\UrlHelper;
 use InvalidArgumentException;
 use LogicException;
@@ -40,6 +41,7 @@ use const EXTR_SKIP;
  * @property CspHelper $Csp
  * @property FormatHelper $Format
  * @property FormHelper $Form
+ * @property PaginationHelper $Pagination
  * @property UrlHelper $Url
  */
 class View

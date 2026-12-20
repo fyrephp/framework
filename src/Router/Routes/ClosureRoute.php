@@ -34,6 +34,8 @@ class ClosureRoute extends Route
      * @param string[]|null $methods The methods.
      * @param array<Closure|MiddlewareInterface|string> $middleware The middleware.
      * @param array<string, string> $placeholders The placeholders.
+     * @param string|null $alias The route alias.
+     * @param bool|int $signed Whether to sign URLs, or their default lifetime in seconds.
      * @param array<string, Closure> $bindingCallbacks The route binding callbacks.
      */
     public function __construct(
@@ -46,6 +48,8 @@ class ClosureRoute extends Route
         array|null $methods = null,
         array $middleware = [],
         array $placeholders = [],
+        string|null $alias = null,
+        bool|int $signed = false,
         array $bindingCallbacks = []
     ) {
         parent::__construct(
@@ -58,6 +62,8 @@ class ClosureRoute extends Route
             $methods,
             $middleware,
             $placeholders,
+            $alias,
+            $signed,
             $bindingCallbacks
         );
     }

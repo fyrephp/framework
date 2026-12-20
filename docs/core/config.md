@@ -122,6 +122,7 @@ The following map covers the main framework-owned namespaces. Application code c
 | `Log` | [Logging](../logging/index.md) |
 | `Mail` | [Mail](../mail/index.md) |
 | `Queue` | [Queue](../queue/index.md) |
+| `Router.signingKey` | [Signed URLs](../routing/url-generation.md#signed-urls) |
 | `Session` | [Sessions](../http/sessions.md) |
 
 ## Application config

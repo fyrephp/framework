@@ -15,6 +15,7 @@ Cache expensive values behind named handlers, invalidate related entries with ta
   - [Memcached handler](#memcached-handler)
   - [Null handler](#null-handler)
 - [Using a cache](#using-a-cache)
+- [Clearing entries](#clearing-entries)
 - [Common operations](#common-operations)
   - [Tagged cache entries](#tagged-cache-entries)
   - [Cache locks](#cache-locks)
@@ -155,6 +156,23 @@ You can resolve a cache handler by key directly (see [Helpers](../core/helpers.m
 $default = cache();
 $redis = cache('redis');
 ```
+
+## Clearing entries
+
+Call `$cache->clear()` on the handler to delete entries and keep its configuration. `CacheManager::clear()` removes configurations and loaded handlers. From the console, [`cache:clear`](../console/commands.md#cache-commands) calls the selected handler's `clear()` method.
+
+```bash
+./bin/fyre cache:clear pages
+```
+
+The command runs without prompting. Check the handler settings first, especially when applications share storage.
+
+- File caches remove files with the configured prefix. An empty prefix removes all files in the cache directory.
+- Redis treats the prefix literally, including characters such as `*`. An empty prefix requires `flushDatabase` set to `true` and clears the entire selected database.
+- Memcached requires an empty prefix and `flushServer` set to `true`. The flush affects the entire server.
+- Array caches live in the current process. A console command cannot clear entries held by another process.
+
+The command refuses to run when caching is disabled, including when `App.debug` disables it.
 
 ## Common operations
 

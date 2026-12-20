@@ -23,6 +23,7 @@ class Patch extends Route
      * @param array<Closure|MiddlewareInterface|string> $middleware The route middleware.
      * @param array<string, string> $placeholders The route placeholders.
      * @param string|null $as The route alias.
+     * @param bool|int|null $signed Whether to sign URLs, or their default lifetime in seconds.
      * @param array<string, Closure> $bindingCallbacks The route binding callbacks.
      */
     public function __construct(
@@ -33,6 +34,7 @@ class Patch extends Route
         array $middleware = [],
         array $placeholders = [],
         string|null $as = null,
+        bool|int|null $signed = null,
         array $bindingCallbacks = [],
     ) {
         parent::__construct(
@@ -44,6 +46,7 @@ class Patch extends Route
             $middleware,
             $placeholders,
             $as,
+            $signed,
             $bindingCallbacks
         );
     }

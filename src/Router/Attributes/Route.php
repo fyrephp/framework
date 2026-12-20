@@ -25,6 +25,7 @@ class Route
      * @param array<Closure|MiddlewareInterface|string> $middleware The route middleware.
      * @param array<string, string> $placeholders The route placeholders.
      * @param string|null $as The route alias.
+     * @param bool|int|null $signed Whether to sign URLs, or their default lifetime in seconds.
      * @param array<string, Closure> $bindingCallbacks The route binding callbacks.
      */
     public function __construct(
@@ -36,6 +37,7 @@ class Route
         protected array $middleware = [],
         protected array $placeholders = [],
         protected string|null $as = null,
+        protected bool|int|null $signed = null,
         protected array $bindingCallbacks = [],
     ) {}
 
@@ -58,6 +60,7 @@ class Route
             'middleware' => $this->middleware,
             'placeholders' => $this->placeholders,
             'as' => $this->as,
+            'signed' => $this->signed,
             'bindingCallbacks' => $this->bindingCallbacks,
         ];
     }

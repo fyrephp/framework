@@ -4,15 +4,25 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ## Unreleased
 
+### Breaking Changes
+
+- Route attributes and router registration methods now accept `$signed` immediately after `$as`. Update positional calls that pass `$redirect` or `$bindingCallbacks` to use named arguments or insert `null` after `$as`.
+- Route constructors now accept `$alias` and `$signed` before `$bindingCallbacks`. Use `bindingCallbacks:` when passing callbacks directly to a route constructor.
+
 ### Added
 
 - Add [database seeders](docs/database/seeders.md) with constructor injection, ordered calls, `make:seeder` and `db:seed`.
 - Add [entity factories](docs/orm/factories.md) with named states, field overrides, nested associations, batch creation and `make:factory`.
 - Allow [fixtures](docs/testing/fixtures.md#use-factories-in-fixtures) to use factories as rows and related records.
+- Add [`route:list` and `route:match`](docs/console/commands.md#routing-commands) to inspect routes without dispatching a request.
+- Add [signed routes](docs/routing/url-generation.md#signed-urls) with automatic URL signing, optional expiry and signature checks during routing.
+- Add a [Pagination helper](docs/view/helpers.md#pagination-helper) for page links, cursors and sorting.
+- Add [`cache:clear`](docs/cache/index.md#clearing-entries) to clear a named cache using its handler's configured restrictions.
 
 ### Fixed
 
 - Include direct relationship tables in fixture setup and cleanup when `$associated` is explicitly set to `null`.
+- Treat file and Redis cache prefixes literally when clearing entries, including `0` and Redis wildcard characters. Require `flushDatabase` to be boolean `true` for an unprefixed Redis flush.
 
 ## 3.0.0 - 2026-12-12
 

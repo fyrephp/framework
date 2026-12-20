@@ -4,10 +4,13 @@ declare(strict_types=1);
 namespace Fyre\Router;
 
 use Closure;
+use DateTimeInterface;
+use Fyre\Core\Attributes\SensitiveProperty;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
+use Fyre\Http\Exceptions\ForbiddenException;
 use Fyre\Http\Exceptions\MethodNotAllowedException;
 use Fyre\Http\Exceptions\NotFoundException;
 use Fyre\Http\Uri;
@@ -19,16 +22,24 @@ use Fyre\Router\Routes\ControllerRoute;
 use Fyre\Router\Routes\RedirectRoute;
 use Fyre\Utility\EnumHelper;
 use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\UriInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use UnitEnum;
 
+use function array_key_exists;
 use function array_map;
 use function array_merge;
 use function array_pop;
 use function array_unique;
+use function assert;
 use function getservbyname;
+use function hash_equals;
+use function hash_hmac;
 use function implode;
 use function in_array;
+use function is_int;
+use function is_string;
+use function parse_str;
 use function preg_match;
 use function preg_replace_callback;
 use function sprintf;
@@ -36,6 +47,7 @@ use function str_starts_with;
 use function strlen;
 use function strtoupper;
 use function substr;
+use function time;
 use function trim;
 
 /**
@@ -77,6 +89,9 @@ class Router
      */
     protected array $routes = [];
 
+    #[SensitiveProperty]
+    protected string|null $signingKey = null;
+
     /**
      * Normalizes a path.
      *
@@ -106,6 +121,10 @@ class Router
         Config $config
     ) {
         $this->baseUri = new Uri($config->get('App.baseUri', ''));
+
+        $key = $config->get('Router.signingKey');
+
+        $this->signingKey = is_string($key) && $key !== '' ? $key : null;
     }
 
     /**
@@ -135,9 +154,12 @@ class Router
      * @param array<Closure|MiddlewareInterface|string> $middleware The route middleware.
      * @param array<string, string> $placeholders The route placeholders.
      * @param string|null $as The route alias.
+     * @param bool|int|null $signed Whether to sign URLs, or their default lifetime in seconds.
      * @param bool $redirect Whether the route is a redirect.
      * @param array<string, Closure> $bindingCallbacks The route binding callbacks.
      * @return Route The Route.
+     *
+     * @throws RouterException If a signed route has no alias or its lifetime is invalid.
      */
     public function connect(
         string $path,
@@ -149,6 +171,7 @@ class Router
         array $middleware = [],
         array $placeholders = [],
         string|null $as = null,
+        bool|int|null $signed = null,
         bool $redirect = false,
         array $bindingCallbacks = []
     ): Route {
@@ -166,6 +189,7 @@ class Router
         $groupScheme = null;
         $groupHost = null;
         $groupPort = null;
+        $groupSigned = false;
         $groupMiddleware = [];
         $groupPlaceholders = [];
         $groupBindingCallbacks = [];
@@ -188,6 +212,10 @@ class Router
                 $groupPort = $group['port'];
             }
 
+            if ($group['signed'] !== null) {
+                $groupSigned = $group['signed'];
+            }
+
             $groupMiddleware = array_merge($groupMiddleware, (array) $group['middleware']);
             $groupPlaceholders = array_merge($groupPlaceholders, $group['placeholders']);
             $groupBindingCallbacks = array_merge($groupBindingCallbacks, $group['bindingCallbacks']);
@@ -204,6 +232,7 @@ class Router
         $scheme ??= $groupScheme;
         $host ??= $groupHost;
         $port ??= $groupPort;
+        $signed ??= $groupSigned;
 
         if ($methods !== null) {
             $methods = array_map(
@@ -219,6 +248,15 @@ class Router
         if ($as && $groupAs !== []) {
             $as = implode('', $groupAs).$as;
         }
+
+        if ($signed !== false && !$as) {
+            throw new RouterException('Signed routes require an alias.');
+        }
+
+        if (is_int($signed) && $signed < 1) {
+            throw new RouterException('The signed URL lifetime must be greater than zero.');
+        }
+
         $route = $this->container->build($className, [
             'destination' => $destination,
             'path' => $path,
@@ -228,6 +266,8 @@ class Router
             'methods' => $methods,
             'middleware' => $middleware,
             'placeholders' => $placeholders,
+            'alias' => $as,
+            'signed' => $signed,
             'bindingCallbacks' => $bindingCallbacks,
         ]);
 
@@ -252,6 +292,7 @@ class Router
      * @param array<Closure|MiddlewareInterface|string> $middleware The route middleware.
      * @param array<string, string> $placeholders The route placeholders.
      * @param string|null $as The route alias.
+     * @param bool|int|null $signed Whether to sign URLs, or their default lifetime in seconds.
      * @param array<string, Closure> $bindingCallbacks The route binding callbacks.
      * @return Route The Route.
      */
@@ -265,6 +306,7 @@ class Router
         array $middleware = [],
         array $placeholders = [],
         string|null $as = null,
+        bool|int|null $signed = null,
         array $bindingCallbacks = []
     ): Route {
         return $this->connect(
@@ -277,6 +319,7 @@ class Router
             $middleware,
             $placeholders,
             $as,
+            $signed,
             bindingCallbacks: $bindingCallbacks
         );
     }
@@ -310,6 +353,7 @@ class Router
      * @param array<Closure|MiddlewareInterface|string> $middleware The route middleware.
      * @param array<string, string> $placeholders The route placeholders.
      * @param string|null $as The route alias.
+     * @param bool|int|null $signed Whether to sign URLs, or their default lifetime in seconds.
      * @param array<string, Closure> $bindingCallbacks The route binding callbacks.
      * @return Route The Route.
      */
@@ -323,6 +367,7 @@ class Router
         array $middleware = [],
         array $placeholders = [],
         string|null $as = null,
+        bool|int|null $signed = null,
         array $bindingCallbacks = []
     ): Route {
         return $this->connect(
@@ -335,6 +380,7 @@ class Router
             $middleware,
             $placeholders,
             $as,
+            $signed,
             bindingCallbacks: $bindingCallbacks
         );
     }
@@ -347,6 +393,44 @@ class Router
     public function getBaseUri(): string|null
     {
         return $this->baseUri?->getUri();
+    }
+
+    /**
+     * Returns the active alias for a registered route.
+     *
+     * @param Route $route The route.
+     * @return string|null The route alias.
+     */
+    public function getRouteAlias(Route $route): string|null
+    {
+        $alias = $route->getAlias();
+
+        if ($alias === null || ($this->routeAliases[$alias] ?? null) !== $route) {
+            return null;
+        }
+
+        return $alias;
+    }
+
+    /**
+     * Returns the registered methods, applying the router defaults when omitted.
+     *
+     * @param Route $route The route.
+     * @return string[] The HTTP methods.
+     */
+    public function getRouteMethods(Route $route): array
+    {
+        return $route->getMethods() ?? static::DEFAULT_METHODS;
+    }
+
+    /**
+     * Returns the registered routes in matching order.
+     *
+     * @return Route[] The routes.
+     */
+    public function getRoutes(): array
+    {
+        return $this->routes;
     }
 
     /**
@@ -363,6 +447,7 @@ class Router
      * @param array<Closure|MiddlewareInterface|string> $middleware The route middleware.
      * @param array<string, string> $placeholders The route placeholders.
      * @param string|null $as The route alias.
+     * @param bool|int|null $signed Whether to sign URLs, or their default lifetime in seconds.
      * @param array<string, Closure> $bindingCallbacks The route binding callbacks.
      */
     public function group(
@@ -374,6 +459,7 @@ class Router
         array $middleware = [],
         array $placeholders = [],
         string|null $as = null,
+        bool|int|null $signed = null,
         array $bindingCallbacks = []
     ): void {
         $this->groups[] = [
@@ -384,6 +470,7 @@ class Router
             'middleware' => $middleware,
             'placeholders' => $placeholders,
             'as' => $as,
+            'signed' => $signed,
             'bindingCallbacks' => $bindingCallbacks,
         ];
 
@@ -395,18 +482,76 @@ class Router
     }
 
     /**
-     * Parses a ServerRequest.
+     * Checks a matched request against the signed route, URL and expiry.
      *
-     * Note: This sets the `relativePath` request attribute and stores the matched request
-     * internally for subsequent URL generation.
+     * @param ServerRequestInterface $request The matched request.
+     * @return bool Whether the signature is valid.
+     */
+    public function hasValidSignature(ServerRequestInterface $request): bool
+    {
+        $route = $request->getAttribute('route');
+
+        if ($this->signingKey === null || !($route instanceof Route) || !$route->isSigned()) {
+            return false;
+        }
+
+        $name = $this->getRouteAlias($route);
+
+        if ($name === null) {
+            return false;
+        }
+
+        $uri = $request->getUri();
+        $query = $uri->getQuery();
+
+        // Keep the exact query encoding and order used when signing.
+        if (!preg_match('/\A(?:(.+)&)?signature=([a-f0-9]{64})\z/', $query, $matches)) {
+            return false;
+        }
+
+        [, $unsigned, $signature] = $matches;
+
+        $queryParams = $request->getQueryParams();
+        parse_str($query, $params);
+
+        if ($queryParams !== [] && $queryParams !== $params) {
+            return false;
+        }
+
+        if (($params['signature'] ?? null) !== $signature) {
+            return false;
+        }
+
+        if (isset($params['expires']) && (int) $params['expires'] <= time()) {
+            return false;
+        }
+
+        $path = $uri->getPath();
+        $origins = $this->getSignatureOrigins($uri);
+
+        foreach ($origins as $origin) {
+            $expected = $this->createSignature($name, $origin, $path, $unsigned);
+
+            if (hash_equals($expected, $signature)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Matches a request for route inspection without validating signatures or changing router state.
+     *
+     * @internal
      *
      * @param ServerRequestInterface $request The ServerRequest.
-     * @return ServerRequestInterface A new ServerRequest.
+     * @return ServerRequestInterface The matched request.
      *
      * @throws MethodNotAllowedException If the path matched but the method was not allowed.
      * @throws NotFoundException If the route was not found.
      */
-    public function parseRequest(ServerRequestInterface $request): ServerRequestInterface
+    public function matchRequest(ServerRequestInterface $request): ServerRequestInterface
     {
         $uri = $request->getUri();
         $path = $uri->getPath() |> static::normalizePath(...);
@@ -431,10 +576,10 @@ class Router
                 continue;
             }
 
-            $methods = $route->getMethods() ?? static::DEFAULT_METHODS;
+            $methods = $this->getRouteMethods($route);
 
             if (in_array($method, $methods, true)) {
-                return $this->request = $newRequest;
+                return $newRequest;
             }
 
             if ($method === 'HEAD' && in_array('GET', $methods, true)) {
@@ -445,7 +590,7 @@ class Router
         }
 
         if ($headRequest !== null) {
-            return $this->request = $headRequest;
+            return $headRequest;
         }
 
         if ($allowedMethods === []) {
@@ -467,6 +612,33 @@ class Router
     }
 
     /**
+     * Parses a ServerRequest.
+     *
+     * Note: This sets the `relativePath` request attribute and stores the matched request
+     * internally for subsequent URL generation.
+     *
+     * @param ServerRequestInterface $request The ServerRequest.
+     * @return ServerRequestInterface A new ServerRequest.
+     *
+     * @throws ForbiddenException If the matched route requires a valid signature.
+     * @throws MethodNotAllowedException If the path matched but the method was not allowed.
+     * @throws NotFoundException If the route was not found.
+     */
+    public function parseRequest(ServerRequestInterface $request): ServerRequestInterface
+    {
+        $request = $this->matchRequest($request);
+        $route = $request->getAttribute('route');
+
+        assert($route instanceof Route);
+
+        if ($route->isSigned() && !$this->hasValidSignature($request)) {
+            throw new ForbiddenException('Invalid or expired signed URL.');
+        }
+
+        return $this->request = $request;
+    }
+
+    /**
      * Connects a PATCH route.
      *
      * @param string $path The route path.
@@ -478,6 +650,7 @@ class Router
      * @param array<Closure|MiddlewareInterface|string> $middleware The route middleware.
      * @param array<string, string> $placeholders The route placeholders.
      * @param string|null $as The route alias.
+     * @param bool|int|null $signed Whether to sign URLs, or their default lifetime in seconds.
      * @param array<string, Closure> $bindingCallbacks The route binding callbacks.
      * @return Route The Route.
      */
@@ -491,6 +664,7 @@ class Router
         array $middleware = [],
         array $placeholders = [],
         string|null $as = null,
+        bool|int|null $signed = null,
         array $bindingCallbacks = []
     ): Route {
         return $this->connect(
@@ -503,6 +677,7 @@ class Router
             $middleware,
             $placeholders,
             $as,
+            $signed,
             bindingCallbacks: $bindingCallbacks
         );
     }
@@ -519,6 +694,7 @@ class Router
      * @param array<Closure|MiddlewareInterface|string> $middleware The route middleware.
      * @param array<string, string> $placeholders The route placeholders.
      * @param string|null $as The route alias.
+     * @param bool|int|null $signed Whether to sign URLs, or their default lifetime in seconds.
      * @param array<string, Closure> $bindingCallbacks The route binding callbacks.
      * @return Route The Route.
      */
@@ -532,6 +708,7 @@ class Router
         array $middleware = [],
         array $placeholders = [],
         string|null $as = null,
+        bool|int|null $signed = null,
         array $bindingCallbacks = []
     ): Route {
         return $this->connect(
@@ -544,6 +721,7 @@ class Router
             $middleware,
             $placeholders,
             $as,
+            $signed,
             bindingCallbacks: $bindingCallbacks
         );
     }
@@ -560,6 +738,7 @@ class Router
      * @param array<Closure|MiddlewareInterface|string> $middleware The route middleware.
      * @param array<string, string> $placeholders The route placeholders.
      * @param string|null $as The route alias.
+     * @param bool|int|null $signed Whether to sign URLs, or their default lifetime in seconds.
      * @param array<string, Closure> $bindingCallbacks The route binding callbacks.
      * @return Route The Route.
      */
@@ -573,6 +752,7 @@ class Router
         array $middleware = [],
         array $placeholders = [],
         string|null $as = null,
+        bool|int|null $signed = null,
         array $bindingCallbacks = []
     ): Route {
         return $this->connect(
@@ -585,6 +765,7 @@ class Router
             $middleware,
             $placeholders,
             $as,
+            $signed,
             bindingCallbacks: $bindingCallbacks
         );
     }
@@ -601,6 +782,7 @@ class Router
      * @param array<Closure|MiddlewareInterface|string> $middleware The route middleware.
      * @param array<string, string> $placeholders The route placeholders.
      * @param string|null $as The route alias.
+     * @param bool|int|null $signed Whether to sign URLs, or their default lifetime in seconds.
      * @return Route The Route.
      */
     public function redirect(
@@ -612,7 +794,8 @@ class Router
         array|null $methods = null,
         array $middleware = [],
         array $placeholders = [],
-        string|null $as = null
+        string|null $as = null,
+        bool|int|null $signed = null
     ): Route {
         return $this->connect(
             $path,
@@ -624,7 +807,8 @@ class Router
             $middleware,
             $placeholders,
             $as,
-            true
+            $signed,
+            redirect: true
         );
     }
 
@@ -641,9 +825,10 @@ class Router
      * @param string|null $host The route host.
      * @param int|null $port The route port.
      * @param bool|null $full Whether to use a full URL.
+     * @param DateTimeInterface|int|null $expires The signed URL expiry time or Unix timestamp.
      * @return string The URL.
      *
-     * @throws RouterException If the route alias does not exist, required arguments are missing, or a parameter value is invalid.
+     * @throws RouterException If the alias, route arguments or signing options are invalid.
      */
     public function url(
         string $name,
@@ -651,7 +836,8 @@ class Router
         string|null $scheme = null,
         string|null $host = null,
         int|null $port = null,
-        bool|null $full = null
+        bool|null $full = null,
+        DateTimeInterface|int|null $expires = null
     ): string {
         if (!isset($this->routeAliases[$name])) {
             throw new RouterException(sprintf(
@@ -666,6 +852,10 @@ class Router
         unset($arguments['?'], $arguments['#']);
 
         $route = $this->routeAliases[$name];
+
+        if ($expires !== null && !$route->isSigned()) {
+            throw new RouterException('An expiry requires a signed route.');
+        }
 
         if ($host !== null) {
             $host = new Uri()
@@ -767,7 +957,9 @@ class Router
 
         $uri = $uri->withPath($destination);
 
-        if ($query) {
+        if ($route->isSigned()) {
+            $uri = $this->signUrl($name, $uri, $query ?? [], $expires);
+        } else if ($query) {
             $uri = $uri->withQueryParams($query);
         }
 
@@ -776,5 +968,82 @@ class Router
         }
 
         return $uri->getUri();
+    }
+
+    /**
+     * Signs the route alias and encoded URL without the client-side fragment.
+     *
+     * @param string $name The route alias.
+     * @param string $origin The origin included in the generated URL.
+     * @param string $path The route path including the base path.
+     * @param string $query The unsigned query string.
+     * @return string The signature.
+     *
+     * @throws RouterException If the signing key is missing.
+     */
+    protected function createSignature(string $name, string $origin, string $path, string $query): string
+    {
+        if ($this->signingKey === null) {
+            throw new RouterException('A non-empty `Router.signingKey` is required for signed URLs.');
+        }
+
+        $payload = implode("\n", ['fyre.signed-url', $name, $origin, $path, $query]);
+
+        return hash_hmac('sha256', $payload, $this->signingKey);
+    }
+
+    /**
+     * Returns the URI's origin first, followed by forms a browser could have expanded.
+     *
+     * @param UriInterface $uri The URI.
+     * @return non-empty-list<string> The possible signed origins.
+     */
+    protected function getSignatureOrigins(UriInterface $uri): array
+    {
+        $authority = $uri->getAuthority();
+
+        if ($authority === '') {
+            return [''];
+        }
+
+        $scheme = $uri->getScheme();
+        $host = '//'.$authority;
+
+        return $scheme === '' ?
+            [$host, ''] :
+            [$scheme.':'.$host, $host, ''];
+    }
+
+    /**
+     * Adds the expiry and signature to a named route's URL.
+     *
+     * @param string $name The route alias.
+     * @param Uri $uri The route URI.
+     * @param array<string, mixed> $query The query parameters.
+     * @param DateTimeInterface|int|null $expires The expiry time or Unix timestamp.
+     * @return Uri The signed URI.
+     *
+     * @throws RouterException If the key is missing or a reserved query parameter is supplied.
+     */
+    protected function signUrl(string $name, Uri $uri, array $query, DateTimeInterface|int|null $expires): Uri
+    {
+        if (array_key_exists('signature', $query) || array_key_exists('expires', $query)) {
+            throw new RouterException('Signed URLs reserve the `signature` and `expires` query parameters.');
+        }
+
+        $ttl = $this->routeAliases[$name]->getSignatureTtl();
+
+        if ($expires !== null) {
+            $query['expires'] = $expires instanceof DateTimeInterface ? $expires->getTimestamp() : $expires;
+        } else if ($ttl !== null) {
+            $query['expires'] = time() + $ttl;
+        }
+
+        [$origin] = $this->getSignatureOrigins($uri);
+        $encoded = $uri->withQueryParams($query)->getQuery();
+
+        $query['signature'] = $this->createSignature($name, $origin, $uri->getPath(), $encoded);
+
+        return $uri->withQueryParams($query);
     }
 }

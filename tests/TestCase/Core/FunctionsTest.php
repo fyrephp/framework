@@ -33,6 +33,7 @@ use Fyre\Mail\Email;
 use Fyre\ORM\Entity;
 use Fyre\ORM\Model;
 use Fyre\Queue\QueueManager;
+use Fyre\Router\Router;
 use Fyre\Security\Encryption\EncryptionManager;
 use Fyre\Utility\Collection;
 use Fyre\Utility\DateTime\DateTime;
@@ -512,6 +513,17 @@ final class FunctionsTest extends TestCase
         );
     }
 
+    public function testRouteSigned(): void
+    {
+        $router = $this->app->use(Router::class);
+        $router->get('preview', static fn(): string => '', as: 'preview', signed: true);
+
+        $this->assertStringStartsWith(
+            '/preview?expires=2000000000&signature=',
+            route('preview', full: false, expires: 2_000_000_000)
+        );
+    }
+
     public function testSession(): void
     {
         $this->assertSame(
@@ -586,7 +598,8 @@ final class FunctionsTest extends TestCase
         Engine::setInstance($this->app);
 
         $this->app->use(Config::class)
-            ->load('app');
+            ->load('app')
+            ->set('Router.signingKey', 'test-key');
 
         $auth = $this->app->use(Auth::class);
         $access = $auth->access();
