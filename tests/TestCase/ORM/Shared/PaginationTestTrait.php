@@ -294,6 +294,34 @@ trait PaginationTestTrait
         );
     }
 
+    public function testPaginateMap(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $item = $Items->newEntity([
+            'name' => 'Test 1',
+        ]);
+
+        $this->assertTrue(
+            $Items->save($item)
+        );
+
+        $page = $Items->find()
+            ->paginate()
+            ->map(static fn(Item $item): array => [
+                'label' => $item->name,
+            ]);
+
+        $this->assertArraysAreIdentical(
+            [
+                [
+                    'label' => 'Test 1',
+                ],
+            ],
+            $page->items()
+        );
+    }
+
     public function testPaginateWithTotal(): void
     {
         $Items = $this->modelRegistry->use('Items');

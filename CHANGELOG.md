@@ -13,6 +13,7 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ### Added
 
+- Transform [paginated results](docs/database/queries.md#pagination) with `map()` while preserving page numbers, totals and cursors.
 - Run the existing queue worker and failure commands with [database queues](docs/queue/index.md#database). Initialize the tables with `db:queue:setup`.
 - Support [composite relationship keys](docs/orm/relationships.md#composite-relationship-keys) for loading, saving and unlinking associations, including per-parent limits and many-to-many junctions. `make:model` infers these keys from foreign key constraints.
 - Add [database seeders](docs/database/seeders.md) with constructor injection, ordered calls, `make:seeder` and `db:seed`.

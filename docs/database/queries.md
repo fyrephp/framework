@@ -313,6 +313,19 @@ Only `PageWithTotal` exposes exact total metadata.
 `previousCursor()` back into `paginateByCursor()` to move in that direction. Its JSON pagination
 metadata contains `perPage`, `nextCursor`, and `previousCursor`.
 
+Use `map()` on any page to transform the rows and keep the same pagination metadata.
+The callback receives each row and its zero-based index on the page. It runs when the page
+loads its items, after any extra row used for navigation has been removed.
+
+```php
+$names = $cursorPage->map(static fn(array $row): string => $row['name']);
+
+return json($names);
+```
+
+The returned page caches the mapped items. The original page still returns rows. Cursors
+use the original ordering values even when the mapped result omits those fields.
+
 Cursor ordering has a stricter contract:
 
 - The query must have an `ORDER BY` made from simple field names, or selected aliases that resolve

@@ -264,6 +264,61 @@ trait PaginateWithTotalTestTrait
         );
     }
 
+    public function testPaginateWithTotalMap(): void
+    {
+        $this->insert();
+
+        $page = $this->db->select()
+            ->from('test')
+            ->orderBy([
+                'id' => 'ASC',
+            ])
+            ->paginateWithTotal(2, 2)
+            ->map(static fn(array $row): string => $row['name']);
+
+        $this->assertArraysAreIdentical(
+            [
+                'data' => ['Test 3'],
+                'pagination' => [
+                    'page' => 2,
+                    'perPage' => 2,
+                    'total' => 3,
+                    'totalPages' => 2,
+                ],
+            ],
+            $page->jsonSerialize()
+        );
+    }
+
+    public function testPaginateWithTotalMapLoaded(): void
+    {
+        $this->insert();
+
+        $page = $this->db->select()
+            ->from('test')
+            ->orderBy([
+                'id' => 'ASC',
+            ])
+            ->paginateWithTotal(1, 2);
+
+        $page->items();
+        $page->totalItems();
+
+        $queries = 0;
+        $this->db->getEventManager()->on('Db.query', static function() use (&$queries): void {
+            $queries++;
+        });
+
+        $mapped = $page->map(static fn(array $row): string => $row['name']);
+
+        $this->assertSame(
+            ['Test 1', 'Test 2'],
+            $mapped->items()
+        );
+        $this->assertSame(3, $mapped->totalItems());
+        $this->assertSame(0, $queries);
+    }
+
     public function testPaginateWithTotalNextPage(): void
     {
         $this->insert();

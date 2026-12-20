@@ -11,6 +11,7 @@ use InvalidArgumentException;
 
 use function array_column;
 use function class_uses;
+use function iterator_to_array;
 
 trait PaginateTestTrait
 {
@@ -131,6 +132,88 @@ trait PaginateTestTrait
             MacroTrait::class,
             class_uses(Page::class)
         );
+    }
+
+    public function testPaginateMap(): void
+    {
+        $this->insert();
+
+        $page = $this->db->select()
+            ->from('test')
+            ->orderBy([
+                'id' => 'ASC',
+            ])
+            ->paginate(1, 2);
+
+        $mapped = $page->map(static fn(array $row): string => $row['name']);
+
+        $this->assertSame(
+            ['Test 1', 'Test 2'],
+            $mapped->items()
+        );
+        $this->assertSame(2, $mapped->nextPage());
+
+        $this->assertSame(
+            [1, 2],
+            array_column($page->items(), 'id')
+        );
+    }
+
+    public function testPaginateMapChained(): void
+    {
+        $this->insert();
+
+        $page = $this->db->select()
+            ->from('test')
+            ->orderBy([
+                'id' => 'ASC',
+            ])
+            ->paginate(2, 2)
+            ->map(static fn(array $row): string => $row['name'])
+            ->map(static fn(string $name, int $key): string => $key.': '.$name);
+
+        $this->assertSame(
+            ['0: Test 3'],
+            iterator_to_array($page)
+        );
+    }
+
+    public function testPaginateMapEmpty(): void
+    {
+        $page = $this->db->select()
+            ->from('test')
+            ->paginate()
+            ->map(static fn(array $row): string => $row['name']);
+
+        $this->assertSame([], $page->items());
+        $this->assertNull($page->firstItem());
+        $this->assertNull($page->nextPage());
+    }
+
+    public function testPaginateMapLazy(): void
+    {
+        $calls = 0;
+
+        $page = $this->db->select()
+            ->from('test')
+            ->orderBy([
+                'id' => 'ASC',
+            ])
+            ->paginate(1, 2)
+            ->map(static function(array $row) use (&$calls): string {
+                $calls++;
+
+                return $row['name'];
+            });
+
+        $this->insert();
+
+        $this->assertCount(2, $page);
+        $this->assertSame(
+            ['Test 1', 'Test 2'],
+            $page->items()
+        );
+        $this->assertSame(2, $calls);
     }
 
     public function testPaginateNavigation(): void

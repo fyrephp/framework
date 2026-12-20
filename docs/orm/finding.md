@@ -185,6 +185,23 @@ $cursorPage = $Users->find()
 
 Use `paginate()` to avoid a count query, `paginateWithTotal()` for exact totals, and `paginateByCursor()` for ordered keyset traversal.
 
+Use `map()` to choose which fields an endpoint returns without changing how the entity
+[serializes](entities.md). For example, a public directory can return just the user ID and name.
+
+```php
+use App\Entities\User;
+
+$users = $pageWithTotal->map(static fn(User $user): array => [
+    'id' => $user->id,
+    'name' => $user->name,
+]);
+
+return json($users);
+```
+
+The response contains the mapped users in `data` and the original page metadata in `pagination`.
+Return a new value from the callback to leave the loaded entities unchanged.
+
 When ordering results for cursor pagination, keep these requirements in mind.
 
 - Order by fields with non-null scalar values. Use the primary key as the last field to break ties.

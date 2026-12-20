@@ -312,6 +312,33 @@ trait PaginateByCursorTestTrait
         );
     }
 
+    public function testPaginateByCursorMap(): void
+    {
+        $this->insert();
+
+        $query = $this->db->select()
+            ->from('test')
+            ->orderBy([
+                'id' => 'ASC',
+            ]);
+
+        $cursor = $query->paginateByCursor(null, 1)->nextCursor();
+
+        $page = $query->paginateByCursor($cursor, 1)
+            ->map(static fn(array $row): string => $row['name']);
+
+        $this->assertSame(['Test 2'], $page->items());
+        $this->assertSame($cursor, $page->currentCursor());
+        $this->assertNotNull($page->previousCursor());
+        $this->assertNotNull($page->nextCursor());
+
+        $previousPage = $query->paginateByCursor($page->previousCursor(), 1);
+        $nextPage = $query->paginateByCursor($page->nextCursor(), 1);
+
+        $this->assertSame(1, $previousPage->items()[0]['id']);
+        $this->assertSame(3, $nextPage->items()[0]['id']);
+    }
+
     public function testPaginateByCursorMismatchedOrder(): void
     {
         $this->expectException(InvalidArgumentException::class);

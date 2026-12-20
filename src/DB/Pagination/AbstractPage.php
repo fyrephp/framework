@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Fyre\DB\Pagination;
 
 use ArrayIterator;
+use Closure;
 use Countable;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\DB\Queries\SelectQuery;
@@ -30,6 +31,11 @@ abstract class AbstractPage implements Countable, IteratorAggregate, JsonSeriali
      * @var array<TItem>|null
      */
     protected array|null $items = null;
+
+    /**
+     * @var list<Closure>
+     */
+    protected array $mappers = [];
 
     /**
      * @var SelectQuery<TItem>
@@ -87,7 +93,43 @@ abstract class AbstractPage implements Countable, IteratorAggregate, JsonSeriali
      */
     public function items(): array
     {
-        return $this->items ??= $this->loadItems();
+        $this->items ??= $this->loadItems();
+
+        if ($this->mappers === []) {
+            return $this->items;
+        }
+
+        $items = [];
+
+        foreach ($this->items as $key => $item) {
+            foreach ($this->mappers as $callback) {
+                $item = $callback($item, $key);
+            }
+
+            $items[$key] = $item;
+        }
+
+        $this->mappers = [];
+
+        return $this->items = $items;
+    }
+
+    /**
+     * Returns a new page that maps each item when the results are read.
+     *
+     * @template TResult
+     *
+     * @param Closure(TItem, int): TResult $callback The callback.
+     * @return static<TResult> The page with mapped items.
+     */
+    public function map(Closure $callback): static
+    {
+        /** @var static<TResult> $page */
+        $page = clone($this, [
+            'mappers' => [...$this->mappers, $callback],
+        ]);
+
+        return $page;
     }
 
     /**
