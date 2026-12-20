@@ -9,13 +9,32 @@ use Fyre\Http\Stream;
 use Fyre\Http\Uri;
 use InvalidArgumentException;
 use Override;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\UriInterface;
 
 final class RequestTest extends TestCase
 {
     protected Request $request;
 
     protected Uri $uri;
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidRequestTargetProvider(): array
+    {
+        return [
+            'carriage return' => ["/path\r"],
+            'control character' => ["/path\x1F"],
+            'delete' => ["/path\x7F"],
+            'empty' => [''],
+            'line feed' => ["/path\n"],
+            'null byte' => ["/path\0"],
+            'space' => ['/path name'],
+            'tab' => ["/path\tname"],
+        ];
+    }
 
     public function testConstructorBody(): void
     {
@@ -39,6 +58,28 @@ final class RequestTest extends TestCase
             ['test.com'],
             $this->request->getHeader('host')
         );
+    }
+
+    public function testConstructorHostHeaderWithPort(): void
+    {
+        $request = new Request('https://[::1]:8443/');
+
+        $this->assertSame(
+            '[::1]:8443',
+            $request->getHeaderLine('Host')
+        );
+    }
+
+    public function testConstructorInvalidHost(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs("Header value `example.com\r` is not valid.");
+
+        $uri = $this->createStub(UriInterface::class);
+        $uri->method('getHost')
+            ->willReturn("example.com\r");
+
+        new Request($uri);
     }
 
     public function testConstructorMethod(): void
@@ -71,6 +112,42 @@ final class RequestTest extends TestCase
         $this->assertSame(
             'GET',
             $request->getMethod()
+        );
+    }
+
+    public function testGetRequestTargetInvalidPath(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid request target.');
+
+        $uri = $this->createStub(UriInterface::class);
+        $uri->method('getPath')
+            ->willReturn("/path\0");
+
+        $request = new Request($uri);
+        $request->getRequestTarget();
+    }
+
+    public function testGetRequestTargetInvalidQuery(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid request target.');
+
+        $uri = $this->createStub(UriInterface::class);
+        $uri->method('getQuery')
+            ->willReturn("q=test\n");
+
+        $request = new Request($uri);
+        $request->getRequestTarget();
+    }
+
+    public function testGetRequestTargetWithoutPath(): void
+    {
+        $request = new Request('https://example.com?0');
+
+        $this->assertSame(
+            '/?0',
+            $request->getRequestTarget()
         );
     }
 
@@ -135,6 +212,15 @@ final class RequestTest extends TestCase
         );
     }
 
+    #[DataProvider('invalidRequestTargetProvider')]
+    public function testWithRequestTargetInvalid(string $target): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid request target.');
+
+        $this->request->withRequestTarget($target);
+    }
+
     public function testWithUri(): void
     {
         $uri1 = new Uri();
@@ -152,6 +238,44 @@ final class RequestTest extends TestCase
             $uri2,
             $request2->getUri()
         );
+    }
+
+    public function testWithUriHostDelimiter(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid URI host.');
+
+        $uri = $this->createStub(UriInterface::class);
+        $uri->method('getHost')
+            ->willReturn('example.com/path');
+
+        $this->request->withUri($uri);
+    }
+
+    public function testWithUriInvalidHost(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs("Header value `example.com\n` is not valid.");
+
+        $uri = $this->createStub(UriInterface::class);
+        $uri->method('getHost')
+            ->willReturn("example.com\n");
+
+        $this->request->withUri($uri);
+    }
+
+    public function testWithUriInvalidPort(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('URI port must be between 1 and 65535.');
+
+        $uri = $this->createStub(UriInterface::class);
+        $uri->method('getHost')
+            ->willReturn('example.com');
+        $uri->method('getPort')
+            ->willReturn(65536);
+
+        $this->request->withUri($uri);
     }
 
     public function testWithUriPreserveHost(): void

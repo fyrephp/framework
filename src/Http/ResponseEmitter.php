@@ -5,6 +5,7 @@ namespace Fyre\Http;
 
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Http\Cookie\Cookie;
+use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -48,18 +49,22 @@ class ResponseEmitter
      *
      * @param ResponseInterface $response The Response to send.
      * @param ServerRequestInterface|null $request The current ServerRequest.
+     *
+     * @throws InvalidArgumentException If the response status line is not valid.
      */
     public function emit(ResponseInterface $response, ServerRequestInterface|null $request = null): void
     {
         $statusCode = $response->getStatusCode();
         $reasonPhrase = $response->getReasonPhrase();
+        $statusLine = 'HTTP/'.$response->getProtocolVersion().' '.$statusCode.' '.$reasonPhrase;
+
+        // Third-party responses may not validate the status line.
+        if (preg_match('/[\x00-\x08\x0A-\x1F\x7F]/', $statusLine)) {
+            throw new InvalidArgumentException('Invalid HTTP status line.');
+        }
 
         http_response_code($statusCode);
-        $this->setHeader(
-            'HTTP/'.$response->getProtocolVersion().
-            ' '.$statusCode.
-            ($reasonPhrase ? ' '.$reasonPhrase : '')
-        );
+        $this->setHeader($statusLine);
 
         /** @var array<string, Cookie> $cookies */
         $cookies = [];

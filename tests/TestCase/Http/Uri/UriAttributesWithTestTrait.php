@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tests\TestCase\Http\Uri;
 
 use Fyre\Http\Uri;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 trait UriAttributesWithTestTrait
@@ -211,19 +212,22 @@ trait UriAttributesWithTestTrait
         );
     }
 
-    public function testWithPortInvalid(): void
+    #[DataProvider('invalidPortProvider')]
+    public function testWithPortInvalid(int $port): void
     {
-        $uri1 = new Uri('http://localhost/');
-        $uri2 = $uri1->withPort(0);
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('URI port must be between 1 and 65535.');
 
-        $this->assertNotSame(
-            $uri1,
-            $uri2
-        );
+        $uri = new Uri('http://localhost/');
+        $uri->withPort($port);
+    }
 
-        $this->assertSame(
-            0,
-            $uri2->getPort()
+    public function testWithPortNull(): void
+    {
+        $uri = new Uri('http://localhost:8080/');
+
+        $this->assertNull(
+            $uri->withPort(null)->getPort()
         );
     }
 

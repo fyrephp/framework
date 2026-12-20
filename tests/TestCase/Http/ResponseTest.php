@@ -7,11 +7,26 @@ use Fyre\Http\Message;
 use Fyre\Http\Response;
 use Fyre\Http\Stream;
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class ResponseTest extends TestCase
 {
     protected Response $response;
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function invalidReasonPhraseProvider(): array
+    {
+        return [
+            'carriage return' => ["Bad\rRequest"],
+            'control character' => ["Bad\x1FRequest"],
+            'delete' => ["Bad\x7FRequest"],
+            'line feed' => ["Bad Request\n"],
+            'null byte' => ["Bad\0Request"],
+        ];
+    }
 
     public function testConstructor(): void
     {
@@ -58,6 +73,15 @@ final class ResponseTest extends TestCase
             'Something went wrong',
             $response->getReasonPhrase()
         );
+    }
+
+    #[DataProvider('invalidReasonPhraseProvider')]
+    public function testConstructorInvalidReasonPhrase(string $reasonPhrase): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid HTTP reason phrase.');
+
+        new Response(['reasonPhrase' => $reasonPhrase]);
     }
 
     public function testGetReasonPhrase(): void
@@ -119,5 +143,25 @@ final class ResponseTest extends TestCase
 
         $response = new Response();
         $response->withStatus(600);
+    }
+
+    #[DataProvider('invalidReasonPhraseProvider')]
+    public function testWithStatusInvalidReasonPhrase(string $reasonPhrase): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid HTTP reason phrase.');
+
+        $response = new Response();
+        $response->withStatus(400, $reasonPhrase);
+    }
+
+    public function testWithStatusReasonPhrase(): void
+    {
+        $response = new Response()->withStatus(200, "Café\tOK");
+
+        $this->assertSame(
+            "Café\tOK",
+            $response->getReasonPhrase()
+        );
     }
 }

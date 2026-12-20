@@ -4,12 +4,13 @@ declare(strict_types=1);
 namespace Fyre\Http\Factories;
 
 use Fyre\Http\Uri;
+use InvalidArgumentException;
 use Override;
 use Psr\Http\Message\UriFactoryInterface;
 use Psr\Http\Message\UriInterface;
 use Uri\Rfc3986\Uri as Rfc3986Uri;
 
-use function is_numeric;
+use function is_int;
 use function is_string;
 use function parse_url;
 use function preg_match;
@@ -37,7 +38,7 @@ class UriFactory implements UriFactoryInterface
     {
         $port = null;
 
-        if ($host !== '' && preg_match('/\A(.*)\:(\d+)\z/', $host, $match)) {
+        if ($host !== '' && preg_match('/\A(.+):(\d+)\z/', $host, $match)) {
             $host = $match[1];
             $port = (int) $match[2];
         } else if ($host === '') {
@@ -45,10 +46,16 @@ class UriFactory implements UriFactoryInterface
                 $serverParams['SERVER_NAME'] :
                 '';
 
-            if (is_numeric($serverParams['SERVER_PORT'] ?? null)) {
-                $port = (int) $serverParams['SERVER_PORT'];
+            $port = $serverParams['SERVER_PORT'] ?? null;
+
+            if (is_string($port) && preg_match('/\A\d+\z/', $port)) {
+                $port = (int) $port;
+            } else if ($port !== null && !is_int($port)) {
+                throw new InvalidArgumentException('Invalid server port.');
             }
         }
+
+        Uri::validatePort($port);
 
         $internalUri = new Rfc3986Uri('');
 

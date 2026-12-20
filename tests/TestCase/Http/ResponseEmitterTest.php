@@ -9,9 +9,11 @@ use Fyre\Http\Cookie\Cookie;
 use Fyre\Http\ResponseEmitter;
 use Fyre\Http\Stream;
 use Fyre\Http\Stream\IterableStream;
+use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Tests\Mock\Http\Stream\ShortReadStream;
 
@@ -134,6 +136,22 @@ final class ResponseEmitterTest extends TestCase
         );
 
         $this->assertSame('', $output);
+    }
+
+    public function testEmitInvalidStatusLine(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid HTTP status line.');
+
+        $response = $this->createStub(ResponseInterface::class);
+        $response->method('getProtocolVersion')
+            ->willReturn('1.1');
+        $response->method('getStatusCode')
+            ->willReturn(200);
+        $response->method('getReasonPhrase')
+            ->willReturn("OK\r\n");
+
+        $this->emitter->emit($response);
     }
 
     public function testEmitIterableStream(): void
@@ -287,6 +305,18 @@ final class ResponseEmitterTest extends TestCase
         $output = ob_get_clean();
 
         $this->assertSame($expected, $output);
+    }
+
+    public function testEmitReasonPhraseZero(): void
+    {
+        $response = new ClientResponse()->withStatus(200, '0');
+
+        $this->emitter->emit($response);
+
+        $this->assertSame(
+            'HTTP/1.1 200 0',
+            self::$headers[0]
+        );
     }
 
     public function testEmitSetCookieHeader(): void

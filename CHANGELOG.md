@@ -6,6 +6,7 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ### Breaking Changes
 
+- [URI ports](docs/http/uri.md#reading-and-updating-components) must be between 1 and 65535. Use `withPort(null)` to remove a port.
 - Route attributes and router registration methods now accept `$signed` immediately after `$as`. Update positional calls that pass `$redirect` or `$bindingCallbacks` to use named arguments or insert `null` after `$as`.
 - Route constructors now accept `$alias` and `$signed` before `$bindingCallbacks`. Use `bindingCallbacks:` when passing callbacks directly to a route constructor.
 
@@ -25,6 +26,9 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ### Fixed
 
+- Reject invalid HTTP reason phrases, request targets and URI-derived `Host` headers, including values supplied by third-party PSR-7 implementations.
+- Report invalid incoming hosts and ports as `BadRequestException` when creating a server request from PHP globals.
+- Preserve the query string `0` and use `/` for empty paths when generating request targets.
 - Include direct relationship tables in fixture setup and cleanup when `$associated` is explicitly set to `null`.
 - Reject invalid local paths in file cache, logging and session configuration.
 - Avoid reporting a directory creation failure when another process creates the directory first.

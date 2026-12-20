@@ -69,6 +69,8 @@ $apiUri = $uri
 
 `withAuthority()` preserves the current path, query, and fragment. It uses the current scheme when present and otherwise creates a scheme-relative URI beginning with `//`.
 
+Ports must be between 1 and 65535. This applies when parsing a URI, resolving a relative URI or changing the authority or port. Use `withPort(null)` to remove the port.
+
 Use `Uri::normalizeHost($host)` for exact host comparisons. It lowercases the host, converts internationalized names to ASCII and removes a single trailing dot. For example, `EXAMPLE.COM.` becomes `example.com`. Empty or invalid hosts return `null`.
 
 ## Working with query parameters

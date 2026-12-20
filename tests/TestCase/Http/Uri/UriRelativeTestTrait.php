@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tests\TestCase\Http\Uri;
 
 use Fyre\Http\Uri;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 trait UriRelativeTestTrait
@@ -48,5 +49,14 @@ trait UriRelativeTestTrait
             $expected,
             $resolved->getUri()
         );
+    }
+
+    public function testRelativeUriInvalidPort(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('URI port must be between 1 and 65535.');
+
+        $uri = new Uri('https://example.com/');
+        $uri->resolveRelativeUri('//example.com:65536/path');
     }
 }

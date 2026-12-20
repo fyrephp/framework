@@ -5,11 +5,14 @@ namespace Fyre\Http\Factories;
 
 use Fyre\Core\Config;
 use Fyre\DB\TypeParser;
+use Fyre\Http\Exceptions\BadRequestException;
 use Fyre\Http\ServerRequest;
+use InvalidArgumentException;
 use Override;
 use Psr\Http\Message\ServerRequestFactoryInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UriInterface;
+use Uri\InvalidUriException;
 
 use function array_key_exists;
 use function array_merge;
@@ -53,6 +56,8 @@ class ServerRequestFactory implements ServerRequestFactoryInterface
      * @param array<string, mixed>|null $cookies The cookie parameters.
      * @param array<string, mixed>|null $files The uploaded files.
      * @return ServerRequest The new ServerRequest.
+     *
+     * @throws BadRequestException If the incoming request is not valid.
      */
     public function createFromGlobals(
         array|null $server = null,
@@ -85,7 +90,11 @@ class ServerRequestFactory implements ServerRequestFactoryInterface
             $options['data'] = $_POST;
         }
 
-        return $this->createFromOptions($options);
+        try {
+            return $this->createFromOptions($options);
+        } catch (InvalidArgumentException|InvalidUriException $e) {
+            throw new BadRequestException(previous: $e);
+        }
     }
 
     /**

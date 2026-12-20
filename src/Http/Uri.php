@@ -6,6 +6,7 @@ namespace Fyre\Http;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
 use Fyre\Utility\Arr;
+use InvalidArgumentException;
 use Override;
 use Psr\Http\Message\UriInterface;
 use Stringable;
@@ -100,6 +101,20 @@ class Uri implements Stringable, UriInterface
     }
 
     /**
+     * Validates a URI port.
+     *
+     * @param int|null $port The port, or null if omitted.
+     *
+     * @throws InvalidArgumentException If the port is out of range.
+     */
+    public static function validatePort(int|null $port): void
+    {
+        if ($port !== null && ($port < 1 || $port > 65535)) {
+            throw new InvalidArgumentException('URI port must be between 1 and 65535.');
+        }
+    }
+
+    /**
      * Constructs a Uri.
      *
      * @param string $uri The URI string.
@@ -107,6 +122,8 @@ class Uri implements Stringable, UriInterface
     public function __construct(string $uri = '')
     {
         $this->uri = new Rfc3986Uri($uri);
+
+        static::validatePort($this->uri->getPort());
     }
 
     /**
@@ -296,6 +313,8 @@ class Uri implements Stringable, UriInterface
         $temp = clone $this;
 
         $temp->uri = $temp->uri->resolve($uri);
+        static::validatePort($temp->uri->getPort());
+
         $temp->queryParams = null;
         $temp->segments = null;
 
@@ -417,6 +436,8 @@ class Uri implements Stringable, UriInterface
     #[Override]
     public function withPort(int|null $port = null): static
     {
+        static::validatePort($port);
+
         $temp = clone $this;
 
         $temp->uri = $temp->uri->withPort($port);

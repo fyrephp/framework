@@ -5,6 +5,7 @@ namespace Tests\TestCase\Http\Factories;
 
 use Fyre\Http\Factories\UriFactory;
 use Fyre\Http\Uri;
+use InvalidArgumentException;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -137,6 +138,14 @@ final class UriFactoryTest extends TestCase
         );
     }
 
+    public function testCreateFromServerInvalidPort(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('URI port must be between 1 and 65535.');
+
+        $this->uriFactory->createFromServer([], 'example.com:65536');
+    }
+
     #[DataProvider('invalidRequestQueryProvider')]
     public function testCreateFromServerInvalidQuery(string $query): void
     {
@@ -150,6 +159,17 @@ final class UriFactoryTest extends TestCase
             ],
             'example.com'
         );
+    }
+
+    public function testCreateFromServerInvalidServerPort(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Invalid server port.');
+
+        $this->uriFactory->createFromServer([
+            'SERVER_NAME' => 'example.com',
+            'SERVER_PORT' => '80.5',
+        ]);
     }
 
     public function testCreateFromServerName(): void

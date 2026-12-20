@@ -11,6 +11,7 @@ use Psr\Http\Message\UriInterface;
 use function is_string;
 use function preg_match;
 use function sprintf;
+use function strpbrk;
 use function strtoupper;
 
 /**
@@ -46,12 +47,8 @@ class Request extends Message implements RequestInterface
         $this->method = static::filterMethod($options['method']);
         $this->uri = $uri;
 
-        if (!$this->hasHeader('host') && $this->uri->getHost()) {
-            $host = $this->uri->getHost();
-            $port = $this->uri->getPort();
-
-            $this->headerNames['host'] = 'Host';
-            $this->headers['host'] = [$host.($port ? ':'.$port : '')];
+        if (!$this->hasHeader('Host')) {
+            $this->updateHostHeader();
         }
     }
 
@@ -82,12 +79,17 @@ class Request extends Message implements RequestInterface
         }
 
         $target = $this->uri->getPath();
+        $query = $this->uri->getQuery();
 
-        if ($this->uri->getQuery()) {
-            $target .= '?'.$this->uri->getQuery();
+        if ($target === '') {
+            $target = '/';
         }
 
-        return $target ?: '/';
+        if ($query !== '') {
+            $target .= '?'.$query;
+        }
+
+        return static::filterRequestTarget($target);
     }
 
     /**
@@ -150,15 +152,39 @@ class Request extends Message implements RequestInterface
 
         $temp->uri = $uri;
 
-        if ((!$preserveHost || !$temp->hasHeader('Host')) && $temp->uri->getHost()) {
-            $host = $temp->uri->getHost();
-            $port = $temp->uri->getPort();
-
-            $temp->headerNames['host'] = 'Host';
-            $temp->headers['host'] = [$host.($port ? ':'.$port : '')];
+        if (!$preserveHost || !$temp->hasHeader('Host')) {
+            $temp->updateHostHeader();
         }
 
         return $temp;
+    }
+
+    /**
+     * Updates the Host header when the URI provides a host.
+     *
+     * @throws InvalidArgumentException If the host or port is not valid.
+     */
+    protected function updateHostHeader(): void
+    {
+        $host = $this->uri->getHost();
+
+        if ($host === '') {
+            return;
+        }
+
+        if (strpbrk($host, " \t/?#@\\") !== false) {
+            throw new InvalidArgumentException('Invalid URI host.');
+        }
+
+        $port = $this->uri->getPort();
+
+        if ($port !== null) {
+            Uri::validatePort($port);
+            $host .= ':'.$port;
+        }
+
+        $this->headers['host'] = static::filterHeaderValue($host);
+        $this->headerNames['host'] = 'Host';
     }
 
     /**
@@ -193,11 +219,8 @@ class Request extends Message implements RequestInterface
      */
     protected static function filterRequestTarget(string $requestTarget): string
     {
-        if (preg_match('/\s/', $requestTarget)) {
-            throw new InvalidArgumentException(sprintf(
-                'Invalid request target: %s',
-                $requestTarget
-            ));
+        if ($requestTarget === '' || preg_match('/[^\x21-\x7E]/', $requestTarget)) {
+            throw new InvalidArgumentException('Invalid request target.');
         }
 
         return $requestTarget;

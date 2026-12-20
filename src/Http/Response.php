@@ -7,6 +7,7 @@ use InvalidArgumentException;
 use Override;
 use Psr\Http\Message\ResponseInterface;
 
+use function preg_match;
 use function sprintf;
 
 /**
@@ -108,7 +109,7 @@ class Response extends Message implements ResponseInterface
         $options['reasonPhrase'] ??= '';
 
         $this->statusCode = static::filterStatusCode($options['statusCode']);
-        $this->reasonPhrase = $options['reasonPhrase'] ?: (static::STATUS_CODES[$this->statusCode] ?? '');
+        $this->reasonPhrase = static::filterReasonPhrase($options['reasonPhrase'], $this->statusCode);
     }
 
     /**
@@ -149,9 +150,31 @@ class Response extends Message implements ResponseInterface
         $temp = clone $this;
 
         $temp->statusCode = static::filterStatusCode($code);
-        $temp->reasonPhrase = $reasonPhrase ?: (static::STATUS_CODES[$temp->statusCode] ?? '');
+        $temp->reasonPhrase = static::filterReasonPhrase($reasonPhrase, $temp->statusCode);
 
         return $temp;
+    }
+
+    /**
+     * Filters the reason phrase, using the default when omitted.
+     *
+     * @param string $reasonPhrase The reason phrase.
+     * @param int $code The status code.
+     * @return string The filtered reason phrase.
+     *
+     * @throws InvalidArgumentException If the reason phrase is not valid.
+     */
+    protected static function filterReasonPhrase(string $reasonPhrase, int $code): string
+    {
+        if ($reasonPhrase === '') {
+            return static::STATUS_CODES[$code] ?? '';
+        }
+
+        if (preg_match('/[\x00-\x08\x0A-\x1F\x7F]/', $reasonPhrase)) {
+            throw new InvalidArgumentException('Invalid HTTP reason phrase.');
+        }
+
+        return $reasonPhrase;
     }
 
     /**

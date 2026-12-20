@@ -6,6 +6,7 @@ namespace Tests\TestCase\Http\Uri;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
 use Fyre\Http\Uri;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -37,6 +38,18 @@ final class UriTest extends TestCase
     }
 
     /**
+     * @return array<string, array{int}>
+     */
+    public static function invalidPortProvider(): array
+    {
+        return [
+            'negative' => [-1],
+            'too large' => [65536],
+            'zero' => [0],
+        ];
+    }
+
+    /**
      * @return array<string, array{string, string}>
      */
     public static function uriProvider(): array
@@ -44,6 +57,8 @@ final class UriTest extends TestCase
         return [
             'basic' => ['https://domain.com/', 'https://domain.com/'],
             'fragment' => ['https://domain.com/#test', 'https://domain.com/#test'],
+            'maximum port' => ['https://domain.com:65535/', 'https://domain.com:65535/'],
+            'minimum port' => ['https://domain.com:1/', 'https://domain.com:1/'],
             'password' => ['https://user:password@domain.com/', 'https://user:password@domain.com/'],
             'path' => ['https://domain.com/path/deep', 'https://domain.com/path/deep'],
             'port' => ['https://domain.com:3000/', 'https://domain.com:3000/'],
@@ -52,6 +67,14 @@ final class UriTest extends TestCase
             'without host' => ['/path/deep', '/path/deep'],
             'with trailing slash' => ['/path/deep/', '/path/deep/'],
         ];
+    }
+
+    public function testConstructorInvalidPort(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('URI port must be between 1 and 65535.');
+
+        new Uri('https://example.com:0/');
     }
 
     public function testDebug(): void

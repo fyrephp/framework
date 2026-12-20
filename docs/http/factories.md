@@ -62,6 +62,8 @@ class ApiRequestBuilder
 
 `StreamFactoryInterface` can create streams from strings, files, or existing readable stream resources.
 
+Requests validate the `Host` header and request target derived from a PSR-7 URI, including URIs supplied by another library. Explicit request targets must be non-empty and contain only visible ASCII characters. Percent-encode spaces and non-ASCII text before calling `withRequestTarget()`.
+
 The concrete request and response factories also accept Fyre constructor options through `RequestFactory::createFromOptions()` and `ResponseFactory::createFromOptions()`. The HTTP client uses the request factory when preparing outgoing requests. The `Engine` uses the response factory when resolving a new `ClientResponse`, including through the `response()` helper.
 
 ## Server requests
@@ -83,6 +85,8 @@ use Fyre\Http\ServerRequest;
 
 $request = $app->use(ServerRequest::class);
 ```
+
+`createFromGlobals()` throws `Fyre\Http\Exceptions\BadRequestException` for malformed incoming requests, including invalid hosts and out-of-range ports.
 
 For tests and other synthetic Fyre requests, resolve the concrete factory and call `createFromOptions()`. It accepts explicit request options without reading superglobals:
 

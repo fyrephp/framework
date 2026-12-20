@@ -6,6 +6,7 @@ namespace Tests\TestCase\Http\Factories;
 use Fyre\Core\Config;
 use Fyre\Core\Container;
 use Fyre\DB\TypeParser;
+use Fyre\Http\Exceptions\BadRequestException;
 use Fyre\Http\Factories\ServerRequestFactory;
 use Fyre\Http\Factories\StreamFactory;
 use Fyre\Http\Factories\UploadedFileFactory;
@@ -34,6 +35,26 @@ final class ServerRequestFactoryTest extends TestCase
             'zero string' => ['0', '0'],
             'zero integer' => [0, '0'],
         ];
+    }
+
+    public function testCreateFromGlobalsInvalidHost(): void
+    {
+        $this->expectException(BadRequestException::class);
+        $this->expectExceptionMessageIs('Bad Request');
+
+        $this->serverRequestFactory->createFromGlobals([
+            'HTTP_HOST' => 'invalid host',
+        ]);
+    }
+
+    public function testCreateFromGlobalsInvalidPort(): void
+    {
+        $this->expectException(BadRequestException::class);
+        $this->expectExceptionMessageIs('Bad Request');
+
+        $this->serverRequestFactory->createFromGlobals([
+            'HTTP_HOST' => 'example.com:0',
+        ]);
     }
 
     public function testCreateFromGlobalsWithArguments(): void

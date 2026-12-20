@@ -48,6 +48,8 @@ Pick the response type that matches what you’re trying to send:
 
 `ClientResponse` is the usual choice for server responses. It gives you a sensible default content type, plus helpers for JSON, XML, cookies, cache headers, and dates.
 
+Pass a custom reason phrase as the second argument to `withStatus()`, or leave it empty to use the default for the status code. Line breaks and other control characters except horizontal tabs raise `InvalidArgumentException`.
+
 `response()` resolves a `ClientResponse` from the container, and `json($data)` is shorthand for `response()->withJson($data)` (see [Helpers](../core/helpers.md)):
 
 ```php
