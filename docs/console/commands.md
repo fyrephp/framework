@@ -335,13 +335,13 @@ Common generators:
 
 When schema fields are included, `make:entity` maps `date`, `datetime`, and `time` columns to matching `Date`, `DateTime`, and `Time` property types and adds the required imports.
 
-`make:model` infers many-to-many relationships from junction tables with exactly two single-column foreign keys and a primary key or unique index covering the pair. The junction may contain additional columns. When both keys reference the same table, the conventional key identifies the source: for example, `user_id` and `blocked_user_id` referencing `users` use `user_id` as the source key.
+`make:model` infers [composite relationship keys](../orm/relationships.md#composite-relationship-keys) from foreign key constraints. It preserves the order of column pairs and sets `bindingKey` when the referenced columns differ from the primary key. A unique foreign key produces a `HasOne` relationship on the parent. Otherwise, the parent gets `HasMany`.
 
-Many-to-many relationships use the target model alias, such as `Tags`. Self-references use the role identified by the target foreign key, such as `BlockedUsers` for `blocked_user_id`. If that alias conflicts with a junction model or another relationship, the generator warns and omits the relationship; configure it manually with distinct aliases for the related records and the junction. No alternative alias is invented automatically.
+For `ManyToMany`, the junction must have two foreign keys and a primary key or unique index covering their combined columns. The keys can share a column. For example, `(tenant_id, order_id)` and `(tenant_id, product_id)` can share a unique index on `(tenant_id, order_id, product_id)`. The junction may contain additional columns.
 
-Source binding keys come from the foreign key constraints. When the target key references a non-primary column, the generator warns and leaves the many-to-many relationship for manual configuration using the junction’s `BelongsTo` relationship.
+Many-to-many relationships use the target model alias, such as `Tags`. When both keys reference the same table, the conventional key identifies the source and the other key supplies the role. For example, `user_id` and `blocked_user_id` referencing `users` produce a `BlockedUsers` relationship.
 
-Unresolved alias conflicts produce warnings and omit those relationships. Define ambiguous relationships and junctions with more than two foreign keys manually. Composite relationship keys are unsupported.
+If a many-to-many target key differs from the target’s primary key, the generator warns and leaves the relationship for manual configuration through the junction’s `BelongsTo` relationship. It also warns and omits relationships with conflicting aliases. Define those relationships with distinct aliases and configure junctions with more than two foreign keys manually.
 
 ```bash
 ./bin/fyre make:controller Posts

@@ -14,14 +14,20 @@ use InvalidArgumentException;
 use Traversable;
 
 use function array_all;
+use function array_combine;
 use function array_filter;
 use function array_first;
+use function array_is_list;
 use function array_map;
 use function array_merge;
+use function array_unique;
+use function assert;
 use function count;
 use function in_array;
 use function is_array;
 use function is_numeric;
+use function is_string;
+use function serialize;
 use function sprintf;
 
 /**
@@ -39,7 +45,10 @@ abstract class Relationship
 {
     use DebugTrait;
 
-    protected string $bindingKey;
+    /**
+     * @var string|string[]
+     */
+    protected array|string $bindingKey;
 
     protected string $classAlias;
 
@@ -50,7 +59,10 @@ abstract class Relationship
 
     protected bool $dependent = false;
 
-    protected string $foreignKey;
+    /**
+     * @var string|string[]
+     */
+    protected array|string $foreignKey;
 
     protected string $joinType = 'LEFT';
 
@@ -91,8 +103,6 @@ abstract class Relationship
             'source',
             'classAlias',
             'propertyName',
-            'foreignKey',
-            'bindingKey',
             'joinType',
             'conditions',
             'dependent',
@@ -106,6 +116,14 @@ abstract class Relationship
             }
 
             $this->$property = $options[$property];
+        }
+
+        if (isset($options['foreignKey'])) {
+            $this->setForeignKey($options['foreignKey']);
+        }
+
+        if (isset($options['bindingKey'])) {
+            $this->setBindingKey($options['bindingKey']);
         }
 
         if (isset($options['strategy'])) {
@@ -166,18 +184,7 @@ abstract class Relationship
         $options['type'] ??= $this->joinType;
         $options['conditions'] ??= null;
 
-        if ($this->isOwningSide()) {
-            $sourceKey = $this->getBindingKey();
-            $targetKey = $this->getForeignKey();
-        } else {
-            $sourceKey = $this->getForeignKey();
-            $targetKey = $this->getBindingKey();
-        }
-
-        $targetField = $target->aliasField($targetKey, $options['alias']);
-        $sourceField = $source->aliasField($sourceKey, $options['sourceAlias']);
-        $joinCondition = new ConditionExpression()
-            ->equalFields($targetField, $sourceField);
+        $joinCondition = $this->buildJoinCondition($options['sourceAlias'], $options['alias']);
 
         $conditions = static::reduceConditions(
             $joinCondition,
@@ -271,7 +278,7 @@ abstract class Relationship
             $query
                 ->groupLimit(
                     $query->getLimit(),
-                    ($query->getAlias() |> $this->aliasTargetField(...)),
+                    ($query->getAlias() |> $this->aliasTargetFields(...)),
                     $query->getOffset()
                 )
                 ->limit(null, 0);
@@ -285,11 +292,18 @@ abstract class Relationship
     /**
      * Returns the binding key.
      *
-     * @return string The binding key.
+     * @return string|string[] The binding key.
      */
-    public function getBindingKey(): string
+    public function getBindingKey(): array|string
     {
-        return $this->bindingKey ??= $this->source->getPrimaryKey()[0] ?? '';
+        if (isset($this->bindingKey)) {
+            return $this->bindingKey;
+        }
+
+        $model = $this->isOwningSide() ? $this->getSource() : $this->getTarget();
+        $primaryKeys = $model->getPrimaryKey();
+
+        return is_array($this->getForeignKey()) ? $primaryKeys : ($primaryKeys[0] ?? '');
     }
 
     /**
@@ -305,9 +319,9 @@ abstract class Relationship
     /**
      * Returns the foreign key.
      *
-     * @return string The foreign key.
+     * @return string|string[] The foreign key.
      */
-    public function getForeignKey(): string
+    public function getForeignKey(): array|string
     {
         return $this->foreignKey ??= $this->source->getClassAlias()
             |> $this->modelKey(...);
@@ -473,18 +487,13 @@ abstract class Relationship
         $strategy ??= $this->getStrategy();
         $target = $this->getTarget();
 
-        if ($this->isOwningSide()) {
-            $sourceKey = $this->getBindingKey();
-            $targetKey = $this->getForeignKey();
-        } else {
-            $sourceKey = $this->getForeignKey();
-            $targetKey = $this->getBindingKey();
-        }
+        [$sourceKeys, $targetKeys] = $this->getMatchingKeys();
 
         if ($fields || !($autoFields ?? true)) {
-            $fields ??= [];
-            $fields = (array) $fields;
-            $fields[] = $target->aliasField($targetKey);
+            $fields = [
+                ...(array) $fields,
+                ...array_map($target->aliasField(...), $targetKeys),
+            ];
         }
 
         if ($query) {
@@ -528,42 +537,29 @@ abstract class Relationship
             $newQuery
                 ->groupLimit(
                     $newQuery->getLimit(),
-                    ($newQuery->getAlias() |> $this->aliasTargetField(...)),
+                    ($newQuery->getAlias() |> $this->aliasTargetFields(...)),
                     $newQuery->getOffset()
                 )
                 ->limit(null, 0);
         }
 
-        $allChildren = $newQuery->toArray();
+        $groups = [];
+        $children = $newQuery->toArray();
+
+        foreach ($children as $child) {
+            if ($child === null) {
+                continue;
+            }
+
+            $key = static::indexKey($child, $targetKeys);
+            $groups[$key][] = $child;
+        }
 
         foreach ($entities as $entity) {
-            $sourceValue = $entity->get($sourceKey);
+            $key = static::indexKey($entity, $sourceKeys);
+            $matches = $groups[$key] ?? [];
 
-            $children = [];
-            foreach ($allChildren as $child) {
-                if ($child === null) {
-                    continue;
-                }
-
-                $targetValue = $child->get($targetKey);
-
-                if ($sourceValue !== $targetValue) {
-                    continue;
-                }
-
-                $children[] = $child;
-
-                if (!$hasMultiple) {
-                    break;
-                }
-            }
-
-            if (!$hasMultiple) {
-                $entity->set($property, array_first($children));
-            } else {
-                $entity->set($property, $children);
-            }
-
+            $entity->set($property, $hasMultiple ? $matches : array_first($matches));
             $entity->setDirty($property, false);
         }
     }
@@ -595,11 +591,15 @@ abstract class Relationship
     /**
      * Sets the binding key.
      *
-     * @param string $bindingKey The binding key.
+     * @param string|string[] $bindingKey The binding key.
      * @return static The Relationship.
+     *
+     * @throws InvalidArgumentException If the key is not a non-empty list of distinct columns.
      */
-    public function setBindingKey(string $bindingKey): static
+    public function setBindingKey(array|string $bindingKey): static
     {
+        static::validateKey($bindingKey);
+
         $this->bindingKey = $bindingKey;
 
         return $this;
@@ -634,11 +634,15 @@ abstract class Relationship
     /**
      * Sets the foreign key.
      *
-     * @param string $foreignKey The foreign key.
+     * @param string|string[] $foreignKey The foreign key.
      * @return static The Relationship.
+     *
+     * @throws InvalidArgumentException If the key is not a non-empty list of distinct columns.
      */
-    public function setForeignKey(string $foreignKey): static
+    public function setForeignKey(array|string $foreignKey): static
     {
+        static::validateKey($foreignKey);
+
         $this->foreignKey = $foreignKey;
 
         return $this;
@@ -743,18 +747,21 @@ abstract class Relationship
 
         $target = $this->getTarget();
 
-        $foreignKey = $this->getForeignKey();
+        $foreignKeys = (array) $this->getForeignKey();
+        $schema = $target->getSchema();
+        $nullableKeys = array_filter(
+            $foreignKeys,
+            static fn(string $key): bool => $schema->column($key)->isNullable()
+        );
 
-        if ($this->isDependent() || !$target->getSchema()->column($foreignKey)->isNullable()) {
-            if (!$target->deleteMany($relations, $cascade, $events, ...$options)) {
-                return false;
-            }
-
-            return true;
+        if ($this->isDependent() || $nullableKeys === []) {
+            return $target->deleteMany($relations, $cascade, $events, ...$options);
         }
 
         foreach ($relations as $relation) {
-            $target->setTemporaryField($relation, $foreignKey, null);
+            foreach ($nullableKeys as $key) {
+                $target->setTemporaryField($relation, $key, null);
+            }
         }
 
         if (!$target->saveMany($relations, ...$options)) {
@@ -765,37 +772,55 @@ abstract class Relationship
     }
 
     /**
-     * Returns an aliased target field used to match related entities.
+     * Returns the aliased target fields used to match related entities.
      *
      * @param string $alias The table alias.
-     * @return string The target field.
+     * @return string[] The target fields.
      */
-    protected function aliasTargetField(string $alias): string
+    protected function aliasTargetFields(string $alias): array
     {
-        $targetKey = $this->isOwningSide() ?
-            $this->getForeignKey() :
-            $this->getBindingKey();
+        [, $targetKeys] = $this->getMatchingKeys();
 
-        return $this->getTarget()->aliasField($targetKey, $alias);
+        return array_map($this->getTarget()->aliasField(?, $alias), $targetKeys);
+    }
+
+    /**
+     * Builds the equality conditions for each pair of key columns.
+     *
+     * @param string $sourceAlias The source alias.
+     * @param string $targetAlias The target alias.
+     * @return ConditionExpression The join conditions.
+     */
+    protected function buildJoinCondition(string $sourceAlias, string $targetAlias): ConditionExpression
+    {
+        [$sourceKeys, $targetKeys] = $this->getMatchingKeys();
+        $source = $this->getSource();
+        $target = $this->getTarget();
+
+        $conditions = new ConditionExpression();
+
+        foreach ($sourceKeys as $i => $sourceKey) {
+            $conditions->equalFields(
+                $target->aliasField($targetKeys[$i], $targetAlias),
+                $source->aliasField($sourceKey, $sourceAlias)
+            );
+        }
+
+        return $conditions;
     }
 
     /**
      * Attaches the find related conditions to a query.
      *
      * @param SelectQuery<template-type<TTarget, Model, 'TEntity'>> $newQuery The new SelectQuery.
-     * @param mixed[] $sourceValues The source values.
+     * @param array<array<mixed>> $sourceValues The source values.
      */
     protected function findRelatedConditions(SelectQuery $newQuery, array $sourceValues): void
     {
-        $targetField = $newQuery->getAlias() |> $this->aliasTargetField(...);
+        $targetFields = $newQuery->getAlias() |> $this->aliasTargetFields(...);
+        $conditions = QueryGenerator::normalizeConditions($targetFields, $sourceValues);
 
-        $conditions = $newQuery->expr();
-
-        if (count($sourceValues) > 1) {
-            $conditions->in($targetField, $sourceValues);
-        } else {
-            $conditions->eq($targetField, array_first($sourceValues));
-        }
+        assert($conditions !== null);
 
         $newQuery->where($conditions);
     }
@@ -809,22 +834,11 @@ abstract class Relationship
      */
     protected function findRelatedSubquery(SelectQuery $newQuery, SelectQuery $query, bool $cte = false): void
     {
-        if ($this->isOwningSide()) {
-            $sourceKey = $this->getBindingKey();
-            $targetKey = $this->getForeignKey();
-        } else {
-            $sourceKey = $this->getForeignKey();
-            $targetKey = $this->getBindingKey();
-        }
-
-        $targetField = $this->getTarget()->aliasField($targetKey);
-
+        [$sourceKeys] = $this->getMatchingKeys();
         $alias = $query->getAlias();
-        $sourceField = $this->source->aliasField($sourceKey, $alias);
-
         $query = clone $query;
 
-        $fields = $groupBy = [$sourceField];
+        $fields = $groupBy = array_map($this->source->aliasField(?, $alias), $sourceKeys);
         $orderBy = $query->getOrderBy();
         $limit = $query->getLimit();
         $offset = $query->getOffset();
@@ -859,56 +873,85 @@ abstract class Relationship
             ->offset($offset)
             ->epilog('');
 
+        $sourceAlias = $cte ? 'Target__'.$alias : $alias;
+
         if ($cte) {
-            $targetAlias = 'Target__'.$alias;
-            $sourceField = $this->source->aliasField($sourceKey, $targetAlias);
-            $newQuery
-                ->with([
-                    $targetAlias => $query,
-                ])
-                ->join([
-                    [
-                        'table' => $targetAlias,
-                        'type' => 'INNER',
-                        'conditions' => $newQuery->expr()
-                            ->equalFields($sourceField, $targetField),
-                    ],
-                ]);
-        } else {
-            $newQuery->join([
-                [
-                    'table' => $query,
-                    'alias' => $alias,
-                    'type' => 'INNER',
-                    'conditions' => $newQuery->expr()
-                        ->equalFields($sourceField, $targetField),
-                ],
-            ]);
+            $newQuery->with([$sourceAlias => $query]);
         }
+
+        $newQuery->join([
+            [
+                'table' => $cte ? $sourceAlias : $query,
+                'alias' => $sourceAlias,
+                'type' => 'INNER',
+                'conditions' => $this->buildJoinCondition($sourceAlias, $newQuery->getAlias()),
+            ],
+        ]);
+    }
+
+    /**
+     * Returns foreign key values in binding key order.
+     *
+     * @param Entity $parent The entity providing the binding values.
+     * @return array<string, mixed> The values indexed by foreign key column.
+     */
+    protected function getForeignKeyValues(Entity $parent): array
+    {
+        [$bindingKeys, $foreignKeys] = $this->getKeyColumns();
+
+        return array_combine($foreignKeys, $parent->extract($bindingKeys));
+    }
+
+    /**
+     * Returns the binding and foreign key columns in matching order.
+     *
+     * @return array{string[], string[]} The binding and foreign key columns.
+     *
+     * @throws InvalidArgumentException If the keys have different lengths.
+     */
+    protected function getKeyColumns(): array
+    {
+        $bindingKeys = (array) $this->getBindingKey();
+        $foreignKeys = (array) $this->getForeignKey();
+
+        if (count($bindingKeys) !== count($foreignKeys)) {
+            throw new InvalidArgumentException('Relationship binding and foreign keys must have the same number of columns.');
+        }
+
+        return [$bindingKeys, $foreignKeys];
+    }
+
+    /**
+     * Returns the columns used to match source rows to target rows.
+     *
+     * @return array{string[], string[]} The source and target columns.
+     */
+    protected function getMatchingKeys(): array
+    {
+        [$bindingKeys, $foreignKeys] = $this->getKeyColumns();
+
+        return $this->isOwningSide() ?
+            [$bindingKeys, $foreignKeys] :
+            [$foreignKeys, $bindingKeys];
     }
 
     /**
      * Returns the related key values.
      *
      * @param iterable<template-type<TSource, Model, 'TEntity'>> $entities The entities.
-     * @return mixed[] The related key values.
+     * @return array<array<string, mixed>> The related key values.
      */
     protected function getRelatedKeyValues(array|Traversable $entities): array
     {
-        if ($this->isOwningSide()) {
-            $sourceKey = $this->getBindingKey();
-        } else {
-            $sourceKey = $this->getForeignKey();
-        }
-
+        [$sourceKeys] = $this->getMatchingKeys();
         $sourceValues = [];
 
         foreach ($entities as $entity) {
-            if (!$entity->hasValue($sourceKey)) {
+            if (!array_all($sourceKeys, $entity->hasValue(...))) {
                 continue;
             }
 
-            $sourceValues[] = $entity->get($sourceKey);
+            $sourceValues[] = $entity->extract($sourceKeys);
         }
 
         return $sourceValues;
@@ -942,6 +985,24 @@ abstract class Relationship
         }
 
         return $this->inflector->underscore($alias);
+    }
+
+    /**
+     * Copies binding values to the entity holding the foreign key.
+     *
+     * @param Entity $parent The entity providing the binding values.
+     * @param Entity $child The entity holding the foreign key.
+     */
+    protected function setForeignKeyValues(Entity $parent, Entity $child): void
+    {
+        $model = $this->isOwningSide() ? $this->getTarget() : $this->getSource();
+        $values = $this->getForeignKeyValues($parent);
+
+        foreach ($values as $field => $value) {
+            if ($child->get($field) !== $value) {
+                $model->setTemporaryField($child, $field, $value);
+            }
+        }
     }
 
     /**
@@ -988,6 +1049,18 @@ abstract class Relationship
     }
 
     /**
+     * Builds an index key that preserves the type and position of each value.
+     *
+     * @param Entity $entity The entity.
+     * @param string[] $columns The key columns.
+     * @return string The index key.
+     */
+    protected static function indexKey(Entity $entity, array $columns): string
+    {
+        return array_map($entity->get(...), $columns) |> serialize(...);
+    }
+
+    /**
      * Reduce query conditions.
      *
      * @param array<mixed>|Closure|ConditionExpression|string|null ...$conditions The conditions.
@@ -1017,5 +1090,36 @@ abstract class Relationship
         }
 
         return $combined;
+    }
+
+    /**
+     * Validates a relationship key definition.
+     *
+     * @param string|string[] $key The key columns.
+     *
+     * @throws InvalidArgumentException If the key is not a non-empty list of distinct columns.
+     */
+    protected static function validateKey(array|string $key): void
+    {
+        $columns = (array) $key;
+
+        if ($columns === [] || !array_is_list($columns)) {
+            throw new InvalidArgumentException('A relationship key must be a non-empty list of columns.');
+        }
+
+        $validColumns = array_all(
+            $columns,
+            static fn(mixed $column): bool => is_string($column) && $column !== ''
+        );
+
+        if (!$validColumns) {
+            throw new InvalidArgumentException('Relationship key columns must be non-empty strings.');
+        }
+
+        $uniqueCount = array_unique($columns) |> count(...);
+
+        if ($uniqueCount !== count($columns)) {
+            throw new InvalidArgumentException('Relationship key columns must be unique.');
+        }
     }
 }

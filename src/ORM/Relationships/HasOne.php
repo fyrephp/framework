@@ -61,12 +61,7 @@ class HasOne extends Relationship
         }
 
         $target = $this->getTarget();
-        $foreignKey = $this->getForeignKey();
-        $bindingValue = $this->getBindingKey() |> $entity->get(...);
-
-        if ($child->get($foreignKey) !== $bindingValue) {
-            $target->setTemporaryField($child, $foreignKey, $bindingValue);
-        }
+        $this->setForeignKeyValues($entity, $child);
 
         if (!$target->save(
             $child,

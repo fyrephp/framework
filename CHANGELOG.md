@@ -6,12 +6,14 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ### Breaking Changes
 
+- Custom relationship subclasses that override key setters or redeclare key properties must accept `array|string`. Existing single-column relationships still return strings.
 - [URI ports](docs/http/uri.md#reading-and-updating-components) must be between 1 and 65535. Use `withPort(null)` to remove a port.
 - Route attributes and router registration methods now accept `$signed` immediately after `$as`. Update positional calls that pass `$redirect` or `$bindingCallbacks` to use named arguments or insert `null` after `$as`.
 - Route constructors now accept `$alias` and `$signed` before `$bindingCallbacks`. Use `bindingCallbacks:` when passing callbacks directly to a route constructor.
 
 ### Added
 
+- Support [composite relationship keys](docs/orm/relationships.md#composite-relationship-keys) for loading, saving and unlinking associations, including per-parent limits and many-to-many junctions. `make:model` infers these keys from foreign key constraints.
 - Add [database seeders](docs/database/seeders.md) with constructor injection, ordered calls, `make:seeder` and `db:seed`.
 - Add [entity factories](docs/orm/factories.md) with named states, field overrides, nested associations, batch creation and `make:factory`.
 - Allow [fixtures](docs/testing/fixtures.md#use-factories-in-fixtures) to use factories as rows and related records.

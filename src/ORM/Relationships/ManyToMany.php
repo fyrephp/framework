@@ -18,6 +18,8 @@ use Override;
 use Traversable;
 
 use function array_filter;
+use function array_intersect_key;
+use function array_map;
 use function array_merge;
 use function array_values;
 use function assert;
@@ -59,7 +61,10 @@ class ManyToMany extends Relationship
      */
     protected HasMany|null $sourceRelationship = null;
 
-    protected string $targetForeignKey;
+    /**
+     * @var string|string[]
+     */
+    protected array|string $targetForeignKey;
 
     /**
      * @var BelongsTo<TJunction, TTarget>|null
@@ -156,17 +161,13 @@ class ManyToMany extends Relationship
         bool|null $autoFields = null,
         mixed ...$options
     ): Collection {
-        $targetRelationship = $this->getTargetRelationship();
-        $joinProperty = $targetRelationship->getProperty();
-        $targetName = $targetRelationship->getName();
+        $joinProperty = $this->getTargetRelationship()->getProperty();
 
         return $this->getSourceRelationship()
             ->findRelated(
                 $entities,
                 $fields,
-                [
-                    $targetName => $contain ?? [],
-                ],
+                $this->getTargetContain($contain),
                 $join,
                 static::reduceConditions($conditions, $this->conditions),
                 $orderBy ?? (isset($this->sort) ? $this->sort : null),
@@ -250,9 +251,9 @@ class ManyToMany extends Relationship
     /**
      * Returns the target foreign key.
      *
-     * @return string The target foreign key.
+     * @return string|string[] The target foreign key.
      */
-    public function getTargetForeignKey(): string
+    public function getTargetForeignKey(): array|string
     {
         return $this->targetForeignKey ??= $this->modelKey($this->name);
     }
@@ -276,7 +277,7 @@ class ManyToMany extends Relationship
         if ($relationship !== null) {
             if (
                 !($relationship instanceof BelongsTo) ||
-                $relationship->getForeignKey() !== $this->getTargetForeignKey() ||
+                (array) $relationship->getForeignKey() !== (array) $this->getTargetForeignKey() ||
                 $relationship->getTarget() !== $this->getTarget()
             ) {
                 throw new InvalidArgumentException(sprintf(
@@ -346,16 +347,15 @@ class ManyToMany extends Relationship
 
         $strategy ??= $this->getStrategy();
         $junction = $this->getJunction();
-        $bindingKey = $this->getBindingKey();
-        $foreignKey = $this->getForeignKey();
-        $targetRelationship = $this->getTargetRelationship();
-        $joinProperty = $targetRelationship->getProperty();
-        $targetName = $targetRelationship->getName();
+        [$bindingKeys, $foreignKeys] = $this->getKeyColumns();
+        $sourceRelationship = $this->getSourceRelationship();
+        $joinProperty = $this->getTargetRelationship()->getProperty();
 
         if ($fields || !($autoFields ?? true)) {
-            $fields ??= [];
-            $fields = (array) $fields;
-            $fields[] = $junction->aliasField($foreignKey);
+            $fields = [
+                ...(array) $fields,
+                ...array_map($junction->aliasField(...), $foreignKeys),
+            ];
         }
 
         if ($query) {
@@ -366,7 +366,7 @@ class ManyToMany extends Relationship
 
         $newQuery = $junction->find(
             $fields,
-            [$targetName => $contain ?? []],
+            $this->getTargetContain($contain),
             $join,
             static::reduceConditions($conditions, $this->conditions),
             $orderBy ?? (isset($this->sort) ? $this->sort : null),
@@ -382,9 +382,9 @@ class ManyToMany extends Relationship
         );
 
         if ($query && in_array($strategy, ['cte', 'subquery'], true)) {
-            $this->findRelatedSubquery($newQuery, $query, $strategy === 'cte');
+            $sourceRelationship->findRelatedSubquery($newQuery, $query, $strategy === 'cte');
         } else {
-            $this->findRelatedConditions($newQuery, $sourceValues);
+            $sourceRelationship->findRelatedConditions($newQuery, $sourceValues);
         }
 
         if ($callback) {
@@ -398,40 +398,33 @@ class ManyToMany extends Relationship
             $newQuery
                 ->groupLimit(
                     $newQuery->getLimit(),
-                    $junction->aliasField($foreignKey, $newQuery->getAlias()),
+                    ($newQuery->getAlias() |> $sourceRelationship->aliasTargetFields(...)),
                     $newQuery->getOffset()
                 )
                 ->limit(null, 0);
         }
 
-        $allChildren = $newQuery
-            ->getResult()
-            ->map(static function(Entity $child) use ($joinProperty): Entity {
-                $realChild = $child->get($joinProperty);
-                $child->unset($joinProperty);
+        $groups = [];
+        $rows = $newQuery->toArray();
 
-                $realChild->set('_joinData', $child);
-                $realChild->setDirty('_joinData', false);
+        foreach ($rows as $row) {
+            $child = $row->get($joinProperty);
 
-                return $realChild;
-            })
-            ->toArray();
+            assert($child instanceof Entity);
+
+            $row->unset($joinProperty);
+            $child->set('_joinData', $row);
+            $child->setDirty('_joinData', false);
+
+            $key = static::indexKey($row, $foreignKeys);
+            $groups[$key][] = $child;
+        }
 
         foreach ($entities as $entity) {
-            $bindingValue = $entity->get($bindingKey);
-
+            $key = static::indexKey($entity, $bindingKeys);
             $children = [];
-            foreach ($allChildren as $child) {
-                $joinData = $child->get('_joinData');
 
-                assert($joinData instanceof Entity);
-
-                $foreignValue = $joinData->get($foreignKey);
-
-                if ($bindingValue !== $foreignValue) {
-                    continue;
-                }
-
+            foreach ($groups[$key] ?? [] as $child) {
                 $children[] = clone $child;
             }
 
@@ -523,18 +516,31 @@ class ManyToMany extends Relationship
             return false;
         }
 
-        $foreignKey = $this->getForeignKey();
+        $sourceValues = $this->getForeignKeyValues($entity);
         $targetRelationship = $this->getTargetRelationship();
-        $targetBindingKey = $targetRelationship->getBindingKey();
-        $targetForeignKey = $targetRelationship->getForeignKey();
-        $bindingValue = $this->getBindingKey() |> $entity->get(...);
 
         foreach ($relations as $i => $relation) {
             $joinEntity = $joinEntities[$i];
-            $targetBindingValue = $relation->get($targetBindingKey);
+            $targetValues = $targetRelationship->getForeignKeyValues($relation);
 
-            $junction->setTemporaryField($joinEntity, $foreignKey, $bindingValue);
-            $junction->setTemporaryField($joinEntity, $targetForeignKey, $targetBindingValue);
+            // Both keys may include a shared junction column, such as tenant_id.
+            $sharedValues = array_intersect_key($sourceValues, $targetValues);
+
+            foreach ($sharedValues as $field => $value) {
+                if ($targetValues[$field] !== $value) {
+                    throw new InvalidArgumentException(sprintf(
+                        'Conflicting values for junction column `%s`.',
+                        $field
+                    ));
+                }
+            }
+
+            $values = $sourceValues + $targetValues;
+
+            foreach ($values as $field => $value) {
+                $junction->setTemporaryField($joinEntity, $field, $value);
+            }
+
             $target->setTemporaryField($relation, '_joinData', $joinEntity);
 
             if ($clean) {
@@ -558,6 +564,28 @@ class ManyToMany extends Relationship
     }
 
     /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function setBindingKey(array|string $bindingKey): static
+    {
+        $this->sourceRelationship = null;
+
+        return parent::setBindingKey($bindingKey);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function setForeignKey(array|string $foreignKey): static
+    {
+        $this->sourceRelationship = null;
+
+        return parent::setForeignKey($foreignKey);
+    }
+
+    /**
      * Sets the junction Model.
      *
      * @param TJunction $junction The Model representing the junction table.
@@ -566,6 +594,8 @@ class ManyToMany extends Relationship
     public function setJunction(Model $junction): static
     {
         $this->junction = $junction;
+        $this->sourceRelationship = null;
+        $this->targetRelationship = null;
 
         return $this;
     }
@@ -611,11 +641,16 @@ class ManyToMany extends Relationship
     /**
      * Sets the target foreign key.
      *
-     * @param string $targetForeignKey The target foreign key.
+     * @param string|string[] $targetForeignKey The target foreign key.
      * @return static The ManyToMany instance.
+     *
+     * @throws InvalidArgumentException If the key is not a non-empty list of distinct columns.
      */
-    public function setTargetForeignKey(string $targetForeignKey): static
+    public function setTargetForeignKey(array|string $targetForeignKey): static
     {
+        static::validateKey($targetForeignKey);
+
+        $this->targetRelationship = null;
         $this->targetForeignKey = $targetForeignKey;
 
         return $this;
@@ -633,5 +668,22 @@ class ManyToMany extends Relationship
         mixed ...$options
     ): bool {
         return $this->getSourceRelationship()->unlinkAll($entities, $cascade, $events, $conditions, ...$options);
+    }
+
+    /**
+     * Joins the target before applying limits so only matching junction rows count.
+     *
+     * @param array<mixed>|string|null $contain The nested relationships.
+     * @return array<string, mixed> The junction query's contain options.
+     */
+    protected function getTargetContain(array|string|null $contain): array
+    {
+        return [
+            $this->name => [
+                ...(array) $contain,
+                'strategy' => 'join',
+                'type' => 'INNER',
+            ],
+        ];
     }
 }

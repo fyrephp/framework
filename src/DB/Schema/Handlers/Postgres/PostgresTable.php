@@ -5,6 +5,7 @@ namespace Fyre\DB\Schema\Handlers\Postgres;
 
 use Fyre\DB\Expressions\ConditionExpression;
 use Fyre\DB\Expressions\FunctionExpression;
+use Fyre\DB\Expressions\IdentifierExpression;
 use Fyre\DB\Expressions\LiteralExpression;
 use Fyre\DB\Handlers\Postgres\PostgresConnection;
 use Fyre\DB\Query;
@@ -184,8 +185,18 @@ class PostgresTable extends Table
 
         assert($connection instanceof PostgresConnection);
 
+        $position = new FunctionExpression('array_position', [
+            new IdentifierExpression('Constraints.conkey'),
+            new IdentifierExpression('Attributes.attnum'),
+        ]);
+        $referencedPosition = new FunctionExpression('array_position', [
+            new IdentifierExpression('Constraints.confkey'),
+            new IdentifierExpression('Attributes2.attnum'),
+        ]);
+
         $results = $connection->select([
             'name' => 'Constraints.conname',
+            'key_position' => $position,
             'column_name' => 'Attributes.attname',
             'ref_table_name' => static fn(Query $query): FunctionExpression => $query->func()
                 ->cast('Constraints.confrelid', 'regclass'),
@@ -231,19 +242,16 @@ class PostgresTable extends Table
                     'alias' => 'Attributes2',
                     'type' => 'INNER',
                     'conditions' => static fn(Query $query): ConditionExpression => $query->expr()
-                        ->equalFields('Attributes2.attrelid', 'Classes.oid')
-                        ->eq(
-                            'Attributes2.attnum',
-                            new FunctionExpression('ANY', [
-                                $query->identifier('Constraints.confkey'),
-                            ])
-                        ),
+                        ->equalFields('Attributes2.attrelid', 'Constraints.confrelid')
+                        ->equalFields($position, $referencedPosition),
                 ],
+            ])
+            ->where([
+                'Constraints.contype' => 'f',
             ])
             ->orderBy([
                 'Constraints.conname' => 'ASC',
-                'Attributes.attname' => 'ASC',
-                'Attributes2.attnum' => 'DESC',
+                'key_position' => 'ASC',
             ])
             ->execute()
             ->all();
@@ -290,6 +298,10 @@ class PostgresTable extends Table
 
         $results = $connection->select([
             'name' => 'Classes2.relname',
+            'key_position' => static fn(Query $query): FunctionExpression => new FunctionExpression('array_position', [
+                $query->identifier('Indexes.indkey'),
+                $query->identifier('Attributes.attnum'),
+            ]),
             'column_name' => 'Attributes.attname',
             'is_unique' => 'Indexes.indisunique',
             'is_primary' => 'Indexes.indisprimary',
@@ -351,7 +363,7 @@ class PostgresTable extends Table
                 'Indexes.indisprimary' => 'DESC',
                 'Indexes.indisunique' => 'DESC',
                 'Classes.relname' => 'ASC',
-                'Attributes.attnum' => 'ASC',
+                'key_position' => 'ASC',
             ])
             ->execute()
             ->all();

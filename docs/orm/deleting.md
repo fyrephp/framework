@@ -78,8 +78,8 @@ Related records are unlinked or deleted before the parent row, within the same t
 
 For each relationship, the ORM calls `Relationship::unlinkAll()`:
 
-- If the relationship is marked dependent, *or* the relationship foreign key is not nullable, the related records are deleted (via the target model’s `deleteMany()`).
-- Otherwise, the related records are unlinked by setting the foreign key to `null` and saving them.
+- If the relationship is dependent or all foreign key columns are required, the target model deletes the related records with `deleteMany()`.
+- Otherwise, unlinking sets only the nullable foreign key columns to `null` and saves the records. Required columns in a [composite key](relationships.md#composite-relationship-keys) keep their values.
 
 ## Bulk deletes with `deleteAll()`
 

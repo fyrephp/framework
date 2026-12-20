@@ -15,6 +15,7 @@ trait ModelTestTrait
     use CallbacksHasOneTestTrait;
     use CallbacksManyToManyTestTrait;
     use CallbacksTestTrait;
+    use CompositeRelationshipTestTrait;
     use ContainTestTrait;
     use HasManyCallbacksTestTrait;
     use HasManyTestTrait;

@@ -231,6 +231,14 @@ class SqliteTable extends Table
         $foreignKeys = [];
 
         foreach ($tempForeignKeys as $tempForeignKey) {
+            // REFERENCES without a column list uses the parent table's primary key.
+            if ($tempForeignKey['referencedColumns'][0] === null) {
+                $parent = $tempForeignKey['referencedTable'];
+                $tempForeignKey['referencedColumns'] = $this->schema->hasTable($parent) ?
+                    $this->schema->table($parent)->primaryKey() ?? [] :
+                    [];
+            }
+
             $foreignKeyName = $this->name.'_'.implode('_', $tempForeignKey['columns']);
 
             $foreignKeys[$foreignKeyName] = $tempForeignKey;
@@ -261,6 +269,9 @@ class SqliteTable extends Table
             ->where([
                 'Columns.pk',
             ])
+            ->orderBy([
+                'Columns.pk' => 'ASC',
+            ])
             ->execute($binder)
             ->all();
 
@@ -284,7 +295,7 @@ class SqliteTable extends Table
                 'Indexes' => 'PRAGMA_INDEX_LIST('.$p0.')',
             ])
             ->where([
-                'Indexes.name NOT LIKE' => 'sqlite_%',
+                'Indexes.origin !=' => 'pk',
             ])
             ->orderBy([
                 'Indexes.seq' => 'ASC',

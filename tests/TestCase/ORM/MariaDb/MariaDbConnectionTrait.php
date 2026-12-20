@@ -96,6 +96,26 @@ trait MariaDbConnectionTrait
         SQL);
 
         $db->query(<<<'SQL'
+            CREATE TABLE orders (
+                tenant_id INT(10) UNSIGNED NOT NULL,
+                id INT(10) UNSIGNED NOT NULL,
+                name VARCHAR(255) NULL DEFAULT NULL COLLATE 'utf8mb4_unicode_ci',
+                PRIMARY KEY (tenant_id, id)
+            ) COLLATE='utf8mb4_unicode_ci' ENGINE=InnoDB
+        SQL);
+
+        $db->query(<<<'SQL'
+            CREATE TABLE order_items (
+                id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+                tenant_id INT(10) UNSIGNED NOT NULL,
+                order_id INT(10) UNSIGNED NULL,
+                item_id INT(10) UNSIGNED NULL,
+                name VARCHAR(255) NULL DEFAULT NULL COLLATE 'utf8mb4_unicode_ci',
+                PRIMARY KEY (id)
+            ) COLLATE='utf8mb4_unicode_ci' ENGINE=InnoDB
+        SQL);
+
+        $db->query(<<<'SQL'
             CREATE TABLE contains (
                 id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
                 item_id INT(10) UNSIGNED NOT NULL,

@@ -6,6 +6,9 @@ namespace Fyre\DB\Queries\Traits;
 use Fyre\DB\Query;
 use InvalidArgumentException;
 
+use function array_all;
+use function is_string;
+
 /**
  * Adds per-group LIMIT/OFFSET support to queries.
  *
@@ -16,14 +19,14 @@ use InvalidArgumentException;
 trait GroupLimitTrait
 {
     /**
-     * @var array{field: string, limit: int, offset: int}|null
+     * @var array{field: string|string[], limit: int, offset: int}|null
      */
     protected array|null $groupLimit = null;
 
     /**
      * Returns the per-group LIMIT configuration.
      *
-     * @return array{field: string, limit: int, offset: int}|null The per-group LIMIT configuration.
+     * @return array{field: string|string[], limit: int, offset: int}|null The per-group LIMIT configuration.
      */
     public function getGroupLimit(): array|null
     {
@@ -34,13 +37,13 @@ trait GroupLimitTrait
      * Sets the per-group LIMIT and OFFSET clauses.
      *
      * @param int|null $limit The limit, or null to clear the per-group limit.
-     * @param string|null $field The partition field.
+     * @param string|string[]|null $field The partition fields.
      * @param int $offset The offset.
      * @return static The Query instance.
      *
      * @throws InvalidArgumentException If the limit, offset or field is not valid.
      */
-    public function groupLimit(int|null $limit = null, string|null $field = null, int $offset = 0): static
+    public function groupLimit(int|null $limit = null, array|string|null $field = null, int $offset = 0): static
     {
         if ($limit === null) {
             $this->groupLimit = null;
@@ -57,7 +60,12 @@ trait GroupLimitTrait
             throw new InvalidArgumentException('Query group offset must not be negative.');
         }
 
-        if ($field === null || $field === '') {
+        $validFields = array_all(
+            (array) $field,
+            static fn(mixed $column): bool => is_string($column) && $column !== ''
+        );
+
+        if ($field === null || $field === [] || !$validFields) {
             throw new InvalidArgumentException('Query group limit field must not be empty.');
         }
 

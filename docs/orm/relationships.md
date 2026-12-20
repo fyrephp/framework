@@ -15,6 +15,8 @@ Relationships describe how records in different models connect. Define them to l
   - [`HasMany`](#hasmany)
   - [`ManyToMany`](#manytomany)
 - [Common relationship options](#common-relationship-options)
+- [Composite relationship keys](#composite-relationship-keys)
+  - [Many-to-many keys](#many-to-many-keys)
 - [Loading related data with `contain()`](#loading-related-data-with-contain)
   - [Contain shapes](#contain-shapes)
   - [Contain options](#contain-options)
@@ -127,7 +129,7 @@ Use `belongsTo()` when the **source** model stores the foreign key and the relat
 
 - Default strategy: `join` (also supports `select`)
 - Foreign key default: derived from the relationship name (for example, `Users` → `user_id`)
-- Binding key default: the target model’s first primary key column
+- Single-column binding key default: the target model’s first primary key column
 
 Define it using `initialize()`:
 
@@ -165,7 +167,7 @@ Use `hasOne()` when the **target** model stores the foreign key and the related 
 
 - Default strategy: `join` (also supports `select`)
 - Foreign key default: derived from the source model alias (for example, `Users` → `user_id`)
-- Binding key default: the source model’s first primary key column
+- Single-column binding key default: the source model’s first primary key column
 
 Define it using `initialize()`:
 
@@ -203,7 +205,7 @@ Use `hasMany()` when the **target** model stores the foreign key and the related
 
 - Default strategy: `select` (also supports `subquery` and `cte`)
 - Foreign key default: derived from the source model alias (for example, `Users` → `user_id`)
-- Binding key default: the source model’s first primary key column
+- Single-column binding key default: the source model’s first primary key column
 - Save strategies: `append` (default) or `replace`
 
 Define it using `initialize()`:
@@ -244,7 +246,7 @@ Use `manyToMany()` when the source and target are linked through a junction (lin
 
 - Default strategy: `select` (also supports `subquery` and `cte`)
 - Junction model default (`through`): derived from the source model class alias and relationship name
-- Target binding key default: the target model’s first primary key column; configure the junction’s `BelongsTo` relationship to reference another unique column
+- Single-column target binding key default: the target model’s first primary key column; configure the junction’s `BelongsTo` relationship to reference another unique column
 - When loaded, junction row data is attached to each related entity under `_joinData`
 - Save strategies: `append` or `replace` (default)
 
@@ -306,8 +308,8 @@ All relationship types support these common options:
 
 - `classAlias`: Map the relationship name to a different model class alias.
 - `propertyName`: Override the entity property name used to store related data.
-- `foreignKey`: Override the foreign key column name used for linking.
-- `bindingKey`: Override the binding key column name used for linking.
+- `foreignKey`: The column or ordered list of columns referencing the related record.
+- `bindingKey`: The column or ordered list of columns referenced by the foreign key.
 - `strategy`: Set the default loading strategy for this relationship.
 - `joinType`: Set the default join type used when building joins (defaults to `LEFT`).
 - `conditions`: Add default conditions applied when joining or loading this relationship.
@@ -317,6 +319,49 @@ Some relationship types add additional options:
 
 - `HasMany`: `saveStrategy` (`append` or `replace`), `sort`
 - `ManyToMany`: `through`, `targetForeignKey`, `saveStrategy` (`append` or `replace`), `sort`
+
+## Composite relationship keys
+
+When order IDs are unique within a tenant, match each order item using both the tenant and the order ID. For example, `orders` has a primary key of `(tenant_id, id)` and `order_items` references it with `(tenant_id, order_id)`.
+
+```php
+// OrdersModel::initialize()
+$this->hasMany('OrderItems', [
+    'foreignKey' => ['tenant_id', 'order_id'],
+]);
+
+// OrderItemsModel::initialize()
+$this->belongsTo('Orders', [
+    'foreignKey' => ['tenant_id', 'order_id'],
+    'bindingKey' => ['tenant_id', 'id'],
+]);
+```
+
+Columns pair by position. Both lists must have the same length, with distinct, non-empty column names in each list. These options also work with relationship attributes and `hasOne()`.
+
+When `foreignKey` is a list and you omit `bindingKey`, Fyre uses the full primary key in schema order. A string `foreignKey` retains the single-column default. Specify `bindingKey` explicitly to reference a different unique key.
+
+```php
+$order = $Orders->get([1, 42], contain: ['OrderItems']);
+```
+
+This loads only items for order 42 in tenant 1. Loading skips incomplete keys, per-parent limits apply to each complete key, and saving nested items copies both columns. The relationship scopes the association only. Apply the tenant filter separately to the parent query.
+
+### Many-to-many keys
+
+For products identified by `(tenant_id, id)`, use `targetForeignKey` to specify the product columns on the junction.
+
+```php
+$this->manyToMany('Products', [
+    'through' => 'OrderItems',
+    'foreignKey' => ['tenant_id', 'order_id'],
+    'targetForeignKey' => ['tenant_id', 'product_id'],
+]);
+```
+
+Only junction rows with a matching product count towards a per-order limit or offset.
+
+Both sides supply `tenant_id`. If the values disagree, saving raises `InvalidArgumentException` and the transaction rolls back. To reference a different target key, configure `belongsTo('Products', ...)` on the junction with the same foreign key columns in the same order.
 
 ## Loading related data with `contain()`
 
@@ -524,11 +569,7 @@ For nested resource binding that scopes a child entity lookup through a parent r
 
 When you delete an entity with cascading enabled (`delete($entity, $cascade = true, ...)`), the ORM will attempt to unlink rows through owning-side relationships (for example `hasOne`, `hasMany`, `manyToMany`).
 
-Unlink behavior is relationship-aware:
-
-- If the relationship is `dependent`, related rows are deleted.
-- If the relationship is not `dependent` and the foreign key column is nullable, related rows are updated by setting the foreign key to `null`.
-- If the foreign key column is not nullable, related rows are deleted (even if `dependent` is not enabled).
+For `HasOne` and `HasMany`, unlinking deletes related rows if the relationship is `dependent` or all foreign key columns are required. Otherwise, it sets only the nullable foreign key columns to `null`. For example, a required `tenant_id` stays in place when a nullable `order_id` is cleared.
 
 For `ManyToMany`, unlinking removes rows from the junction model/table; it does not delete the target entities.
 

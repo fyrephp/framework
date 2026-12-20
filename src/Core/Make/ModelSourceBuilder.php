@@ -37,15 +37,18 @@ use InvalidArgumentException;
 use Override;
 use ReflectionClass;
 
+use function array_any;
 use function array_column;
 use function array_count_values;
 use function array_diff;
 use function array_map;
+use function array_search;
 use function array_unique;
 use function array_values;
 use function count;
 use function implode;
 use function in_array;
+use function is_array;
 use function is_subclass_of;
 use function method_exists;
 use function natsort;
@@ -65,8 +68,8 @@ use const PHP_EOL;
  * @internal
  *
  * @phpstan-type EnumData array{field: string, className: string, cases: string, values: string[]}
- * @phpstan-type RelationshipData array{type: 'belongsTo'|'hasMany'|'hasOne'|'manyToMany', alias: string, targetModel: string, foreignKey: string[], bindingKey: string[], nullable: bool, options: array<string, string>}
- * @phpstan-type ModelRelationshipData array{type: 'belongsTo'|'hasMany'|'hasOne'|'manyToMany', alias: string, targetModel: string, targetModelClass: string, foreignKey: string[], bindingKey: string[], nullable: bool, options: array<string, string>}
+ * @phpstan-type RelationshipData array{type: 'belongsTo'|'hasMany'|'hasOne'|'manyToMany', alias: string, targetModel: string, foreignKey: string[], bindingKey: string[], nullable: bool, options: array<string, string|string[]>}
+ * @phpstan-type ModelRelationshipData array{type: 'belongsTo'|'hasMany'|'hasOne'|'manyToMany', alias: string, targetModel: string, targetModelClass: string, foreignKey: string[], bindingKey: string[], nullable: bool, options: array<string, string|string[]>}
  * @phpstan-type ValidatorRuleData array{rule: string, options?: array<string, string>}
  */
 class ModelSourceBuilder
@@ -295,22 +298,14 @@ class ModelSourceBuilder
      */
     protected function belongsTo(Table $source, Table $target, array $columns, array $referencedColumns): array|null
     {
-        if (count($columns) !== 1 || count($referencedColumns) !== 1) {
+        $targetAlias = $target->getName() |> $this->modelAlias(...);
+        $options = $this->keyOptions($target, $targetAlias, $columns, $referencedColumns);
+
+        if ($options === null) {
             return null;
         }
 
-        $targetAlias = $target->getName() |> $this->modelAlias(...);
-        $alias = $this->foreignKeyAlias($targetAlias, $columns[0]);
-        $targetPrimary = $target->primaryKey() ?? [];
-        $options = [];
-
-        if ($columns[0] !== $this->modelKey($targetAlias)) {
-            $options['foreignKey'] = $columns[0];
-        }
-
-        if ($referencedColumns[0] !== ($targetPrimary[0] ?? $referencedColumns[0])) {
-            $options['bindingKey'] = $referencedColumns[0];
-        }
+        $alias = $this->foreignKeyAlias($targetAlias, $columns, $referencedColumns);
 
         if ($alias !== $targetAlias) {
             $options['classAlias'] = $targetAlias;
@@ -322,7 +317,10 @@ class ModelSourceBuilder
             'targetModel' => $targetAlias.'Model',
             'foreignKey' => $columns,
             'bindingKey' => $referencedColumns,
-            'nullable' => $source->column($columns[0])->isNullable(),
+            'nullable' => array_any(
+                $columns,
+                static fn(string $column): bool => $source->column($column)->isNullable()
+            ),
             'options' => $options,
         ];
     }
@@ -345,7 +343,9 @@ class ModelSourceBuilder
         $columns = $foreignKey->getColumns();
         $referencedColumns = $foreignKey->getReferencedColumns();
 
-        if (count($columns) !== 1 || count($referencedColumns) !== 1) {
+        $options = $this->keyOptions($source, $sourceAlias, $columns, $referencedColumns);
+
+        if ($options === null) {
             return null;
         }
 
@@ -355,16 +355,6 @@ class ModelSourceBuilder
                 static::columnsMatch($index->getColumns(), $columns)
         );
         $type = $hasUniqueIndex ? static::HAS_ONE : static::HAS_MANY;
-        $sourcePrimary = $source->primaryKey() ?? [];
-        $options = [];
-
-        if ($columns[0] !== $this->modelKey($sourceAlias)) {
-            $options['foreignKey'] = $columns[0];
-        }
-
-        if ($referencedColumns[0] !== ($sourcePrimary[0] ?? $referencedColumns[0])) {
-            $options['bindingKey'] = $referencedColumns[0];
-        }
 
         return [
             'type' => $type,
@@ -372,7 +362,10 @@ class ModelSourceBuilder
             'targetModel' => $targetAlias.'Model',
             'foreignKey' => $columns,
             'bindingKey' => $referencedColumns,
-            'nullable' => $target->column($columns[0])->isNullable(),
+            'nullable' => array_any(
+                $columns,
+                static fn(string $column): bool => $target->column($column)->isNullable()
+            ),
             'options' => $options,
         ];
     }
@@ -424,11 +417,24 @@ class ModelSourceBuilder
      * Builds a role-specific alias from a foreign key.
      *
      * @param string $targetAlias The target model alias.
-     * @param string $foreignKey The foreign key column.
+     * @param string[] $columns The foreign key columns.
+     * @param string[] $referencedColumns The referenced columns.
      * @return string The relationship alias.
      */
-    protected function foreignKeyAlias(string $targetAlias, string $foreignKey): string
+    protected function foreignKeyAlias(string $targetAlias, array $columns, array $referencedColumns): string
     {
+        $foreignKey = $columns[0];
+
+        if (count($columns) > 1) {
+            $index = array_search('id', $referencedColumns, true);
+
+            if ($index === false || $columns[$index] === 'id') {
+                return $targetAlias;
+            }
+
+            $foreignKey = $columns[$index];
+        }
+
         if ($foreignKey === $this->modelKey($targetAlias)) {
             return $targetAlias;
         }
@@ -472,6 +478,35 @@ class ModelSourceBuilder
     }
 
     /**
+     * Builds key options in foreign key constraint order.
+     *
+     * @param Table $parent The referenced table.
+     * @param string $alias The model alias used for the default foreign key.
+     * @param string[] $columns The foreign key columns.
+     * @param string[] $referencedColumns The referenced columns.
+     * @return array<string, string|string[]>|null The options, or null for an incomplete constraint.
+     */
+    protected function keyOptions(Table $parent, string $alias, array $columns, array $referencedColumns): array|null
+    {
+        if ($columns === [] || count($columns) !== count($referencedColumns)) {
+            return null;
+        }
+
+        $composite = count($columns) > 1;
+        $options = [];
+
+        if ($composite || $columns[0] !== $this->modelKey($alias)) {
+            $options['foreignKey'] = $composite ? $columns : $columns[0];
+        }
+
+        if ($referencedColumns !== $parent->primaryKey()) {
+            $options['bindingKey'] = $composite ? $referencedColumns : $referencedColumns[0];
+        }
+
+        return $options;
+    }
+
+    /**
      * Builds a many-to-many relationship through a junction table.
      *
      * @param Table $source The source table.
@@ -488,13 +523,7 @@ class ModelSourceBuilder
         $schema = $source->getSchema();
         $foreignKeys = $junction->foreignKeys();
 
-        if (
-            count($foreignKeys) !== 2 ||
-            !$foreignKeys->every(
-                static fn(ForeignKey $foreignKey): bool => $foreignKey->getColumns() |> count(...) === 1 &&
-                    $foreignKey->getReferencedColumns() |> count(...) === 1
-            )
-        ) {
+        if (count($foreignKeys) !== 2) {
             return null;
         }
 
@@ -512,7 +541,7 @@ class ModelSourceBuilder
                 |> $this->modelKey(...);
             $sourceForeignKey = $foreignKeys->find(
                 static fn(ForeignKey $foreignKey): bool => $foreignKey->getReferencedTable() === $source->getName() &&
-                    $foreignKey->getColumns()[0] === $sourceKey
+                    in_array($sourceKey, $foreignKey->getColumns(), true)
             );
             $targetForeignKey = $foreignKeys->find(
                 static fn(ForeignKey $foreignKey): bool => $foreignKey !== $sourceForeignKey &&
@@ -526,18 +555,22 @@ class ModelSourceBuilder
             return null;
         }
 
-        $junctionColumns = [
-            ...$sourceForeignKey->getColumns(),
-            ...$targetForeignKey->getColumns(),
-        ] |> array_unique(...);
+        $sourceColumns = $sourceForeignKey->getColumns();
+        $targetColumns = $targetForeignKey->getColumns();
 
-        if (count($junctionColumns) !== 2) {
+        // Each side must contribute a column, even when the keys share a tenant.
+        if (
+            array_diff($sourceColumns, $targetColumns) === [] ||
+            array_diff($targetColumns, $sourceColumns) === []
+        ) {
             return null;
         }
 
+        $junctionColumns = [...$sourceColumns, ...$targetColumns] |> array_unique(...);
+
         $hasUniqueConstraint = static::columnsMatch($junction->primaryKey() ?? [], $junctionColumns) ||
             $junction->indexes()->some(
-                fn(Index $index): bool => $index->isUnique() &&
+                static fn(Index $index): bool => $index->isUnique() &&
                     static::columnsMatch($index->getColumns(), $junctionColumns)
             );
 
@@ -548,16 +581,29 @@ class ModelSourceBuilder
         $target = $schema->table($targetName);
         $targetAlias = $targetName === $source->getName() ? $sourceAlias : $this->modelAlias($targetName);
         $junctionAlias = $junction->getName() |> $this->modelAlias(...);
-        $sourceColumns = $sourceForeignKey->getColumns();
+
         $sourceReferencedColumns = $sourceForeignKey->getReferencedColumns();
-        $sourcePrimaryKey = $source->primaryKey()[0] ?? null;
-        $targetColumns = $targetForeignKey->getColumns();
         $targetReferencedColumns = $targetForeignKey->getReferencedColumns();
-        $targetPrimaryKey = $target->primaryKey()[0] ?? null;
+        $sourceOptions = $this->keyOptions($source, $sourceAlias, $sourceColumns, $sourceReferencedColumns);
+
+        if ($sourceOptions === null || count($targetColumns) !== count($targetReferencedColumns)) {
+            return null;
+        }
+
+        if ($targetReferencedColumns !== $target->primaryKey()) {
+            $this->warnings[] = sprintf(
+                'Cannot infer many-to-many relationship through `%s`: configure the target binding key `%s` on the junction relationship manually.',
+                $junction->getName(),
+                implode('`, `', $targetReferencedColumns)
+            );
+
+            return null;
+        }
+
         $alias = $targetAlias;
 
         if ($targetName === $source->getName()) {
-            $alias = $this->foreignKeyAlias($targetAlias, $targetColumns[0])
+            $alias = $this->foreignKeyAlias($targetAlias, $targetColumns, $targetReferencedColumns)
                 |> $this->inflector->pluralize(...);
         }
 
@@ -570,26 +616,12 @@ class ModelSourceBuilder
             $options['through'] = $junctionAlias;
         }
 
-        if ($sourceColumns[0] !== $this->modelKey($sourceAlias)) {
-            $options['foreignKey'] = $sourceColumns[0];
-        }
+        $options += $sourceOptions;
 
-        if ($sourceReferencedColumns[0] !== $sourcePrimaryKey) {
-            $options['bindingKey'] = $sourceReferencedColumns[0];
-        }
-
-        if ($targetColumns[0] !== $this->modelKey($alias)) {
+        if (count($targetColumns) > 1) {
+            $options['targetForeignKey'] = $targetColumns;
+        } else if ($targetColumns[0] !== $this->modelKey($alias)) {
             $options['targetForeignKey'] = $targetColumns[0];
-        }
-
-        if ($targetReferencedColumns[0] !== $targetPrimaryKey) {
-            $this->warnings[] = sprintf(
-                'Cannot infer many-to-many relationship through `%s`: configure the target binding key `%s` on the junction relationship manually.',
-                $junction->getName(),
-                $targetReferencedColumns[0]
-            );
-
-            return null;
         }
 
         if ($alias !== $targetAlias) {
@@ -660,7 +692,8 @@ class ModelSourceBuilder
                 $line .= ', [';
 
                 foreach ($relationship['options'] as $key => $value) {
-                    $line .= PHP_EOL.'    '.var_export($key, true).' => '.var_export($value, true).',';
+                    $formatted = is_array($value) ? static::formatStringArray($value) : var_export($value, true);
+                    $line .= PHP_EOL.'    '.var_export($key, true).' => '.$formatted.',';
                 }
 
                 $line .= PHP_EOL.']';

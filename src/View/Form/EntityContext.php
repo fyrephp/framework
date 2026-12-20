@@ -214,7 +214,8 @@ class EntityContext extends Context
 
         $relationship = static::findRelationship(
             $model,
-            static fn(Relationship $relationship): bool => !$relationship->isOwningSide() && $relationship->getForeignKey() === $field
+            static fn(Relationship $relationship): bool => !$relationship->isOwningSide() &&
+                in_array($field, (array) $relationship->getForeignKey(), true)
         );
 
         if ($relationship) {

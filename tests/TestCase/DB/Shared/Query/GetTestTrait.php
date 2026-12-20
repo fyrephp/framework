@@ -84,6 +84,24 @@ trait GetTestTrait
         );
     }
 
+    public function testGetGroupLimitMultipleFields(): void
+    {
+        $groupLimit = $this->db->select()
+            ->groupLimit(2, ['tenant_id', 'order_id'])
+            ->getGroupLimit();
+
+        $this->assertIsArray($groupLimit);
+
+        $this->assertArraysAreIdentical(
+            [
+                'field' => ['tenant_id', 'order_id'],
+                'limit' => 2,
+                'offset' => 0,
+            ],
+            $groupLimit
+        );
+    }
+
     public function testGetHaving(): void
     {
         $this->assertArraysAreIdentical(

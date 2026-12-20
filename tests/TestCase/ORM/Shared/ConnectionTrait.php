@@ -22,6 +22,8 @@ trait ConnectionTrait
         'contains',
         'composite_items',
         'items',
+        'order_items',
+        'orders',
         'others',
         'timestamps',
         'users',

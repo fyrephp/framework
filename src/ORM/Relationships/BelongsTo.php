@@ -14,8 +14,7 @@ use Traversable;
 /**
  * Defines a belongs-to relationship.
  *
- * The source model stores the foreign key, and the target model provides the binding key
- * (defaults to the first primary key column).
+ * The source model stores the foreign key, and the target model provides the binding key.
  *
  * @template TSource of Model = Model
  * @template TTarget of Model = Model
@@ -37,16 +36,7 @@ class BelongsTo extends Relationship
      * {@inheritDoc}
      */
     #[Override]
-    public function getBindingKey(): string
-    {
-        return $this->bindingKey ??= $this->getTarget()->getPrimaryKey()[0];
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    #[Override]
-    public function getForeignKey(): string
+    public function getForeignKey(): array|string
     {
         return $this->foreignKey ??= $this->modelKey($this->name);
     }
@@ -104,12 +94,7 @@ class BelongsTo extends Relationship
             return false;
         }
 
-        $foreignKey = $this->getForeignKey();
-        $bindingValue = $this->getBindingKey() |> $parent->get(...);
-
-        if ($entity->get($foreignKey) !== $bindingValue) {
-            $this->getSource()->setTemporaryField($entity, $foreignKey, $bindingValue);
-        }
+        $this->setForeignKeyValues($parent, $entity);
 
         return true;
     }

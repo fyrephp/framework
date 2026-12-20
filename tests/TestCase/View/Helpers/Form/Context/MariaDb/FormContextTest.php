@@ -19,6 +19,7 @@ use Fyre\View\HelperRegistry;
 use Fyre\View\TemplateLocator;
 use Override;
 use PHPUnit\Framework\TestCase;
+use Tests\TestCase\View\Helpers\Form\Context\Shared\CompositeRelationshipTestTrait;
 use Tests\TestCase\View\Helpers\Form\Context\Shared\ConnectionTrait;
 
 use function getenv;
@@ -29,6 +30,7 @@ final class FormContextTest extends TestCase
     use BlobTestTrait;
     use BooleanTestTrait;
     use CharTestTrait;
+    use CompositeRelationshipTestTrait;
     use ConnectionTrait;
     use DateTestTrait;
     use DateTimeTestTrait;

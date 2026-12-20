@@ -808,13 +808,11 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
             $data['strategy'] ??= $relationship->getStrategy();
 
             if ($data['strategy'] !== 'join') {
-                if ($relationship->isOwningSide()) {
-                    $bindingKey = $relationship->getBindingKey();
-                    $this->addFields([$bindingKey], $model, $alias);
-                } else {
-                    $foreignKey = $relationship->getForeignKey();
-                    $this->addFields([$foreignKey], $model, $alias);
-                }
+                $keys = $relationship->isOwningSide() ?
+                    $relationship->getBindingKey() :
+                    $relationship->getForeignKey();
+
+                $this->addFields((array) $keys, $model, $alias);
 
                 $this->eagerLoadPaths[] = $pathPrefix.'.'.$name;
 

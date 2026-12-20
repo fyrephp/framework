@@ -134,6 +134,119 @@ final class MakeModelTest extends TestCase
         );
     }
 
+    public function testInferRelationshipsCompositeChildren(): void
+    {
+        $this->db->query(<<<'SQL'
+            CREATE TABLE orders (
+                id INTEGER NOT NULL,
+                tenant_id INTEGER NOT NULL,
+                PRIMARY KEY (tenant_id, id)
+            )
+        SQL);
+        $this->db->query(<<<'SQL'
+            CREATE TABLE order_items (
+                id INTEGER NOT NULL,
+                tenant_id INTEGER NOT NULL,
+                order_id INTEGER NOT NULL,
+                PRIMARY KEY (id),
+                FOREIGN KEY (tenant_id, order_id) REFERENCES orders
+            )
+        SQL);
+        $this->db->query(<<<'SQL'
+            CREATE TABLE receipts (
+                id INTEGER NOT NULL,
+                tenant_id INTEGER NOT NULL,
+                order_id INTEGER NOT NULL,
+                PRIMARY KEY (id),
+                UNIQUE (tenant_id, order_id),
+                FOREIGN KEY (tenant_id, order_id) REFERENCES orders(tenant_id, id)
+            )
+        SQL);
+
+        $relationships = $this->container->use(ModelSourceBuilder::class)->inferRelationships(
+            $this->schema->table('orders'),
+            'Orders'
+        );
+
+        $this->assertArraysAreIdentical(
+            [
+                [
+                    'type' => ModelSourceBuilder::HAS_MANY,
+                    'alias' => 'OrderItems',
+                    'targetModel' => 'OrderItemsModel',
+                    'foreignKey' => ['tenant_id', 'order_id'],
+                    'bindingKey' => ['tenant_id', 'id'],
+                    'nullable' => false,
+                    'options' => [
+                        'foreignKey' => ['tenant_id', 'order_id'],
+                    ],
+                ],
+                [
+                    'type' => ModelSourceBuilder::HAS_ONE,
+                    'alias' => 'Receipts',
+                    'targetModel' => 'ReceiptsModel',
+                    'foreignKey' => ['tenant_id', 'order_id'],
+                    'bindingKey' => ['tenant_id', 'id'],
+                    'nullable' => false,
+                    'options' => [
+                        'foreignKey' => ['tenant_id', 'order_id'],
+                    ],
+                ],
+            ],
+            $relationships
+        );
+    }
+
+    public function testInferRelationshipsCompositeJunction(): void
+    {
+        $this->db->query(<<<'SQL'
+            CREATE TABLE orders (
+                id INTEGER NOT NULL,
+                tenant_id INTEGER NOT NULL,
+                PRIMARY KEY (tenant_id, id)
+            )
+        SQL);
+        $this->db->query(<<<'SQL'
+            CREATE TABLE products (
+                id INTEGER NOT NULL,
+                tenant_id INTEGER NOT NULL,
+                PRIMARY KEY (tenant_id, id)
+            )
+        SQL);
+        $this->db->query(<<<'SQL'
+            CREATE TABLE order_items (
+                tenant_id INTEGER NOT NULL,
+                order_id INTEGER NOT NULL,
+                product_id INTEGER NOT NULL,
+                PRIMARY KEY (tenant_id, order_id, product_id),
+                FOREIGN KEY (tenant_id, order_id) REFERENCES orders(tenant_id, id),
+                FOREIGN KEY (tenant_id, product_id) REFERENCES products(tenant_id, id)
+            )
+        SQL);
+
+        $relationships = $this->container->use(ModelSourceBuilder::class)->inferRelationships(
+            $this->schema->table('orders'),
+            'Orders'
+        );
+
+        $this->assertArraysAreIdentical(
+            [[
+                'type' => ModelSourceBuilder::MANY_TO_MANY,
+                'alias' => 'Products',
+                'targetModel' => 'ProductsModel',
+                'foreignKey' => ['tenant_id', 'order_id'],
+                'bindingKey' => ['tenant_id', 'id'],
+                'nullable' => false,
+                'options' => [
+                    'through' => 'OrderItems',
+                    'foreignKey' => ['tenant_id', 'order_id'],
+                    'targetForeignKey' => ['tenant_id', 'product_id'],
+                ],
+            ]],
+            $relationships
+        );
+    }
+
     public function testInferRelationshipsMultipleJunctionsAliasCollision(): void
     {
         $this->db->query(<<<'SQL'
@@ -336,6 +449,78 @@ final class MakeModelTest extends TestCase
         $this->assertFileExists('tmp/Entities/Example.php');
         $this->assertFileExists('tmp/Fixtures/ExampleFixture.php');
         $this->assertFileExists('tmp/TestCase/ExampleModelTest.php');
+    }
+
+    public function testMakeModelCompositeForeignKey(): void
+    {
+        $this->db->query(<<<'SQL'
+            CREATE TABLE orders (
+                id INTEGER NOT NULL,
+                tenant_id INTEGER NOT NULL,
+                code INTEGER NOT NULL,
+                PRIMARY KEY (tenant_id, id),
+                UNIQUE (tenant_id, code)
+            )
+        SQL);
+        $this->db->query(<<<'SQL'
+            CREATE TABLE order_items (
+                id INTEGER NOT NULL,
+                tenant_id INTEGER NOT NULL,
+                order_code INTEGER,
+                PRIMARY KEY (id),
+                FOREIGN KEY (tenant_id, order_code) REFERENCES orders(tenant_id, code)
+            )
+        SQL);
+
+        $this->assertSame(
+            Command::CODE_SUCCESS,
+            $this->commandRunner->run('make:model', [
+                'OrderItems',
+                'noEntity' => true,
+                'noFields' => true,
+                'noFixture' => true,
+                'noTest' => true,
+            ])
+        );
+
+        $this->assertFileMatchesFormat(
+            Make::loadStub('model', [
+                '{namespace}' => 'Example\Models',
+                '{uses}' => implode(PHP_EOL, [
+                    'use Example\Entities\OrderItem;',
+                    'use Fyre\Form\Validator;',
+                    'use Fyre\ORM\Attributes\BelongsTo;',
+                    'use Fyre\ORM\Model;',
+                    'use Fyre\ORM\Relationships\BelongsTo as BelongsToRelationship;',
+                    'use Fyre\ORM\RuleSet;',
+                    'use Override;',
+                ]),
+                '{docblock}' => implode(PHP_EOL, [
+                    '/**',
+                    ' * @extends Model<OrderItem>',
+                    ' *',
+                    ' * @property BelongsToRelationship<static, OrdersModel> $Orders',
+                    ' */',
+                ]),
+                '{attributes}'.PHP_EOL => implode(PHP_EOL, [
+                    '#[BelongsTo(\'Orders\', [',
+                    '    \'foreignKey\' => [\'tenant_id\', \'order_code\'],',
+                    '    \'bindingKey\' => [\'tenant_id\', \'code\'],',
+                    '])]',
+                    '',
+                ]),
+                '{class}' => 'OrderItemsModel',
+                '{traits}'.PHP_EOL => '',
+                '{properties}'.PHP_EOL => '',
+                '{rules}'.PHP_EOL => implode(PHP_EOL, [
+                    '        $rules->add(RuleSet::existsIn([\'tenant_id\', \'order_code\'], \'Orders\', allowNullableNulls: true, targetFields: [\'tenant_id\', \'code\']));',
+                    '',
+                    '',
+                ]),
+                '{validator}'.PHP_EOL => '',
+            ]),
+            'tmp/Models/OrderItemsModel.php'
+        );
     }
 
     public function testMakeModelConnection(): void
@@ -1214,6 +1399,10 @@ final class MakeModelTest extends TestCase
     protected function tearDown(): void
     {
         try {
+            $this->db->query('DROP TABLE IF EXISTS receipts');
+            $this->db->query('DROP TABLE IF EXISTS order_items');
+            $this->db->query('DROP TABLE IF EXISTS orders');
+            $this->db->query('DROP TABLE IF EXISTS products');
             $this->db->query('DROP TABLE IF EXISTS member_blocks');
             $this->db->query('DROP TABLE IF EXISTS saved_posts');
             $this->db->query('DROP TABLE IF EXISTS members_posts');
@@ -1254,6 +1443,7 @@ final class MakeModelTest extends TestCase
         @unlink('tmp/Models/BlogPostModel.php');
         @unlink('tmp/Models/ExampleModel.php');
         @unlink('tmp/Models/MembersModel.php');
+        @unlink('tmp/Models/OrderItemsModel.php');
         @unlink('tmp/Models/UserModel.php');
         @unlink('tmp/TestCase/BlogPostModelTest.php');
         @unlink('tmp/TestCase/ExampleModelTest.php');

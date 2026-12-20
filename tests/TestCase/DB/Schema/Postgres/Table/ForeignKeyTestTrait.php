@@ -52,6 +52,57 @@ trait ForeignKeyTestTrait
         );
     }
 
+    public function testForeignKeyComposite(): void
+    {
+        $this->db->begin();
+
+        try {
+            $this->db->query(<<<'SQL'
+                CREATE TABLE orders (
+                    id INTEGER NOT NULL,
+                    tenant_id INTEGER NOT NULL,
+                    PRIMARY KEY (tenant_id, id)
+                )
+            SQL);
+
+            $this->db->query(<<<'SQL'
+                CREATE TABLE order_items (
+                    id INTEGER NOT NULL,
+                    order_id INTEGER NOT NULL,
+                    tenant_id INTEGER NOT NULL,
+                    PRIMARY KEY (id),
+                    CONSTRAINT order_items_order FOREIGN KEY (tenant_id, order_id) REFERENCES orders (tenant_id, id)
+                )
+            SQL);
+
+            $primaryKey = $this->schema
+                ->table('orders')
+                ->primaryKey();
+
+            $this->assertIsArray($primaryKey);
+            $this->assertArraysAreIdentical(
+                ['tenant_id', 'id'],
+                $primaryKey
+            );
+
+            $foreignKey = $this->schema
+                ->table('order_items')
+                ->foreignKey('order_items_order');
+
+            $this->assertArraysAreIdentical(
+                ['tenant_id', 'order_id'],
+                $foreignKey->getColumns()
+            );
+
+            $this->assertArraysAreIdentical(
+                ['tenant_id', 'id'],
+                $foreignKey->getReferencedColumns()
+            );
+        } finally {
+            $this->db->rollback();
+        }
+    }
+
     public function testForeignKeyInvalid(): void
     {
         $this->expectException(InvalidArgumentException::class);

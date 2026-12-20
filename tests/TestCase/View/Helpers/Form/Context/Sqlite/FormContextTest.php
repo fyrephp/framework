@@ -19,6 +19,7 @@ use Fyre\View\HelperRegistry;
 use Fyre\View\TemplateLocator;
 use Override;
 use PHPUnit\Framework\TestCase;
+use Tests\TestCase\View\Helpers\Form\Context\Shared\CompositeRelationshipTestTrait;
 use Tests\TestCase\View\Helpers\Form\Context\Shared\ConnectionTrait;
 
 final class FormContextTest extends TestCase
@@ -26,6 +27,7 @@ final class FormContextTest extends TestCase
     use BigIntTestTrait;
     use BlobTestTrait;
     use BooleanTestTrait;
+    use CompositeRelationshipTestTrait;
     use ConnectionTrait;
     use DateTestTrait;
     use DateTimeTestTrait;

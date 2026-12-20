@@ -103,13 +103,9 @@ class HasMany extends Relationship
         );
 
         $target = $this->getTarget();
-        $foreignKey = $this->getForeignKey();
-        $bindingValue = $this->getBindingKey() |> $entity->get(...);
 
         foreach ($children as $child) {
-            if ($child->get($foreignKey) !== $bindingValue) {
-                $target->setTemporaryField($child, $foreignKey, $bindingValue);
-            }
+            $this->setForeignKeyValues($entity, $child);
         }
 
         if ($this->saveStrategy === 'replace') {

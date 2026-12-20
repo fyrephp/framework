@@ -91,6 +91,26 @@ trait SqliteConnectionTrait
         SQL);
 
         $db->query(<<<'SQL'
+            CREATE TABLE orders (
+                tenant_id INTEGER NOT NULL,
+                id INTEGER NOT NULL,
+                name VARCHAR(255) NULL DEFAULT NULL,
+                PRIMARY KEY (tenant_id, id)
+            )
+        SQL);
+
+        $db->query(<<<'SQL'
+            CREATE TABLE order_items (
+                id INTEGER NOT NULL,
+                tenant_id INTEGER NOT NULL,
+                order_id INTEGER NULL,
+                item_id INTEGER NULL,
+                name VARCHAR(255) NULL DEFAULT NULL,
+                PRIMARY KEY (id)
+            )
+        SQL);
+
+        $db->query(<<<'SQL'
             CREATE TABLE contains (
                 id INTEGER NOT NULL,
                 item_id INTEGER NOT NULL,

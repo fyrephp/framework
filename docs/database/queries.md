@@ -342,7 +342,9 @@ Function and other value-expression aliases are supported; subquery aliases are 
 
 ### Per-group limits
 
-Use `groupLimit()` to apply a limit and offset to each distinct value of a field. The query order determines which rows are selected from each group:
+Use `groupLimit()` to apply a limit and offset to each group. Pass a single field or a list of fields. For example, `groupLimit(3, ['OrderItems.tenant_id', 'OrderItems.order_id'])` selects up to three rows per order within each tenant.
+
+The query order determines which rows are selected from each group.
 
 ```php
 $posts = $db
