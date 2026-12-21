@@ -45,6 +45,7 @@ use Traversable;
 
 use function array_all;
 use function array_any;
+use function array_chunk;
 use function array_diff_assoc;
 use function array_filter;
 use function array_find;
@@ -63,11 +64,15 @@ use function count;
 use function ctype_upper;
 use function explode;
 use function get_debug_type;
+use function intdiv;
 use function is_array;
+use function is_int;
 use function is_numeric;
 use function is_string;
 use function iterator_to_array;
+use function max;
 use function preg_replace;
+use function serialize;
 use function sprintf;
 
 use const ARRAY_FILTER_USE_KEY;
@@ -86,6 +91,8 @@ class Model implements EventListenerInterface
     public const READ = 'read';
 
     public const WRITE = 'write';
+
+    protected const PRIMARY_KEY_PARAMETER_LIMIT = 500;
 
     protected string $alias;
 
@@ -127,6 +134,24 @@ class Model implements EventListenerInterface
     protected string $table;
 
     protected Validator $validator;
+
+    /**
+     * Builds an index key from ordered values, matching integer IDs to their string representations.
+     *
+     * @internal
+     *
+     * @param array<mixed> $values The key values.
+     * @return string The index key.
+     */
+    public static function indexKey(array $values): string
+    {
+        return array_values($values)
+            |> array_map(
+                static fn(mixed $value): mixed => is_int($value) ? (string) $value : $value,
+                ?
+            )
+            |> serialize(...);
+    }
 
     /**
      * Merges contain data recursively.
@@ -1879,50 +1904,50 @@ class Model implements EventListenerInterface
             return;
         }
 
-        $entities = array_filter(
-            $entities,
-            static fn(Entity $entity): bool => $entity->isNew() &&
-                array_all($primaryKeys, $entity->hasValue(...))
-        ) |> array_values(...);
+        $values = [];
+        $indexes = [];
 
-        if ($entities === []) {
+        foreach ($entities as $i => $entity) {
+            if (!$entity->isNew() || !array_all($primaryKeys, $entity->hasValue(...))) {
+                continue;
+            }
+
+            $data = $entity->extract($primaryKeys);
+            $index = static::indexKey($data);
+
+            $values[$index] ??= $data;
+            $indexes[$i] = $index;
+        }
+
+        if ($values === []) {
             return;
         }
 
-        $values = array_map(
-            static fn(Entity $entity): array => $entity->extract($primaryKeys),
-            $entities
-        );
+        $parametersPerKey = count($primaryKeys);
+        $keysPerBatch = intdiv(static::PRIMARY_KEY_PARAMETER_LIMIT, $parametersPerKey) |> max(1, ?);
+        $batches = array_chunk($values, $keysPerBatch);
 
-        $aliasedPrimaryKeys = array_map(
-            $this->aliasField(...),
-            $primaryKeys
-        );
+        $fields = array_map($this->aliasField(...), $primaryKeys);
+        $matched = [];
 
-        $matchedValues = $this->find(
-            fields: $aliasedPrimaryKeys,
-            conditions: QueryGenerator::normalizeConditions($aliasedPrimaryKeys, $values),
-            connectionType: static::WRITE,
-            events: false,
-        )
-            ->getResult()
-            ->map(static function(Entity|null $entity) use ($primaryKeys): array {
-                assert($entity instanceof Entity);
+        foreach ($batches as $batch) {
+            $query = $this->find(
+                fields: $fields,
+                conditions: QueryGenerator::normalizeConditions($fields, $batch),
+                connectionType: static::WRITE,
+                events: false
+            );
 
-                return $entity->extract($primaryKeys);
-            })
-            ->toArray();
+            $rows = $query->disableBuffering()->all();
 
-        if ($matchedValues === []) {
-            return;
+            foreach ($rows as $row) {
+                $index = $row->extract($primaryKeys) |> static::indexKey(...);
+                $matched[$index] = true;
+            }
         }
 
-        foreach ($values as $i => $data) {
-            if (array_any(
-                $matchedValues,
-                static fn(array $matchedValue): bool => count($data) === count($matchedValue) &&
-                    array_diff_assoc($data, $matchedValue) === []
-            )) {
+        foreach ($indexes as $i => $index) {
+            if (isset($matched[$index])) {
                 $entities[$i]->setNew(false);
             }
         }

@@ -258,6 +258,29 @@ trait MorphManyTestTrait
         $relationship->getInverse();
     }
 
+    public function testMorphManyLoadRelatedStringKey(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Items->morphMany('Notes', ['inverse' => 'Subject']);
+
+        $Notes->insertQuery()
+            ->values([['id' => 42, 'subject_type' => 'item', 'subject_id' => 1]])
+            ->execute();
+
+        $item = $Items->newEntity(['id' => '1', 'name' => 'Item'], parse: false);
+
+        $Items->Notes->loadRelated([$item]);
+
+        $this->assertCount(1, $item->get('notes'));
+
+        $this->assertSame(
+            42,
+            $item->get('notes')[0]->get('id')
+        );
+    }
+
     #[DataProvider('morphOwnershipProvider')]
     public function testMorphManyOwnershipQueries(bool $updateChildren, int $expected): void
     {
@@ -301,6 +324,31 @@ trait MorphManyTestTrait
         );
 
         $this->assertSame($expected, $queries);
+    }
+
+    public function testMorphManySaveExistingChildWithStringKey(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Items->morphMany('Notes', ['inverse' => 'Subject']);
+
+        $Notes->insertQuery()
+            ->values([['id' => 42, 'subject_type' => 'item', 'subject_id' => 1]])
+            ->execute();
+
+        $item = $Items->newEntity(['id' => 1, 'name' => 'Item']);
+        $note = $Notes->newEntity(['id' => '42', 'name' => 'Updated'], parse: false);
+        $item->set('notes', [$note]);
+
+        $this->assertTrue(
+            $Items->save($item)
+        );
+
+        $this->assertSame(
+            'Updated',
+            $Notes->get(42)->get('name')
+        );
     }
 
     public function testMorphManySoftDeleteAndRestore(): void

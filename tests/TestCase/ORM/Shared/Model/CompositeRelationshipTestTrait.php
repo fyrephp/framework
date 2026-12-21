@@ -71,8 +71,10 @@ trait CompositeRelationshipTestTrait
     {
         $OrderItems = $this->modelRegistry->use('OrderItems');
 
-        $items = array_fill(0, 1000, ['tenant_id' => 1, 'order_id' => 42])
-            |> $OrderItems->newEntities(...);
+        $items = $OrderItems->newEntities([
+            ...array_fill(0, 1000, ['tenant_id' => 1, 'order_id' => 42]),
+            ['tenant_id' => '1', 'order_id' => '42'],
+        ], parse: false);
 
         $OrderItems->Orders->loadRelated($items, callback: function(SelectQuery $query): SelectQuery {
             $this->assertStringNotContainsString(' OR ', $query->sql());
@@ -527,6 +529,38 @@ trait CompositeRelationshipTestTrait
         $this->assertArraysAreIdentical(
             ['Keyboard'],
             $products->extract('name')->toList()
+        );
+    }
+
+    public function testCompositeManyToManyLoadRelatedStringKeys(): void
+    {
+        $Orders = $this->modelRegistry->use('Orders');
+        $orders = $Orders->newEntities(static::ORDERS_WITH_PRODUCTS);
+
+        $this->assertTrue(
+            $Orders->saveMany($orders)
+        );
+
+        $orders = $Orders->newEntities([
+            ['id' => '42', 'tenant_id' => '2'],
+            ['id' => 42, 'tenant_id' => '1'],
+        ], parse: false);
+
+        $Orders->Products->loadRelated($orders);
+
+        $this->assertArraysAreIdentical(
+            ['Mouse', 'Keyboard'],
+            array_map(
+                static fn(Entity $order): string => $order->get('products')[0]->get('name'),
+                $orders
+            )
+        );
+
+        $joinData = $orders[0]->get('products')[0]->get('_joinData');
+
+        $this->assertArraysAreIdentical(
+            ['tenant_id' => 2, 'order_id' => 42, 'item_id' => 7],
+            $joinData->extract(['tenant_id', 'order_id', 'item_id'])
         );
     }
 

@@ -28,7 +28,6 @@ use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_string;
-use function serialize;
 use function sprintf;
 
 /**
@@ -552,12 +551,12 @@ abstract class Relationship
                 continue;
             }
 
-            $key = static::indexKey($child, $targetKeys);
+            $key = $child->extract($targetKeys) |> Model::indexKey(...);
             $groups[$key][] = $child;
         }
 
         foreach ($entities as $entity) {
-            $key = static::indexKey($entity, $sourceKeys);
+            $key = $entity->extract($sourceKeys) |> Model::indexKey(...);
             $matches = $groups[$key] ?? [];
 
             $entity->set($property, $hasMultiple ? $matches : array_first($matches));
@@ -992,7 +991,8 @@ abstract class Relationship
             }
 
             $values = $entity->extract($sourceKeys);
-            $sourceValues[serialize($values)] = $values;
+            $index = Model::indexKey($values);
+            $sourceValues[$index] ??= $values;
         }
 
         return array_values($sourceValues);
@@ -1098,18 +1098,6 @@ abstract class Relationship
         $conditions = QueryGenerator::normalizeConditions($primaryKeys, $preserveValues);
 
         return new ConditionExpression()->not($conditions);
-    }
-
-    /**
-     * Builds an index key that preserves the type and position of each value.
-     *
-     * @param Entity $entity The entity.
-     * @param string[] $columns The key columns.
-     * @return string The index key.
-     */
-    protected static function indexKey(Entity $entity, array $columns): string
-    {
-        return array_map($entity->get(...), $columns) |> serialize(...);
     }
 
     /**

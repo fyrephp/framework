@@ -337,6 +337,50 @@ trait MorphToTestTrait
         );
     }
 
+    public function testMorphToOwnershipChecksRepeatedKeys(): void
+    {
+        $this->expectException(OrmException::class);
+        $this->expectExceptionMessageIs('Conflicting values for the morph reference.');
+
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Notes->insertQuery()
+            ->values([['id' => 42, 'subject_type' => 'item', 'subject_id' => 1]])
+            ->execute();
+
+        $Notes->Subject->checkOwnership([
+            [
+                'entity' => $Notes->newEntity(['id' => 42]),
+                'values' => ['subject_type' => 'item', 'subject_id' => 1],
+            ],
+            [
+                'entity' => $Notes->newEntity(['id' => '42'], parse: false),
+                'values' => ['subject_type' => 'post', 'subject_id' => 1],
+            ],
+        ]);
+    }
+
+    public function testMorphToOwnershipRejectsUnmatchedRow(): void
+    {
+        $this->expectException(OrmException::class);
+        $this->expectExceptionMessageIs('Unable to match the stored row to a morph reference.');
+
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Notes->insertQuery()
+            ->values([['id' => 42, 'subject_type' => 'item', 'subject_id' => 1]])
+            ->execute();
+
+        $note = $Notes->newEntity(['id' => '042'], parse: false);
+
+        $Notes->Subject->checkOwnership([
+            [
+                'entity' => $note,
+                'values' => ['subject_type' => 'item', 'subject_id' => 1],
+            ],
+        ]);
+    }
+
     public function testMorphToReassignParent(): void
     {
         $Notes = $this->modelRegistry->use('Notes');

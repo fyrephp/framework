@@ -483,6 +483,8 @@ $this->belongsTo('Orders', [
 
 Columns pair by position. Both lists must have the same length, with distinct, non-empty column names in each list. These options also work with relationship attributes and `hasOne()`.
 
+When matching related rows in memory, the ORM treats an integer and its string representation as the same key. For example, `[1, 42]` matches `['1', '42']`. Leading zeros remain significant, so `'042'` is distinct from `42`. The same comparison applies to [primary key existence checks](saving.md#saving-many-entities).
+
 When `foreignKey` is a list and you omit `bindingKey`, Fyre uses the full primary key in schema order. A string `foreignKey` retains the single-column default. Specify `bindingKey` explicitly to reference a different unique key.
 
 ```php

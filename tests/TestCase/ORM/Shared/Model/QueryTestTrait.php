@@ -9,6 +9,7 @@ use Fyre\Event\Event;
 use Fyre\ORM\Entity;
 use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Exceptions\PersistenceFailedException;
+use Fyre\ORM\Model;
 use Generator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
@@ -18,9 +19,29 @@ use Tests\Mock\Entities\User;
 
 use function array_map;
 use function range;
+use function str_contains;
 
 trait QueryTestTrait
 {
+    /**
+     * @return array<string, array{array<mixed>, array<mixed>, bool}>
+     */
+    public static function indexKeyProvider(): array
+    {
+        return [
+            'integer string' => [[1], ['1'], true],
+            'leading zero' => [[1], ['01'], false],
+            'boolean' => [[1], [true], false],
+            'float' => [[1], [1.0], false],
+            'null' => [[null], [''], false],
+            'case' => [['ABC'], ['abc'], false],
+            'composite' => [[1, 2], ['1', '2'], true],
+            'column order' => [[1, 2], [2, 1], false],
+            'component boundaries' => [[1, 23], [12, 3], false],
+            'column names' => [['id' => 1], ['user_id' => 1], true],
+        ];
+    }
+
     /**
      * @return array<string, array{string}>
      */
@@ -811,6 +832,19 @@ trait QueryTestTrait
         );
     }
 
+    /**
+     * @param array<mixed> $left
+     * @param array<mixed> $right
+     */
+    #[DataProvider('indexKeyProvider')]
+    public function testIndexKey(array $left, array $right, bool $expected): void
+    {
+        $this->assertSame(
+            $expected,
+            Model::indexKey($left) === Model::indexKey($right)
+        );
+    }
+
     public function testInsert(): void
     {
         $Items = $this->modelRegistry->use('Items');
@@ -1155,6 +1189,83 @@ trait QueryTestTrait
 
         $this->assertTrue(
             $Items->exists(['name' => 'New'])
+        );
+    }
+
+    public function testSaveManyChecksCompositeKeysInBatches(): void
+    {
+        $CompositeItems = $this->modelRegistry->use('CompositeItems');
+
+        $CompositeItems->insertQuery()
+            ->values([
+                ['tenant_id' => 1, 'id' => 42, 'name' => 'First'],
+                ['tenant_id' => 251, 'id' => 42, 'name' => 'Last'],
+            ])
+            ->execute();
+
+        $items = range(1, 251)
+            |> array_map(static fn(int $tenantId): array => [
+                'id' => 42,
+                'tenant_id' => $tenantId,
+                'name' => 'Updated',
+            ], ?)
+            |> $CompositeItems->newEntities(...);
+
+        $items[] = $CompositeItems->newEntity([
+            'tenant_id' => 1,
+            'id' => 42,
+            'name' => 'Repeated',
+        ]);
+
+        $queries = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$queries): void {
+            if (str_contains($sql, 'CompositeItems__tenant_id')) {
+                $queries++;
+            }
+        });
+
+        $this->assertTrue(
+            $CompositeItems->saveMany($items)
+        );
+
+        $this->assertSame(2, $queries);
+
+        $this->assertSame(
+            250,
+            $CompositeItems->find(conditions: ['name' => 'Updated'])->count()
+        );
+
+        $this->assertSame(
+            'Repeated',
+            $CompositeItems->get([1, 42])->get('name')
+        );
+    }
+
+    public function testSaveManyChecksRepeatedPrimaryKeys(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $Items->insertQuery()
+            ->values([['id' => 1, 'name' => 'Existing']])
+            ->execute();
+
+        $items = $Items->newEntities([
+            ['id' => '1', 'name' => 'First'],
+            ['id' => 2, 'name' => 'New'],
+            ['id' => 1, 'name' => 'Last'],
+        ], parse: false);
+
+        $this->assertTrue(
+            $Items->saveMany($items)
+        );
+
+        $this->assertSame(
+            ['Last', 'New'],
+            $Items->find(orderBy: ['id' => 'ASC'])
+                ->all()
+                ->map(static fn(Item $item): string => $item->name)
+                ->toArray()
         );
     }
 

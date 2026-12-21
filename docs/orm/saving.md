@@ -137,6 +137,7 @@ Important behaviors:
 - Entities that are neither new nor dirty are filtered out before saving.
 - If the filtered list is empty, `saveMany()` returns `true`.
 - If any remaining entity or nested entity has errors, `saveMany()` returns `false`.
+- With `checkExists` enabled, the ORM looks up distinct, complete primary keys for new entities in batches on the write connection. It still saves each entity in input order, including repeated keys.
 - Any failure rolls back all changes.
 
 ```php

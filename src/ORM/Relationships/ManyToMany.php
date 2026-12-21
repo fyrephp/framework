@@ -402,12 +402,12 @@ class ManyToMany extends Relationship
             $child->set('_joinData', $row);
             $child->setDirty('_joinData', false);
 
-            $key = static::indexKey($row, $foreignKeys);
+            $key = $row->extract($foreignKeys) |> Model::indexKey(...);
             $groups[$key][] = $child;
         }
 
         foreach ($entities as $entity) {
-            $key = static::indexKey($entity, $bindingKeys);
+            $key = $entity->extract($bindingKeys) |> Model::indexKey(...);
             $children = [];
 
             foreach ($groups[$key] ?? [] as $child) {

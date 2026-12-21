@@ -136,6 +136,8 @@ class MorphTo extends Relationship
      * @internal
      *
      * @param array<array{entity: Entity, values: array<string, mixed>}> $references The rows and their expected keys.
+     *
+     * @throws OrmException If a stored row cannot be matched or has conflicting reference values.
      */
     public function checkOwnership(array $references): void
     {
@@ -160,8 +162,10 @@ class MorphTo extends Relationship
                 continue;
             }
 
-            $index = static::indexKey($entity, $keys);
-            $pending[$index]['key'] ??= $entity->extract($keys);
+            $key = $entity->extract($keys);
+            $index = Model::indexKey($key);
+
+            $pending[$index]['key'] ??= $key;
             $pending[$index]['references'][] = $values;
         }
 
@@ -181,7 +185,11 @@ class MorphTo extends Relationship
         )->all();
 
         foreach ($rows as $row) {
-            $index = static::indexKey($row, $keys);
+            $index = $row->extract($keys) |> Model::indexKey(...);
+
+            if (!isset($pending[$index])) {
+                throw new OrmException('Unable to match the stored row to a morph reference.');
+            }
 
             foreach ($pending[$index]['references'] as $values) {
                 $this->checkReference($row, $values);
