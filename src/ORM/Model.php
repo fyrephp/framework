@@ -974,6 +974,41 @@ class Model implements EventListenerInterface
     }
 
     /**
+     * Builds a clean Entity from a parsed database row.
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $data The parsed data.
+     * @return TEntity The Entity.
+     */
+    public function hydrateEntity(array $data): Entity
+    {
+        if (static::class === self::class && $this->getEntityClass() === Entity::class) {
+            /** @var TEntity $entity */
+            $entity = $this->container->build(Entity::class, [
+                'data' => $data,
+                'modelAlias' => $this->getAlias(),
+                'new' => false,
+                'guard' => false,
+                'mutate' => false,
+                'clean' => true,
+            ]);
+
+            return $entity;
+        }
+
+        return $this->newEntity(
+            $data,
+            guard: false,
+            mutate: false,
+            parse: false,
+            validate: false,
+            clean: true,
+            new: false
+        );
+    }
+
+    /**
      * Initializes the Model.
      */
     public function initialize(): void {}

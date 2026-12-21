@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tests\TestCase\ORM\Shared;
 
 use Fyre\Core\Traits\MacroTrait;
+use Fyre\ORM\EntityLocator;
 use Fyre\ORM\Result;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Mock\Entities\Item;
@@ -260,6 +261,39 @@ trait ResultTestTrait
         );
     }
 
+    public function testResultHydratesDefaultEntity(): void
+    {
+        $Products = $this->modelRegistry->use('Products', 'CompositeItems');
+
+        $Products->insertQuery()
+            ->values([['tenant_id' => 1, 'id' => 7, 'name' => 'Keyboard']])
+            ->execute();
+
+        $product = $Products->get([1, 7]);
+
+        $this->assertSame('Products', $product->getModelAlias());
+        $this->assertFalse($product->isNew());
+        $this->assertFalse($product->isDirty());
+
+        $this->assertArraysAreIdentical(
+            ['tenant_id', 'id', 'name'],
+            $product->getOriginalFields()
+        );
+
+        $this->assertSame(
+            '{"tenant_id":1,"id":7,"name":"Keyboard"}',
+            json_encode($product)
+        );
+
+        $product->set('name', 'Mouse');
+
+        $this->assertTrue($product->isDirty('name'));
+        $this->assertSame('Keyboard', $product->getOriginal('name'));
+
+        $this->assertTrue($Products->save($product));
+        $this->assertSame('Mouse', $Products->get([1, 7])->get('name'));
+    }
+
     public function testResultHydratesEnum(): void
     {
         $Items = $this->modelRegistry->use('Items');
@@ -305,6 +339,53 @@ trait ResultTestTrait
         $this->assertNull(
             $item->name
         );
+    }
+
+    public function testResultHydratesJoinedAndMatchingEntities(): void
+    {
+        $Children = $this->modelRegistry->use('CascadeChildren');
+        $Children->belongsTo('CascadeParents');
+
+        $this->db->query('INSERT INTO cascade_parents (id) VALUES (1)');
+        $this->db->query('INSERT INTO cascade_children (id, cascade_parent_id) VALUES (2, 1)');
+
+        $child = $Children->get(2, contain: 'CascadeParents');
+        $parent = $child->get('cascade_parent');
+
+        $this->assertSame('CascadeParents', $parent->getModelAlias());
+        $this->assertSame(1, $parent->get('id'));
+        $this->assertFalse($parent->isNew());
+        $this->assertFalse($parent->isDirty());
+
+        $child = $Children->find()
+            ->matching('CascadeParents')
+            ->first();
+
+        $match = $child->get('_matchingData')['CascadeParents'];
+
+        $this->assertSame('CascadeParents', $match->getModelAlias());
+        $this->assertSame(1, $match->get('id'));
+        $this->assertFalse($match->isNew());
+        $this->assertFalse($match->isDirty());
+    }
+
+    public function testResultHydratesMappedEntity(): void
+    {
+        $this->container->use(EntityLocator::class)->map('CompositeItems', Item::class);
+
+        $CompositeItems = $this->modelRegistry->use('CompositeItems');
+
+        $CompositeItems->insertQuery()
+            ->values([['tenant_id' => 1, 'id' => 7, 'name' => 'Keyboard']])
+            ->execute();
+
+        $item = $CompositeItems->get([1, 7]);
+
+        $this->assertInstanceOf(Item::class, $item);
+        $this->assertSame('CompositeItems', $item->getModelAlias());
+        $this->assertSame('Keyboard', $item->name);
+        $this->assertFalse($item->isNew());
+        $this->assertFalse($item->isDirty());
     }
 
     public function testResultHydratesUnitEnum(): void

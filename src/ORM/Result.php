@@ -47,15 +47,6 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
         __call as protected callMacro;
     }
 
-    protected const ENTITY_OPTIONS = [
-        'guard' => false,
-        'mutate' => false,
-        'parse' => false,
-        'validate' => false,
-        'clean' => true,
-        'new' => false,
-    ];
-
     /**
      * @var array<string, array<string, mixed>>
      */
@@ -287,11 +278,11 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
 
         foreach ($matching as $name => $relationship) {
             $data['_matchingData'][$name] = $relationship->getTarget()
-                ->newEntity($data['_matchingData'][$name] ?? [], ...static::ENTITY_OPTIONS);
+                ->hydrateEntity($data['_matchingData'][$name] ?? []);
         }
 
         /** @var TEntity $entity */
-        $entity = $this->query->getModel()->newEntity($data, ...static::ENTITY_OPTIONS);
+        $entity = $this->query->getModel()->hydrateEntity($data);
 
         return $entity;
     }
@@ -412,7 +403,7 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
             if (!array_any($pointer, static fn(mixed $value): bool => $value !== null && $value !== [])) {
                 $pointer = null;
             } else {
-                $pointer = $alias['model']->newEntity($pointer, ...static::ENTITY_OPTIONS);
+                $pointer = $alias['model']->hydrateEntity($pointer);
             }
         }
 
