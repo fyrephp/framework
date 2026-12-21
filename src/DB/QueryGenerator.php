@@ -39,9 +39,11 @@ use function array_values;
 use function assert;
 use function count;
 use function filter_var;
+use function gettype;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_int;
 use function is_numeric;
 use function is_string;
 use function preg_match;
@@ -116,50 +118,17 @@ abstract class QueryGenerator
         }
 
         if (count($allValues) === 1) {
-            return static::combineConditions($fields, array_first($allValues));
+            return array_first($allValues) |> static::combineConditions($fields, ?);
         }
 
-        if (count($fields) > 1) {
-            $conditions = new ConditionExpression('OR');
-
-            foreach ($allValues as $values) {
-                static::combineConditions($fields, $values) |> $conditions->add(...);
-            }
-
-            return $conditions;
+        if (count($fields) === 1) {
+            return array_first($fields) |> static::normalizeColumnConditions(?, $allValues);
         }
-
-        $hasNull = false;
-        $values = [];
-
-        foreach ($allValues as $row) {
-            if (count($row) !== 1) {
-                throw new InvalidArgumentException('Condition fields and values must contain the same number of elements.');
-            }
-
-            $value = array_first($row);
-
-            if ($value === null) {
-                $hasNull = true;
-            } else if (!in_array($value, $values, true)) {
-                $values[] = $value;
-            }
-        }
-
-        $valueCount = count($values);
-
-        $field = array_first($fields);
 
         $conditions = new ConditionExpression('OR');
 
-        if ($valueCount === 1) {
-            $conditions->eq($field, array_first($values));
-        } else if ($valueCount > 1) {
-            $conditions->in($field, $values);
-        }
-
-        if ($hasNull) {
-            $conditions->isNull($field);
+        foreach ($allValues as $values) {
+            static::combineConditions($fields, $values) |> $conditions->add(...);
         }
 
         return $conditions;
@@ -1639,5 +1608,66 @@ abstract class QueryGenerator
         }
 
         return ' /*+ '.implode(' ', $hints).' */';
+    }
+
+    /**
+     * Normalizes conditions for a single column.
+     *
+     * @param string $field The field.
+     * @param array<array<mixed>> $allValues The values.
+     * @return ConditionExpression The normalized conditions.
+     *
+     * @throws InvalidArgumentException If a row does not contain exactly one value.
+     */
+    protected static function normalizeColumnConditions(string $field, array $allValues): ConditionExpression
+    {
+        $hasNull = false;
+        $seen = [];
+        $values = [];
+
+        foreach ($allValues as $row) {
+            if (count($row) !== 1) {
+                throw new InvalidArgumentException('Condition fields and values must contain the same number of elements.');
+            }
+
+            $value = array_first($row);
+
+            if ($value === null) {
+                $hasNull = true;
+
+                continue;
+            }
+
+            if (is_int($value) || is_string($value)) {
+                // PHP converts numeric string array keys to integers.
+                $type = gettype($value);
+
+                if (isset($seen[$type][$value])) {
+                    continue;
+                }
+
+                $seen[$type][$value] = true;
+            } else if (in_array($value, $values, true)) {
+                continue;
+            }
+
+            $values[] = $value;
+        }
+
+        $valueCount = count($values);
+
+        $conditions = new ConditionExpression('OR');
+
+        if ($valueCount === 1) {
+            $conditions->eq($field, array_first($values));
+        } else if ($valueCount > 1) {
+            $conditions->in($field, $values);
+        }
+
+        if ($hasNull) {
+            $conditions->isNull($field);
+        }
+
+        return $conditions;
     }
 }
