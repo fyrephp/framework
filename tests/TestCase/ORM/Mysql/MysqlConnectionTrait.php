@@ -79,6 +79,24 @@ trait MysqlConnectionTrait
         SQL);
 
         $db->query(<<<'SQL'
+            CREATE TABLE categories (
+                id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+                parent_id INT(10) UNSIGNED NULL,
+                name VARCHAR(255) NULL DEFAULT NULL COLLATE 'utf8mb4_unicode_ci',
+                deleted DATETIME NULL DEFAULT NULL,
+                PRIMARY KEY (id)
+            ) COLLATE='utf8mb4_unicode_ci' ENGINE=InnoDB
+        SQL);
+
+        $db->query(<<<'SQL'
+            CREATE TABLE folders (
+                code VARCHAR(64) NOT NULL,
+                parent_code VARCHAR(64) NULL,
+                PRIMARY KEY (code)
+            ) COLLATE='utf8mb4_unicode_ci' ENGINE=InnoDB
+        SQL);
+
+        $db->query(<<<'SQL'
             CREATE TABLE items (
                 id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
                 name VARCHAR(255) NULL DEFAULT NULL COLLATE 'utf8mb4_unicode_ci',

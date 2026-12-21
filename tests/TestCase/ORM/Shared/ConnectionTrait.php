@@ -19,8 +19,10 @@ trait ConnectionTrait
     protected const TABLES = [
         'cascade_children',
         'cascade_parents',
+        'categories',
         'contains',
         'composite_items',
+        'folders',
         'items',
         'order_items',
         'orders',

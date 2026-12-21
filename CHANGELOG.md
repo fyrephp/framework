@@ -17,6 +17,7 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ### Added
 
+- Traverse parent and child hierarchies with [`TreeTrait`](docs/orm/traits.md#treetrait) and reject cycles when saving a new parent.
 - Run [plugin migrations](docs/database/migrations.md#plugin-migrations) independently with `--plugin` or include them with `--all`.
 - Register [plugins](docs/core/plugins.md) with `Engine::addPlugin()` to share package services, commands, migrations and templates. Mount routes explicitly with `Router::plugin()`.
 - Use named paths for [templates](docs/view/templates.md#template-paths-and-lookup) and [translations](docs/core/lang.md#named-paths). Changing language paths clears cached messages.
@@ -38,6 +39,7 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ### Fixed
 
+- Generate valid SQLite queries for `union()`, `unionAll()`, `except()` and `intersect()`.
 - Reject invalid HTTP reason phrases, request targets and URI-derived `Host` headers, including values supplied by third-party PSR-7 implementations.
 - Report invalid incoming hosts and ports as `BadRequestException` when creating a server request from PHP globals.
 - Preserve the query string `0` and use `/` for empty paths when generating request targets.

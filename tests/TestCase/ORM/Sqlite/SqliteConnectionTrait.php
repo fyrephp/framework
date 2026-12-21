@@ -74,6 +74,24 @@ trait SqliteConnectionTrait
         SQL);
 
         $db->query(<<<'SQL'
+            CREATE TABLE categories (
+                id INTEGER NOT NULL,
+                parent_id INTEGER NULL,
+                name VARCHAR(255) NULL DEFAULT NULL,
+                deleted DATETIME NULL DEFAULT NULL,
+                PRIMARY KEY (id)
+            )
+        SQL);
+
+        $db->query(<<<'SQL'
+            CREATE TABLE folders (
+                code VARCHAR(64) NOT NULL,
+                parent_code VARCHAR(64) NULL,
+                PRIMARY KEY (code)
+            )
+        SQL);
+
+        $db->query(<<<'SQL'
             CREATE TABLE items (
                 id INTEGER NOT NULL,
                 name VARCHAR(255) NULL DEFAULT NULL,

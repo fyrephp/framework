@@ -12,10 +12,10 @@ trait UnionAllTestTrait
     public function testUnionAll(): void
     {
         $this->assertSame(
-            '(SELECT * FROM "test") UNION ALL (SELECT * FROM test2)',
+            'SELECT * FROM "test" UNION ALL SELECT * FROM test2',
             $this->db->select()
                 ->from('test')
-                ->unionAll('(SELECT * FROM test2)')
+                ->unionAll('SELECT * FROM test2')
                 ->sql()
         );
     }
@@ -26,7 +26,7 @@ trait UnionAllTestTrait
             ->from('test2');
 
         $this->assertSame(
-            '(SELECT * FROM "test") UNION ALL (SELECT * FROM "test2")',
+            'SELECT * FROM "test" UNION ALL SELECT * FROM "test2"',
             $this->db->select()
                 ->from('test')
                 ->unionAll(static fn(): SelectQuery => $query)
@@ -37,11 +37,11 @@ trait UnionAllTestTrait
     public function testUnionAllLiteral(): void
     {
         $this->assertSame(
-            '(SELECT * FROM "test") UNION ALL (SELECT * FROM test2)',
+            'SELECT * FROM "test" UNION ALL SELECT * FROM test2',
             $this->db->select()
                 ->from('test')
                 ->unionAll(static function(Query $query): LiteralExpression {
-                    return $query->literal('(SELECT * FROM test2)');
+                    return $query->literal('SELECT * FROM test2');
                 })
                 ->sql()
         );
@@ -50,11 +50,11 @@ trait UnionAllTestTrait
     public function testUnionAllMerge(): void
     {
         $this->assertSame(
-            '(SELECT * FROM "test") UNION ALL (SELECT * FROM test2) UNION ALL (SELECT * FROM test3)',
+            'SELECT * FROM "test" UNION ALL SELECT * FROM test2 UNION ALL SELECT * FROM test3',
             $this->db->select()
                 ->from('test')
-                ->unionAll('(SELECT * FROM test2)')
-                ->unionAll('(SELECT * FROM test3)')
+                ->unionAll('SELECT * FROM test2')
+                ->unionAll('SELECT * FROM test3')
                 ->sql()
         );
     }
@@ -62,11 +62,11 @@ trait UnionAllTestTrait
     public function testUnionAllOverwrite(): void
     {
         $this->assertSame(
-            '(SELECT * FROM "test") UNION ALL (SELECT * FROM test3)',
+            'SELECT * FROM "test" UNION ALL SELECT * FROM test3',
             $this->db->select()
                 ->from('test')
-                ->unionAll('(SELECT * FROM test2)')
-                ->unionAll('(SELECT * FROM test3)', true)
+                ->unionAll('SELECT * FROM test2')
+                ->unionAll('SELECT * FROM test3', true)
                 ->sql()
         );
     }
@@ -77,7 +77,7 @@ trait UnionAllTestTrait
             ->from('test2');
 
         $this->assertSame(
-            '(SELECT * FROM "test") UNION ALL (SELECT * FROM "test2")',
+            'SELECT * FROM "test" UNION ALL SELECT * FROM "test2"',
             $this->db->select()
                 ->from('test')
                 ->unionAll($query)

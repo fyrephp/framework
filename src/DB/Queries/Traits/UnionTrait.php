@@ -57,7 +57,7 @@ trait UnionTrait
     }
 
     /**
-     * Adds a UNION DISTINCT query.
+     * Adds a UNION query, removing duplicate rows by default.
      *
      * @param Closure|LiteralExpression|SelectQuery|string $union The query.
      * @param bool $overwrite Whether to overwrite the existing unions.

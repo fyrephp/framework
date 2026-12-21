@@ -12,10 +12,10 @@ trait ExceptTestTrait
     public function testExcept(): void
     {
         $this->assertSame(
-            '(SELECT * FROM "test") EXCEPT (SELECT * FROM test2)',
+            'SELECT * FROM "test" EXCEPT SELECT * FROM test2',
             $this->db->select()
                 ->from('test')
-                ->except('(SELECT * FROM test2)')
+                ->except('SELECT * FROM test2')
                 ->sql()
         );
     }
@@ -25,11 +25,8 @@ trait ExceptTestTrait
         $query = $this->db->select()
             ->from('test2');
 
-        $query = $this->db->select()
-            ->from('test2');
-
         $this->assertSame(
-            '(SELECT * FROM "test") EXCEPT (SELECT * FROM "test2")',
+            'SELECT * FROM "test" EXCEPT SELECT * FROM "test2"',
             $this->db->select()
                 ->from('test')
                 ->except(static fn(): SelectQuery => $query)
@@ -39,15 +36,12 @@ trait ExceptTestTrait
 
     public function testExceptLiteral(): void
     {
-        $query = $this->db->select()
-            ->from('test2');
-
         $this->assertSame(
-            '(SELECT * FROM "test") EXCEPT (SELECT * FROM test2)',
+            'SELECT * FROM "test" EXCEPT SELECT * FROM test2',
             $this->db->select()
                 ->from('test')
                 ->except(static function(Query $query): LiteralExpression {
-                    return $query->literal('(SELECT * FROM test2)');
+                    return $query->literal('SELECT * FROM test2');
                 })
                 ->sql()
         );
@@ -56,11 +50,11 @@ trait ExceptTestTrait
     public function testExceptMerge(): void
     {
         $this->assertSame(
-            '(SELECT * FROM "test") EXCEPT (SELECT * FROM test2) EXCEPT (SELECT * FROM test3)',
+            'SELECT * FROM "test" EXCEPT SELECT * FROM test2 EXCEPT SELECT * FROM test3',
             $this->db->select()
                 ->from('test')
-                ->except('(SELECT * FROM test2)')
-                ->except('(SELECT * FROM test3)')
+                ->except('SELECT * FROM test2')
+                ->except('SELECT * FROM test3')
                 ->sql()
         );
     }
@@ -68,11 +62,11 @@ trait ExceptTestTrait
     public function testExceptOverwrite(): void
     {
         $this->assertSame(
-            '(SELECT * FROM "test") EXCEPT (SELECT * FROM test3)',
+            'SELECT * FROM "test" EXCEPT SELECT * FROM test3',
             $this->db->select()
                 ->from('test')
-                ->except('(SELECT * FROM test2)')
-                ->except('(SELECT * FROM test3)', true)
+                ->except('SELECT * FROM test2')
+                ->except('SELECT * FROM test3', true)
                 ->sql()
         );
     }
@@ -83,7 +77,7 @@ trait ExceptTestTrait
             ->from('test2');
 
         $this->assertSame(
-            '(SELECT * FROM "test") EXCEPT (SELECT * FROM "test2")',
+            'SELECT * FROM "test" EXCEPT SELECT * FROM "test2"',
             $this->db->select()
                 ->from('test')
                 ->except($query)

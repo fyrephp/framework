@@ -57,4 +57,29 @@ trait SelectTestTrait
                 ->toArray()
         );
     }
+
+    public function testUnionDuplicates(): void
+    {
+        $this->insert();
+
+        $duplicate = $this->db->select()
+            ->from('test')
+            ->where(['id' => 2]);
+
+        $this->assertSame(
+            3,
+            $this->db->select()
+                ->from('test')
+                ->union($duplicate)
+                ->count()
+        );
+
+        $this->assertSame(
+            4,
+            $this->db->select()
+                ->from('test')
+                ->unionAll($duplicate)
+                ->count()
+        );
+    }
 }

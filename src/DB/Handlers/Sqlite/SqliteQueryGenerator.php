@@ -29,6 +29,9 @@ class SqliteQueryGenerator extends QueryGenerator
 {
     protected const CONDITION_GROUP_SIZE = 128;
 
+    #[Override]
+    protected const WRAP_UNION_QUERIES = false;
+
     /**
      * {@inheritDoc}
      */

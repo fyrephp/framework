@@ -27,7 +27,7 @@ When saving an existing entity, the ORM skips unchanged records before checking 
 - [Deleting Data](deleting.md) - delete entities, configure cascades, and run bulk deletes
 - [ORM Relationships](relationships.md) - define associations and load or save related data
 - [Rule Sets](rulesets.md) - run model-level integrity rules during saves
-- [ORM Traits](traits.md) - add timestamps, soft deletes, and shared model behavior
+- [ORM Traits](traits.md) - add timestamps, soft deletes and tree traversal
 - [ORM Events](events.md) - use query and persistence lifecycle hooks
 
 ## Related

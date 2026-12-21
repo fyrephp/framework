@@ -63,6 +63,8 @@ abstract class QueryGenerator
 {
     use DebugTrait;
 
+    protected const WRAP_UNION_QUERIES = true;
+
     protected Query|null $currentQuery = null;
 
     /**
@@ -281,11 +283,11 @@ abstract class QueryGenerator
             $sql .= $this->buildWhere($query->getWhere(), $binder);
 
             $unions = $query->getUnion();
-            if ($unions !== []) {
+            if ($unions !== [] && static::WRAP_UNION_QUERIES) {
                 $sql = '('.$sql.')';
-                $sql .= $this->buildUnion($unions, $binder);
             }
 
+            $sql .= $this->buildUnion($unions, $binder);
             $sql .= $this->buildGroupBy($query->getGroupBy());
             $sql .= $this->buildHaving($query->getHaving(), $binder);
             $sql .= $this->buildOrderBy($query->getOrderBy());
@@ -1170,7 +1172,7 @@ abstract class QueryGenerator
                     $query .= ' UNION ALL ';
                     break;
                 case 'distinct':
-                    $query .= ' UNION DISTINCT ';
+                    $query .= ' UNION ';
                     break;
                 case 'except':
                     $query .= ' EXCEPT ';
@@ -1180,7 +1182,12 @@ abstract class QueryGenerator
                     break;
             }
 
-            $query .= $this->parseExpression($union['query'], $binder, false);
+            $query .= $this->parseExpression(
+                $union['query'],
+                $binder,
+                quote: false,
+                wrapSql: static::WRAP_UNION_QUERIES
+            );
         }
 
         return $query;

@@ -12,10 +12,10 @@ trait UnionTestTrait
     public function testUnion(): void
     {
         $this->assertSame(
-            '(SELECT * FROM "test") UNION DISTINCT (SELECT * FROM test2)',
+            'SELECT * FROM "test" UNION SELECT * FROM test2',
             $this->db->select()
                 ->from('test')
-                ->union('(SELECT * FROM test2)')
+                ->union('SELECT * FROM test2')
                 ->sql()
         );
     }
@@ -26,7 +26,7 @@ trait UnionTestTrait
             ->from('test2');
 
         $this->assertSame(
-            '(SELECT * FROM "test") UNION DISTINCT (SELECT * FROM "test2")',
+            'SELECT * FROM "test" UNION SELECT * FROM "test2"',
             $this->db->select()
                 ->from('test')
                 ->union(static fn(): SelectQuery => $query)
@@ -37,11 +37,11 @@ trait UnionTestTrait
     public function testUnionLiteral(): void
     {
         $this->assertSame(
-            '(SELECT * FROM "test") UNION DISTINCT (SELECT * FROM test2)',
+            'SELECT * FROM "test" UNION SELECT * FROM test2',
             $this->db->select()
                 ->from('test')
                 ->union(static function(Query $query): LiteralExpression {
-                    return $query->literal('(SELECT * FROM test2)');
+                    return $query->literal('SELECT * FROM test2');
                 })
                 ->sql()
         );
@@ -50,11 +50,11 @@ trait UnionTestTrait
     public function testUnionMerge(): void
     {
         $this->assertSame(
-            '(SELECT * FROM "test") UNION DISTINCT (SELECT * FROM test2) UNION DISTINCT (SELECT * FROM test3)',
+            'SELECT * FROM "test" UNION SELECT * FROM test2 UNION SELECT * FROM test3',
             $this->db->select()
                 ->from('test')
-                ->union('(SELECT * FROM test2)')
-                ->union('(SELECT * FROM test3)')
+                ->union('SELECT * FROM test2')
+                ->union('SELECT * FROM test3')
                 ->sql()
         );
     }
@@ -62,11 +62,11 @@ trait UnionTestTrait
     public function testUnionOverwrite(): void
     {
         $this->assertSame(
-            '(SELECT * FROM "test") UNION DISTINCT (SELECT * FROM test3)',
+            'SELECT * FROM "test" UNION SELECT * FROM test3',
             $this->db->select()
                 ->from('test')
-                ->union('(SELECT * FROM test2)')
-                ->union('(SELECT * FROM test3)', true)
+                ->union('SELECT * FROM test2')
+                ->union('SELECT * FROM test3', true)
                 ->sql()
         );
     }
@@ -77,7 +77,7 @@ trait UnionTestTrait
             ->from('test2');
 
         $this->assertSame(
-            '(SELECT * FROM "test") UNION DISTINCT (SELECT * FROM "test2")',
+            'SELECT * FROM "test" UNION SELECT * FROM "test2"',
             $this->db->select()
                 ->from('test')
                 ->union($query)

@@ -1,6 +1,6 @@
 # ORM Traits
 
-Share behavior across models with traits. Fyre includes traits for soft deletes and automatic timestamps. You can also write your own to share methods or event handlers.
+Share behavior across models with traits. Fyre includes traits for soft deletes, automatic timestamps and tree traversal. You can also write your own to share methods or event handlers.
 
 ## Table of Contents
 
@@ -14,17 +14,21 @@ Share behavior across models with traits. Fyre includes traits for soft deletes 
 - [`TimestampsTrait`](#timestampstrait)
   - [When timestamps are set](#when-timestamps-are-set)
   - [Timestamp configuration](#timestamp-configuration)
+- [`TreeTrait`](#treetrait)
+  - [Find nodes](#find-nodes)
+  - [Move a branch](#move-a-branch)
 - [Custom traits](#custom-traits)
 - [Related](#related)
 
 ## Start here
 
-The built-in traits cover two common cases:
+Choose the behavior your model needs.
 
 - `SoftDeleteTrait` for deleted-at style records and restore or purge helpers
 - `TimestampsTrait` for automatic created and modified fields
+- `TreeTrait` for parent and child hierarchies
 
-The examples use a model instance named `$Users`; see [Models](models.md) for model resolution and configuration.
+See [Models](models.md) for model resolution and configuration.
 
 ## `SoftDeleteTrait`
 
@@ -176,6 +180,71 @@ class UsersModel extends Model
     }
 }
 ```
+
+## `TreeTrait`
+
+Use `TreeTrait` for categories, folders or other records where each node has at most one parent. Give the table a single integer or string primary key and a nullable `parent_id` column of the same type. A root has a null parent. Index the parent column for descendant queries.
+
+```php
+namespace App\Models;
+
+use Fyre\ORM\Model;
+use Fyre\ORM\Traits\TreeTrait;
+
+class CategoriesModel extends Model
+{
+    use TreeTrait;
+}
+```
+
+For a different parent column, set `$this->parentField` in `initialize()`. The trait reads the primary key from the model.
+
+### Find nodes
+
+Each finder returns a [select query](finding.md) and accepts the same query parameters as `Model::find()`. Call `findChildren()` without an ID to get the roots.
+
+```php
+$roots = $Categories->findChildren(orderBy: 'name')->all();
+$children = $Categories->findChildren(12, orderBy: 'name')->all();
+
+$ancestors = $Categories->findAncestors(12)->all();
+$descendants = $Categories->findDescendants(12)->all();
+```
+
+Ancestor and descendant queries follow the links in one recursive SQL statement. Both exclude the starting node by default. Pass `includeSelf: true` to include it. A missing starting node returns no rows.
+
+Results are flat and have no implied order. To build a nested branch for display, order the siblings by name and use [`nest()`](../utilities/collections.md#nested-structures) on copies of the rows. This keeps the original entities clean.
+
+```php
+use Fyre\ORM\Entity;
+
+$branch = $Categories->findDescendants(12, includeSelf: true, orderBy: 'name')
+    ->all()
+    ->map(static fn(Entity $category): array => $category->toArray())
+    ->nest()
+    ->toList();
+```
+
+Query conditions filter the returned rows. Model `BeforeFind` listeners also apply at each step of the traversal. With `SoftDeleteTrait`, a deleted node stops traversal along that branch. Pass `deleted: true` to follow links through deleted nodes.
+
+### Move a branch
+
+Change the parent on the node at the top of the branch and save it. Its descendants keep their existing links. Set the parent to `null` to make the node a root.
+
+```php
+$category = $Categories->get(12);
+
+if ($category) {
+    $category->set('parent_id', 5);
+    $Categories->saveOrFail($category);
+}
+```
+
+An `AfterSave` listener checks that a changed parent chain reaches a root before the transaction commits. A missing parent or a cycle causes the save to roll back and adds an error to the parent field. A database foreign key may reject a missing parent before the listener runs.
+
+The check follows stored links, including soft-deleted rows. Apply any rules about which parents users may choose in the application. Serialize concurrent moves that could affect the same branch, as each transaction can only check the links it sees.
+
+Bulk updates, direct SQL and `save(..., events: false)` bypass the check. Choose how to handle children on deletion with a foreign key or an explicit [relationship](relationships.md).
 
 ## Custom traits
 
