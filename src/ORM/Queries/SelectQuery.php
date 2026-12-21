@@ -872,7 +872,8 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
     protected function containAll(array $contain, Model $model, string $alias, string $pathPrefix): void
     {
         foreach ($contain as $name => $data) {
-            $relationship = $model->getRelationship($name);
+            $relationship = $data['relationship'] ?? $model->getRelationship($name);
+            unset($data['relationship']);
 
             assert($relationship instanceof Relationship);
 

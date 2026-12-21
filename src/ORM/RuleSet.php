@@ -75,16 +75,6 @@ class RuleSet
 
             $values = $entity->extract($fields);
 
-            if ($allowNullableNulls ?? array_all($values, static fn(mixed $value): bool => $value === null)) {
-                $schema = $model->getSchema();
-
-                foreach ($values as $field => $value) {
-                    if ($value === null && $schema->column($field)->isNullable()) {
-                        return true;
-                    }
-                }
-            }
-
             if (!$relationship) {
                 throw new OrmException(sprintf(
                     'Model `%s` does not have a relationship to `%s`.',
@@ -98,31 +88,47 @@ class RuleSet
                     return true;
                 }
 
-                $type = $relationship->getTypeField() |> $entity->get(...);
-                $target = $relationship->getTargetFor($type ?? '');
-                $targetFields ??= (array) $relationship->getBindingKeyFor($target);
+                $target = $relationship->getReferenceTarget($entity);
+                $connectionType = Model::WRITE;
+
+                if ($target) {
+                    $targetFields ??= (array) $relationship->getBindingKeyFor($target);
+                }
             } else {
+                if ($allowNullableNulls ?? array_all($values, static fn(mixed $value): bool => $value === null)) {
+                    $schema = $model->getSchema();
+
+                    foreach ($values as $field => $value) {
+                        if ($value === null && $schema->column($field)->isNullable()) {
+                            return true;
+                        }
+                    }
+                }
+
                 $target = $relationship->getTarget();
+                $connectionType = Model::READ;
             }
 
-            $targetFields = array_map(
-                $target->aliasField(...),
-                $targetFields ?? $target->getPrimaryKey()
-            );
+            if ($target) {
+                $targetFields = array_map(
+                    $target->aliasField(...),
+                    $targetFields ?? $target->getPrimaryKey()
+                );
 
-            $query = $target->find(
-                fields: $targetFields,
-                conditions: QueryGenerator::combineConditions($targetFields, $values),
-                connectionType: $relationship instanceof MorphTo ? Model::WRITE : Model::READ,
-                events: false,
-            );
+                $query = $target->find(
+                    fields: $targetFields,
+                    conditions: QueryGenerator::combineConditions($targetFields, $values),
+                    connectionType: $connectionType,
+                    events: false,
+                );
 
-            if ($callback) {
-                $query = $callback($query);
-            }
+                if ($callback) {
+                    $query = $callback($query);
+                }
 
-            if ($query->count()) {
-                return true;
+                if ($query->count()) {
+                    return true;
+                }
             }
 
             $message ??= $lang->get('RuleSet.existsIn', [

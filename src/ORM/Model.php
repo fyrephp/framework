@@ -63,7 +63,6 @@ use function count;
 use function ctype_upper;
 use function explode;
 use function get_debug_type;
-use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_string;
@@ -146,23 +145,38 @@ class Model implements EventListenerInterface
                 continue;
             }
 
-            foreach ($data as $key => $value) {
-                if ($key === $containKey || $key === 'byType') {
-                    $contain[$name][$key] = static::mergeContain($contain[$name][$key] ?? [], $value, $containKey);
-                } else if ($key === 'callback') {
-                    $oldValue = $contain[$name][$key] ?? null;
-                    if ($oldValue === null) {
-                        $contain[$name][$key] = $value;
-                    } else if ($value !== null) {
-                        $contain[$name][$key] = static fn(SelectQuery $query): SelectQuery => $oldValue($query) |> $value;
-                    }
-                } else {
-                    $contain[$name][$key] = $value;
-                }
-            }
+            $contain[$name] = static::mergeContainOptions($contain[$name], $data, $containKey);
         }
 
         return $contain;
+    }
+
+    /**
+     * Merges options for a single relationship or morph type.
+     *
+     * @param array<mixed> $options The existing options.
+     * @param array<mixed> $data The additional options.
+     * @param string $containKey The key for nested relationships.
+     * @return array<mixed> The merged options.
+     */
+    public static function mergeContainOptions(array $options, array $data, string $containKey = 'contain'): array
+    {
+        foreach ($data as $key => $value) {
+            if ($key === $containKey || $key === 'byType') {
+                $options[$key] = static::mergeContain($options[$key] ?? [], $value, $containKey);
+            } else if ($key === 'callback') {
+                $oldValue = $options[$key] ?? null;
+                if ($oldValue === null) {
+                    $options[$key] = $value;
+                } else if ($value !== null) {
+                    $options[$key] = static fn(SelectQuery $query): SelectQuery => $oldValue($query) |> $value;
+                }
+            } else {
+                $options[$key] = $value;
+            }
+        }
+
+        return $options;
     }
 
     /**
@@ -208,18 +222,19 @@ class Model implements EventListenerInterface
                 continue;
             }
 
-            $relationship = $model->getRelationship($key);
+            if (!is_array($value)) {
+                $value = [$containKey => $value];
+            }
 
-            if (!$relationship) {
+            // A junction can supply a query-local target without modifying the shared model.
+            $relationship = $value['relationship'] ?? $model->getRelationship($key);
+
+            if (!($relationship instanceof Relationship) || $relationship->getSource() !== $model) {
                 throw new OrmException(sprintf(
                     'Model `%s` does not have a relationship to `%s`.',
                     $model->getAlias(),
                     $key
                 ));
-            }
-
-            if (!is_array($value)) {
-                $value = [$containKey => $value];
             }
 
             $value[$containKey] ??= [];
@@ -235,7 +250,7 @@ class Model implements EventListenerInterface
             }
 
             if ($relationship instanceof MorphTo) {
-                $value = $relationship->normalizeOptions($value, $containKey);
+                $value = static::normalizeMorphContain($relationship, $value, $containKey);
             } else {
                 $value[$containKey] = static::normalizeContain(
                     $value[$containKey],
@@ -1292,35 +1307,42 @@ class Model implements EventListenerInterface
                 $this->aliasField($field) => $value,
             ]);
 
-        if ($parent) {
-            $modelAlias = (string) $parent->getModelAlias();
-            $relationship = $this->getRelationship($modelAlias);
-
-            if ($relationship) {
-                $target = $relationship->getTarget();
-
-                $primaryKeys = $target->getPrimaryKey();
-
-                $targetFields = array_map(
-                    $target->aliasField(...),
-                    $primaryKeys
-                );
-
-                $primaryValues = $parent->extract($primaryKeys);
-                $conditions = QueryGenerator::combineConditions($targetFields, $primaryValues);
-
-                $query->innerJoinWith($modelAlias, $conditions);
-            } else {
-                $morphs = array_filter(
-                    $this->relationships,
-                    static fn(Relationship $relationship): bool => $relationship instanceof MorphTo
-                );
-
-                if ($morphs !== [] && !$this->scopeMorphBinding($query, $parent, $morphs)) {
-                    return null;
-                }
-            }
+        if (!$parent) {
+            return $query->first();
         }
+
+        $modelAlias = (string) $parent->getModelAlias();
+        $relationship = $this->getRelationship($modelAlias);
+
+        if ($relationship && !($relationship instanceof MorphTo)) {
+            $target = $relationship->getTarget();
+            $primaryKeys = $target->getPrimaryKey();
+            $targetFields = array_map($target->aliasField(...), $primaryKeys);
+            $primaryValues = $parent->extract($primaryKeys);
+            $conditions = QueryGenerator::combineConditions($targetFields, $primaryValues);
+
+            return $query->innerJoinWith($modelAlias, $conditions)->first();
+        }
+
+        $morphs = array_filter(
+            $this->relationships,
+            static fn(Relationship $relationship): bool => $relationship instanceof MorphTo
+        );
+
+        if ($morphs === []) {
+            return $query->first();
+        }
+
+        $matches = array_map(
+            static fn(MorphTo $morph): ConditionExpression|null => $morph->getParentConditions($parent),
+            $morphs
+        ) |> array_filter(...);
+
+        if (count($matches) !== 1) {
+            return null;
+        }
+
+        array_first($matches) |> $query->where(...);
 
         return $query->first();
     }
@@ -2032,6 +2054,10 @@ class Model implements EventListenerInterface
                 $associated[$alias] ?? []
             );
 
+            if ($relationship instanceof MorphTo && ($options['fromFactory'] ?? false)) {
+                $relationOptions['type'] ??= $data[$relationship->getTypeField()] ?? null;
+            }
+
             if (!$relationship->hasMultiple()) {
                 static::injectSingleRelation($entity, $relationship, $value, $relationOptions);
             } else if ($relationOptions['onlyIds']) {
@@ -2454,47 +2480,6 @@ class Model implements EventListenerInterface
     }
 
     /**
-     * Scopes a nested binding when exactly one morph reference accepts the parent.
-     *
-     * @param SelectQuery<TEntity> $query The child query.
-     * @param Entity $parent The bound parent.
-     * @param MorphTo[] $morphs The candidate relationships.
-     * @return bool Whether the parent could be matched.
-     */
-    protected function scopeMorphBinding(SelectQuery $query, Entity $parent, array $morphs): bool
-    {
-        $alias = (string) $parent->getModelAlias();
-        $model = $this->container->use(ModelRegistry::class)->use($alias);
-
-        $classAlias = $model->getClassAlias();
-        $matches = array_filter(
-            $morphs,
-            static fn(MorphTo $morph): bool => in_array($classAlias, $morph->getTypes(), true)
-        );
-
-        if (count($matches) !== 1) {
-            return false;
-        }
-
-        $relationship = array_first($matches);
-        $keys = (array) $relationship->getBindingKeyFor($model);
-
-        if (!array_all($keys, $parent->hasValue(...))) {
-            return false;
-        }
-
-        $typeField = $relationship->getTypeField() |> $this->aliasField(...);
-        $fields = (array) $relationship->getForeignKey() |> array_map($this->aliasField(...), ?);
-        $values = $parent->extract($keys);
-        $conditions = QueryGenerator::combineConditions($fields, $values);
-
-        $query->where([$typeField => $relationship->getTypeFor($model)])
-            ->where($conditions);
-
-        return true;
-    }
-
-    /**
      * Injects an Entity with multiple related entities.
      *
      * @param Entity $entity The Entity.
@@ -2643,5 +2628,62 @@ class Model implements EventListenerInterface
         }
 
         $entity->set($field, $relation);
+    }
+
+    /**
+     * Validates shared paths and normalizes nested paths against their concrete targets.
+     *
+     * @param MorphTo $relationship The relationship being normalized.
+     * @param array<string, mixed> $options The relationship options.
+     * @param string $key The contain or associated key.
+     * @return array<string, mixed> The normalized options.
+     */
+    protected static function normalizeMorphContain(MorphTo $relationship, array $options, string $key): array
+    {
+        if (($options['strategy'] ?? 'select') !== 'select') {
+            throw new OrmException('MorphTo relationships only support the select strategy.');
+        }
+
+        if ($key === 'associated') {
+            if (isset($options['type'])) {
+                $target = $relationship->getTargetFor($options['type']);
+                $options[$key] = static::normalizeContain($options[$key], $target, $key)[$key];
+            }
+
+            return $options;
+        }
+
+        $shared = [];
+        $branches = $options['byType'] ?? [];
+
+        if ($options[$key] !== []) {
+            $types = $relationship->getTypes() |> array_keys(...);
+
+            foreach ($types as $type) {
+                $target = $relationship->getTargetFor($type);
+                $shared[$type] = static::normalizeContain($options[$key], $target);
+            }
+
+            $options[$key] = [];
+        }
+
+        foreach ($branches as $type => $branch) {
+            if (!is_string($type) || !is_array($branch)) {
+                throw new InvalidArgumentException('Morph contain options must be indexed by type.');
+            }
+
+            if (($branch['strategy'] ?? 'select') !== 'select') {
+                throw new OrmException('MorphTo relationships only support the select strategy.');
+            }
+
+            $target = $relationship->getTargetFor($type);
+            $branches[$type][$key] = static::normalizeContain($branch[$key] ?? [], $target)[$key];
+        }
+
+        if ($shared !== [] || $branches !== []) {
+            $options['byType'] = static::mergeContain($shared, $branches);
+        }
+
+        return $options;
     }
 }

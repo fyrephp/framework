@@ -1035,16 +1035,18 @@ abstract class Relationship
      * Copies binding values to the entity holding the foreign key.
      *
      * @param Entity $parent The entity providing the binding values.
-     * @param Entity $child The entity holding the foreign key.
+     * @param Entity ...$children The entities holding the foreign key.
      */
-    protected function setForeignKeyValues(Entity $parent, Entity $child): void
+    protected function setForeignKeyValues(Entity $parent, Entity ...$children): void
     {
         $model = $this->isOwningSide() ? $this->getTarget() : $this->getSource();
         $values = $this->getForeignKeyValues($parent);
 
-        foreach ($values as $field => $value) {
-            if ($child->get($field) !== $value) {
-                $model->setTemporaryField($child, $field, $value);
+        foreach ($children as $child) {
+            foreach ($values as $field => $value) {
+                if ($child->get($field) !== $value) {
+                    $model->setTemporaryField($child, $field, $value);
+                }
             }
         }
     }

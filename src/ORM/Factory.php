@@ -172,7 +172,7 @@ abstract class Factory
         $associated = $this->associated();
 
         return $this->buildData($overrides, $model, $associated)
-            |> $model->newEntity(?, $associated);
+            |> $model->newEntity(?, $associated, fromFactory: true);
     }
 
     /**
@@ -337,9 +337,7 @@ abstract class Factory
             return $data;
         }
 
-        $raw = $source instanceof Factory;
-
-        if ($raw) {
+        if ($source instanceof Factory) {
             $associated = $source->associated();
             $source = $source->getModel();
         }
@@ -380,7 +378,8 @@ abstract class Factory
                 continue;
             }
 
-            $type = $associated[$alias]['type'] ?? null;
+            $field = $relationship->getTypeField();
+            $type = $associated[$alias]['type'] ?? $data[$field] ?? null;
 
             if ($value instanceof Factory) {
                 $type ??= $value->getModel() |> $relationship->getTypeFor(...);
@@ -388,18 +387,15 @@ abstract class Factory
 
             $target = $relationship->getTargetFor($type ?? '');
 
-            if ($value instanceof Factory && $value->getClassAlias() !== $target->getClassAlias()) {
+            if (
+                ($value instanceof Factory && $value->getClassAlias() !== $target->getClassAlias()) ||
+                (isset($data[$field]) && $data[$field] !== $type)
+            ) {
                 throw new OrmException('The factory does not match the selected morph type.');
             }
 
-            $row = static::resolveData($value, $target, $nested);
-
-            if ($raw) {
-                $data[$relationship->getTypeField()] = $type;
-                $data[$key] = $row;
-            } else {
-                $data[$key] = $target->newEntity($row, $nested);
-            }
+            $data[$field] = $type;
+            $data[$key] = static::resolveData($value, $target, $nested);
         }
 
         return $data;

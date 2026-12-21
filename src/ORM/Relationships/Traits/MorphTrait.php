@@ -13,6 +13,8 @@ use Fyre\Utility\Inflector;
 use InvalidArgumentException;
 use Override;
 
+use function array_fill_keys;
+use function array_keys;
 use function is_string;
 
 /**
@@ -111,14 +113,17 @@ trait MorphTrait
      * {@inheritDoc}
      */
     #[Override]
-    protected function setForeignKeyValues(Entity $parent, Entity $child): void
+    protected function setForeignKeyValues(Entity $parent, Entity ...$children): void
     {
         if ($this->source->getConnection() !== $this->getTarget()->getConnection()) {
             throw new OrmException('Morph relationships must be saved on the same connection.');
         }
 
-        $this->getForeignKeyValues($parent) |> $this->getInverse()->checkOwnership($child, ?);
+        $values = $this->getForeignKeyValues($parent);
+        $references = array_keys($children) |> array_fill_keys(?, $values);
 
-        parent::setForeignKeyValues($parent, $child);
+        $this->getInverse()->checkOwnership($children, $references);
+
+        parent::setForeignKeyValues($parent, ...$children);
     }
 }

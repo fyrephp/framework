@@ -104,8 +104,8 @@ class HasMany extends Relationship
 
         $target = $this->getTarget();
 
-        foreach ($children as $child) {
-            $this->setForeignKeyValues($entity, $child);
+        if ($children !== []) {
+            $this->setForeignKeyValues($entity, ...$children);
         }
 
         if ($this->saveStrategy === 'replace') {

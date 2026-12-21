@@ -136,6 +136,19 @@ $author = $users->create([
 Pass factory instances directly to defer evaluation until the relationship is selected.
 Calling `$post->data()` yourself evaluates the definition immediately.
 
+For a [polymorphic relationship](relationships.md#polymorphic-relationships), pass the parent
+factory directly. Given a `Subject` relationship that maps `post` to `Posts`, the comment
+factory can infer the type from the posts factory.
+
+```php
+$data = $comments->data(['subject' => $posts]);
+$comment = $comments->make(['subject' => $posts]);
+```
+
+`data()` returns `subject_type` set to `post` and a nested `subject` array. `make()` builds
+the parent entity through the model. An explicit type must agree with the parent factory.
+For ordinary input passed directly to `newEntity()`, specify the type in `associated`.
+
 You can reuse a factory in sibling rows, such as `'posts' => [$post, $post]`. If a definition
 refers back to a factory already being evaluated, the framework throws `Fyre\ORM\Exceptions\OrmException`.
 Nesting also stops at 64 active factories to catch recursive definitions that create a fresh

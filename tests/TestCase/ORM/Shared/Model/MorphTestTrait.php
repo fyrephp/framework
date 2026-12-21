@@ -3,11 +3,16 @@ declare(strict_types=1);
 
 namespace Tests\TestCase\ORM\Shared\Model;
 
+use Fyre\Event\Event;
 use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Queries\SelectQuery;
 use Fyre\ORM\RuleSet;
+use Fyre\View\Form\EntityContext;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
+
+use function str_contains;
+use function str_starts_with;
 
 trait MorphTestTrait
 {
@@ -169,6 +174,38 @@ trait MorphTestTrait
         $this->assertSame($tag->get('id'), $link->get('tag_id'));
     }
 
+    public function testMorphFormContextNewParent(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $note = $Notes->newEntity([
+            'subject' => ['title' => 'Post'],
+        ], associated: ['Subject' => ['type' => 'post']]);
+
+        $context = $this->container->build(EntityContext::class, ['item' => $note]);
+
+        $this->assertSame('hidden', $context->getType('subject.id'));
+    }
+
+    public function testMorphFormContextReassignedParent(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+        $Items = $this->modelRegistry->use('Items');
+
+        $note = $Notes->newEntity([
+            'subject_type' => 'post',
+            'subject_id' => 42,
+        ]);
+
+        $context = $this->container->build(EntityContext::class, ['item' => $note]);
+
+        $this->assertSame('select', $context->getType('subject.user_id'));
+
+        $note->set('subject', $Items->newEntity(['name' => 'Item']));
+
+        $this->assertSame('text', $context->getType('subject.user_id'));
+    }
+
     public function testMorphInvalidInverse(): void
     {
         $this->expectException(OrmException::class);
@@ -244,6 +281,44 @@ trait MorphTestTrait
         );
     }
 
+    public function testMorphManyBatchOwnership(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Items->morphMany('Notes', ['inverse' => 'Subject']);
+
+        $Notes->insertQuery()
+            ->values([
+                ['id' => 1, 'subject_type' => 'item', 'subject_id' => 42],
+                ['id' => 2, 'subject_type' => 'item', 'subject_id' => 42],
+            ])
+            ->execute();
+
+        $item = $Items->newEntity([
+            'id' => 42,
+            'name' => 'Item',
+            'notes' => [
+                ['id' => 1, 'name' => 'First'],
+                ['id' => 2, 'name' => 'Second'],
+            ],
+        ]);
+
+        $queries = [];
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$queries): void {
+            if (str_starts_with($sql, 'SELECT') && str_contains($sql, 'subject_type')) {
+                $queries[] = $sql;
+            }
+        });
+
+        $this->assertTrue(
+            $Items->save($item)
+        );
+
+        $this->assertCount(1, $queries);
+    }
+
     public function testMorphManyCallbackCannotChangeType(): void
     {
         $Notes = $this->modelRegistry->use('Notes');
@@ -282,16 +357,57 @@ trait MorphTestTrait
 
         $Notes->insertQuery()
             ->values([
+                ['id' => 41, 'subject_type' => 'item', 'subject_id' => 1],
                 ['id' => 42, 'subject_type' => 'post', 'subject_id' => 1],
             ])
             ->execute();
 
         $item = $Items->newEntity([
+            'id' => 1,
             'name' => 'Item',
-            'notes' => [['id' => 42]],
+            'notes' => [
+                ['id' => 41],
+                ['id' => 42],
+            ],
         ]);
 
         $Items->save($item);
+    }
+
+    public function testMorphManyUnchangedChildren(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Items->morphMany('Notes', ['inverse' => 'Subject']);
+
+        $Items->insertQuery()
+            ->values([['id' => 42]])
+            ->execute();
+
+        $Notes->insertQuery()
+            ->values([
+                ['subject_type' => 'item', 'subject_id' => 42],
+                ['subject_type' => 'item', 'subject_id' => 42],
+            ])
+            ->execute();
+
+        $item = $Items->find(contain: 'Notes')->firstOrFail();
+        $item->set('name', 'Updated');
+
+        $queries = [];
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$queries): void {
+            if (str_starts_with($sql, 'SELECT') && str_contains($sql, 'subject_type')) {
+                $queries[] = $sql;
+            }
+        });
+
+        $this->assertTrue(
+            $Items->save($item)
+        );
+
+        $this->assertSame([], $queries);
     }
 
     #[DataProvider('singleStrategyProvider')]
@@ -491,6 +607,26 @@ trait MorphTestTrait
         $this->assertFalse($notes[0]->isDirty('subject'));
     }
 
+    public function testMorphToClearParent(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Notes->insertQuery()
+            ->values([['subject_type' => 'post', 'subject_id' => 42]])
+            ->execute();
+
+        $note = $Notes->find()->firstOrFail();
+
+        $note->set('subject', null);
+
+        $this->assertTrue(
+            $Notes->save($note)
+        );
+
+        $this->assertNull($note->get('subject_type'));
+        $this->assertNull($note->get('subject_id'));
+    }
+
     public function testMorphToFilteredParentRemainsLinked(): void
     {
         $Notes = $this->modelRegistry->use('Notes');
@@ -615,13 +751,35 @@ trait MorphTestTrait
             $relationship->findRelated([$tag])
         );
 
+        $this->assertSame($Taggings, $relationship->getJunction());
         $this->assertFalse($Taggings->hasRelationship('Items'));
+    }
+
+    public function testMorphToReassignParent(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+        $Items = $this->modelRegistry->use('Items');
+
+        $Notes->insertQuery()
+            ->values([['subject_type' => 'post', 'subject_id' => 42]])
+            ->execute();
+
+        $note = $Notes->find()->firstOrFail();
+        $item = $Items->newEntity(['name' => 'Item']);
+
+        $note->set('subject', $item);
+
+        $this->assertTrue(
+            $Notes->save($note)
+        );
+
+        $this->assertSame('item', $note->get('subject_type'));
+        $this->assertSame($item->get('id'), $note->get('subject_id'));
     }
 
     public function testMorphToSaveParent(): void
     {
         $Notes = $this->modelRegistry->use('Notes');
-        $Items = $this->modelRegistry->use('Items');
 
         $note = $Notes->newEntity([
             'subject' => ['title' => 'Post'],
@@ -633,25 +791,6 @@ trait MorphTestTrait
 
         $this->assertSame('post', $note->get('subject_type'));
         $this->assertSame($note->get('subject')->get('id'), $note->get('subject_id'));
-
-        $item = $Items->newEntity(['name' => 'Item']);
-        $note->set('subject', $item);
-
-        $this->assertTrue(
-            $Notes->save($note)
-        );
-
-        $this->assertSame('item', $note->get('subject_type'));
-        $this->assertSame($item->get('id'), $note->get('subject_id'));
-
-        $note->set('subject', null);
-
-        $this->assertTrue(
-            $Notes->save($note)
-        );
-
-        $this->assertNull($note->get('subject_type'));
-        $this->assertNull($note->get('subject_id'));
     }
 
     public function testMorphToUnknownType(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Fyre\ORM\Relationships;
 
 use Fyre\ORM\Model;
+use Fyre\ORM\Relationship;
 use Override;
 
 /**
@@ -17,8 +18,23 @@ use Override;
  */
 class MorphedByMany extends MorphToMany
 {
+    /**
+     * {@inheritDoc}
+     */
     #[Override]
-    protected const REVERSED = true;
+    public function getBindingKey(): array|string
+    {
+        return Relationship::getBindingKey();
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function getForeignKey(): array|string
+    {
+        return Relationship::getForeignKey();
+    }
 
     /**
      * {@inheritDoc}
@@ -35,19 +51,17 @@ class MorphedByMany extends MorphToMany
     #[Override]
     public function getTargetRelationship(): BelongsTo
     {
-        if ($this->targetRelationship) {
-            return $this->targetRelationship;
-        }
+        return $this->targetRelationship ??= $this->getTarget()
+            |> $this->getInverse()->getBindingKeyFor(...)
+            |> $this->buildTargetRelationship(...);
+    }
 
-        $junction = $this->getJunction();
-        $target = $this->getTarget();
-
-        $relationship = $junction->belongsTo($this->name, [
-            'classAlias' => $target->getClassAlias(),
-            'foreignKey' => $this->getTargetForeignKey(),
-            'bindingKey' => $this->getInverse()->getBindingKeyFor($target),
-        ]);
-
-        return $this->targetRelationship = $relationship;
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    protected function getMorphModel(): Model
+    {
+        return $this->getTarget();
     }
 }

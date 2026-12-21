@@ -132,6 +132,39 @@ trait RulesTestTrait
         $rules->validate($post);
     }
 
+    public function testExistsInMorphDetached(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Notes->getRules()
+            ->add(RuleSet::existsIn(['subject_id'], 'Subject'));
+
+        $note = $Notes->newEntity([
+            'subject_type' => null,
+            'subject_id' => null,
+        ]);
+
+        $this->assertTrue(
+            $Notes->save($note, saveRelated: false)
+        );
+    }
+
+    public function testExistsInMorphIncompleteReference(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Notes->getRules()
+            ->add(RuleSet::existsIn(['subject_id'], 'Subject'));
+
+        $note = $Notes->newEntity(['subject_type' => 'post']);
+
+        $this->assertFalse(
+            $Notes->save($note, saveRelated: false)
+        );
+
+        $this->assertNotEmpty($note->getError('subject_id'));
+    }
+
     public function testExistsInMorphTypeChange(): void
     {
         $Notes = $this->modelRegistry->use('Notes');

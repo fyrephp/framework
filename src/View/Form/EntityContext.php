@@ -50,7 +50,7 @@ class EntityContext extends Context
      * @param Entity $item The entity.
      */
     public function __construct(
-        ModelRegistry $modelRegistry,
+        protected ModelRegistry $modelRegistry,
         protected Entity $item
     ) {
         $this->model = ((string) $item->getModelAlias()) |> $modelRegistry->use(...);
@@ -290,6 +290,7 @@ class EntityContext extends Context
 
         $model = $this->model;
         $item = $this->item;
+        $cache = true;
 
         while ($parts !== []) {
             $part = array_shift($parts);
@@ -304,9 +305,18 @@ class EntityContext extends Context
                 break;
             }
 
+            $value = $item?->get($part);
+
             if ($relationship instanceof MorphTo) {
+                $cache = false;
                 $typeField = $relationship->getTypeField();
                 $type = $item?->get($typeField);
+
+                if ($value instanceof Entity && $value->getModelAlias()) {
+                    $target = $value->getModelAlias() |> $this->modelRegistry->use(...);
+                    $type = $relationship->getTypeFor($target);
+                }
+
                 $model = $type !== null ? $relationship->getTargetFor($type) : null;
 
                 if (!$model) {
@@ -316,8 +326,6 @@ class EntityContext extends Context
                 $model = $relationship->getTarget();
             }
 
-            $value = $item?->get($part);
-
             if ($relationship->hasMultiple()) {
                 $index = array_shift($parts);
                 $value = $value[$index] ?? null;
@@ -326,7 +334,11 @@ class EntityContext extends Context
             $item = $value instanceof Entity ? $value : null;
         }
 
-        return $this->models[$key] = [$model, $field];
+        if ($cache) {
+            $this->models[$key] = [$model, $field];
+        }
+
+        return [$model, $field];
     }
 
     /**

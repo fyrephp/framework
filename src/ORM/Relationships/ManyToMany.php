@@ -291,20 +291,10 @@ class ManyToMany extends Relationship
             return $this->targetRelationship = $relationship;
         }
 
-        $this->targetRelationship = $this->container->build(BelongsTo::class, [
-            'name' => $this->name,
-            'options' => [
-                'source' => $junction,
-                'classAlias' => $this->classAlias,
-                'foreignKey' => $this->getTargetForeignKey(),
-            ],
+        return $this->targetRelationship = $junction->belongsTo($this->name, [
+            'classAlias' => $this->classAlias,
+            'foreignKey' => $this->getTargetForeignKey(),
         ]);
-
-        assert($this->targetRelationship instanceof Relationship);
-
-        $junction->addRelationship($this->targetRelationship);
-
-        return $this->targetRelationship;
     }
 
     /**
@@ -514,9 +504,9 @@ class ManyToMany extends Relationship
 
         $sourceValues = $this->getForeignKeyValues($entity);
         $targetRelationship = $this->getTargetRelationship();
+        $references = [];
 
         foreach ($relations as $i => $relation) {
-            $joinEntity = $joinEntities[$i];
             $targetValues = $targetRelationship->getForeignKeyValues($relation);
 
             // Both keys may include a shared junction column, such as tenant_id.
@@ -531,7 +521,13 @@ class ManyToMany extends Relationship
                 }
             }
 
-            $this->setJunctionValues($joinEntity, $sourceValues + $targetValues);
+            $references[$i] = $sourceValues + $targetValues;
+        }
+
+        $this->setJunctionValues($joinEntities, $references);
+
+        foreach ($relations as $i => $relation) {
+            $joinEntity = $joinEntities[$i];
             $target->setTemporaryField($relation, '_joinData', $joinEntity);
 
             if ($clean) {
@@ -681,15 +677,17 @@ class ManyToMany extends Relationship
     /**
      * Assigns junction keys and registers their previous values for rollback.
      *
-     * @param Entity $entity The junction entity.
-     * @param array<string, mixed> $values The combined key values.
+     * @param Entity[] $entities The junction entities.
+     * @param array<array<string, mixed>> $references The combined key values for each row.
      */
-    protected function setJunctionValues(Entity $entity, array $values): void
+    protected function setJunctionValues(array $entities, array $references): void
     {
         $junction = $this->getJunction();
 
-        foreach ($values as $field => $value) {
-            $junction->setTemporaryField($entity, $field, $value);
+        foreach ($entities as $i => $entity) {
+            foreach ($references[$i] as $field => $value) {
+                $junction->setTemporaryField($entity, $field, $value);
+            }
         }
     }
 }

@@ -155,7 +155,7 @@ abstract class Fixture
 
         foreach ($data as $i => $row) {
             $entity = Factory::resolveData($row, $model, $associated)
-                |> $model->newEntity(?, $associated, guard: false, validate: false);
+                |> $model->newEntity(?, $associated, guard: false, validate: false, fromFactory: true);
 
             if (!$model->save($entity, checkExists: false, checkRules: false)) {
                 throw new RuntimeException(sprintf(

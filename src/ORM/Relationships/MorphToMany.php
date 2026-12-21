@@ -26,8 +26,6 @@ use function is_string;
  */
 class MorphToMany extends ManyToMany
 {
-    protected const REVERSED = false;
-
     protected string $inverse;
 
     /**
@@ -65,10 +63,6 @@ class MorphToMany extends ManyToMany
     #[Override]
     public function getBindingKey(): array|string
     {
-        if (static::REVERSED) {
-            return parent::getBindingKey();
-        }
-
         return $this->getInverse()->getBindingKeyFor($this->source, $this->bindingKey ?? null);
     }
 
@@ -78,10 +72,6 @@ class MorphToMany extends ManyToMany
     #[Override]
     public function getForeignKey(): array|string
     {
-        if (static::REVERSED) {
-            return parent::getForeignKey();
-        }
-
         return $this->getInverse()->getForeignKey($this->foreignKey ?? null);
     }
 
@@ -93,21 +83,6 @@ class MorphToMany extends ManyToMany
     public function getInverse(): MorphTo
     {
         return $this->getJunction() |> MorphTo::inverse(?, $this->inverse);
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * Keep generated target relationships local to this declaration.
-     */
-    #[Override]
-    public function getJunction(): Model
-    {
-        if ($this->junction === null) {
-            $this->junction = clone parent::getJunction();
-        }
-
-        return $this->junction;
     }
 
     /**
@@ -126,6 +101,19 @@ class MorphToMany extends ManyToMany
         return parent::getSourceRelationship()
             ->setTarget($junction)
             ->setConditions($conditions);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function getTargetRelationship(): BelongsTo
+    {
+        if ($this->getJunction()->hasRelationship($this->name)) {
+            return parent::getTargetRelationship();
+        }
+
+        return $this->targetRelationship ??= $this->buildTargetRelationship();
     }
 
     /**
@@ -153,13 +141,31 @@ class MorphToMany extends ManyToMany
     }
 
     /**
+     * Builds a target for this junction query without registering it on the shared model.
+     *
+     * @param string|string[]|null $bindingKey The target binding key.
+     * @return BelongsTo<TJunction, TTarget> The target relationship.
+     */
+    protected function buildTargetRelationship(array|string|null $bindingKey = null): BelongsTo
+    {
+        return $this->container->build(BelongsTo::class, [
+            'name' => $this->name,
+            'options' => [
+                'source' => $this->getJunction(),
+                'foreignKey' => $this->getTargetForeignKey(),
+                'bindingKey' => $bindingKey,
+            ],
+        ])->setTarget($this->getTarget());
+    }
+
+    /**
      * Returns the model whose key and type the junction stores.
      *
      * @return Model The polymorphic end of the relationship.
      */
     protected function getMorphModel(): Model
     {
-        return static::REVERSED ? $this->getTarget() : $this->getSource();
+        return $this->getSource();
     }
 
     /**
@@ -179,13 +185,29 @@ class MorphToMany extends ManyToMany
      * {@inheritDoc}
      */
     #[Override]
-    protected function setJunctionValues(Entity $entity, array $values): void
+    protected function getTargetContain(array|string|null $contain): array
+    {
+        $options = parent::getTargetContain($contain);
+        $options[$this->name]['relationship'] = $this->getTargetRelationship();
+
+        return $options;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    protected function setJunctionValues(array $entities, array $references): void
     {
         $inverse = $this->getInverse();
-        $values[$inverse->getTypeField()] = $this->getMorphModel() |> $inverse->getTypeFor(...);
+        $type = $this->getMorphModel() |> $inverse->getTypeFor(...);
 
-        $inverse->checkOwnership($entity, $values);
+        foreach ($references as $i => $values) {
+            $references[$i][$inverse->getTypeField()] = $type;
+        }
 
-        parent::setJunctionValues($entity, $values);
+        $inverse->checkOwnership($entities, $references);
+
+        parent::setJunctionValues($entities, $references);
     }
 }

@@ -401,6 +401,8 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
 
             if (!array_any($pointer, static fn(mixed $value): bool => $value !== null && $value !== [])) {
                 $pointer = null;
+            } else if ($alias['local']) {
+                $pointer = $alias['model']->newEntity($pointer, ...static::ENTITY_OPTIONS);
             }
         }
 
@@ -418,7 +420,7 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
     protected static function buildAliasMap(array &$aliasMap, array $contain, Model $model, array $properties = []): void
     {
         foreach ($contain as $name => $data) {
-            $relationship = $model->getRelationship($name);
+            $relationship = $data['relationship'] ?? $model->getRelationship($name);
 
             assert($relationship instanceof Relationship);
 
@@ -432,6 +434,7 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
 
             $aliasMap[$name] = [
                 'model' => $relationship->getTarget(),
+                'local' => isset($data['relationship']),
                 'properties' => array_merge($properties, [$property]),
             ];
 
@@ -459,7 +462,7 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
         foreach ($contain as $name => $data) {
             $path = $pathPrefix.'.'.$name;
 
-            $relationship = $model->getRelationship($name);
+            $relationship = $data['relationship'] ?? $model->getRelationship($name);
 
             assert($relationship instanceof Relationship);
 

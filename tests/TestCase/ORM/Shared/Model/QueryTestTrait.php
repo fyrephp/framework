@@ -995,6 +995,36 @@ trait QueryTestTrait
         );
     }
 
+    public function testResolveRouteBindingMorphAlias(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+        $Items = $this->modelRegistry->use('Items');
+
+        $Notes->removeRelationship('Subject')
+            ->morphTo('Items', [
+                'types' => ['item' => 'Items', 'post' => 'Posts'],
+                'typeField' => 'subject_type',
+                'foreignKey' => 'subject_id',
+            ]);
+
+        $Notes->insertQuery()
+            ->values([
+                ['id' => 1, 'subject_type' => 'item', 'subject_id' => 42],
+                ['id' => 2, 'subject_type' => 'post', 'subject_id' => 42],
+            ])
+            ->execute();
+
+        $item = $Items->newEntity(['id' => 42]);
+
+        $this->assertNotNull(
+            $Notes->resolveRouteBinding(1, 'id', $item)
+        );
+
+        $this->assertNull(
+            $Notes->resolveRouteBinding(2, 'id', $item)
+        );
+    }
+
     public function testResolveRouteBindingMorphParent(): void
     {
         $Notes = $this->modelRegistry->use('Notes');

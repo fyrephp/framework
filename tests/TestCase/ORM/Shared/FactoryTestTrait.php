@@ -378,6 +378,36 @@ trait FactoryTestTrait
         );
     }
 
+    public function testMorphFactoryConflictingType(): void
+    {
+        $this->expectException(OrmException::class);
+        $this->expectExceptionMessageIs('The factory does not match the selected morph type.');
+
+        $Notes = $this->modelRegistry->use('Notes');
+        $posts = $this->container->build(PostsFactory::class);
+
+        Factory::resolveData([
+            'subject' => $posts,
+            'subject_type' => 'item',
+        ], $Notes);
+    }
+
+    public function testMorphFactoryData(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+        $posts = $this->container->build(PostsFactory::class);
+
+        $data = Factory::resolveData(['subject' => $posts], $Notes);
+
+        $this->assertArraysAreIdentical(
+            [
+                'subject' => $posts->data(),
+                'subject_type' => 'post',
+            ],
+            $data
+        );
+    }
+
     public function testState(): void
     {
         $factory = $this->container->build(PostsFactory::class);
