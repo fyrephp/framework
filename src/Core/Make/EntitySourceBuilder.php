@@ -17,6 +17,7 @@ use Fyre\DB\Types\SetType;
 use Fyre\ORM\Entity;
 use Fyre\ORM\EntityLocator;
 use Fyre\ORM\Relationship;
+use Fyre\ORM\Relationships\MorphTo;
 use Fyre\Utility\Inflector;
 use InvalidArgumentException;
 use ReflectionClass;
@@ -133,6 +134,16 @@ class EntitySourceBuilder
         $results = [];
 
         foreach ($relationships as $relationship) {
+            if ($relationship instanceof MorphTo) {
+                $results[] = [
+                    'property' => $relationship->getProperty(),
+                    'type' => 'Entity|null',
+                    'className' => Entity::class,
+                ];
+
+                continue;
+            }
+
             $alias = $relationship->getTarget()->getAlias();
             $type = $this->inflector->singularize($alias);
             $className = $this->entityLocator->find($alias);

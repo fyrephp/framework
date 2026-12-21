@@ -36,30 +36,7 @@ trait CompositeRelationshipTestTrait
         ],
     ];
 
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function compositeMultipleStrategyProvider(): array
-    {
-        return [
-            'cte' => ['cte'],
-            'select' => ['select'],
-            'subquery' => ['subquery'],
-        ];
-    }
-
-    /**
-     * @return array<string, array{string}>
-     */
-    public static function compositeSingleStrategyProvider(): array
-    {
-        return [
-            'join' => ['join'],
-            'select' => ['select'],
-        ];
-    }
-
-    #[DataProvider('compositeSingleStrategyProvider')]
+    #[DataProvider('singleStrategyProvider')]
     public function testCompositeBelongsTo(string $strategy): void
     {
         $OrderItems = $this->modelRegistry->use('OrderItems');
@@ -159,7 +136,7 @@ trait CompositeRelationshipTestTrait
         );
     }
 
-    #[DataProvider('compositeMultipleStrategyProvider')]
+    #[DataProvider('multipleStrategyProvider')]
     public function testCompositeHasMany(string $strategy): void
     {
         $Orders = $this->modelRegistry->use('Orders');
@@ -302,7 +279,7 @@ trait CompositeRelationshipTestTrait
         );
     }
 
-    #[DataProvider('compositeSingleStrategyProvider')]
+    #[DataProvider('singleStrategyProvider')]
     public function testCompositeHasOne(string $strategy): void
     {
         $Orders = $this->modelRegistry->use('Orders');
@@ -408,7 +385,7 @@ trait CompositeRelationshipTestTrait
         $Orders->Products->setTargetForeignKey(['tenant_id', '']);
     }
 
-    #[DataProvider('compositeMultipleStrategyProvider')]
+    #[DataProvider('multipleStrategyProvider')]
     public function testCompositeManyToMany(string $strategy): void
     {
         $Orders = $this->modelRegistry->use('Orders');

@@ -132,6 +132,38 @@ trait RulesTestTrait
         $rules->validate($post);
     }
 
+    public function testExistsInMorphTypeChange(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+        $Items = $this->modelRegistry->use('Items');
+
+        $rules = $this->container->build(RuleSet::class, ['model' => $Notes]);
+        $rules->add(RuleSet::existsIn(['subject_id'], 'Subject'));
+
+        $Notes->setRules($rules);
+
+        $Items->insertQuery()
+            ->values([['id' => 42]])
+            ->execute();
+
+        $note = $Notes->newEntity([
+            'subject_type' => 'item',
+            'subject_id' => 42,
+        ]);
+
+        $this->assertTrue(
+            $Notes->save($note)
+        );
+
+        $note->set('subject_type', 'post');
+
+        $this->assertFalse(
+            $Notes->save($note)
+        );
+
+        $this->assertNotEmpty($note->getError('subject_id'));
+    }
+
     public function testExistsInNull(): void
     {
         $Posts = $this->modelRegistry->use('Posts');

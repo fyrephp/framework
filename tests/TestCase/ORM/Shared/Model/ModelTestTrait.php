@@ -26,12 +26,36 @@ trait ModelTestTrait
     use ManyToManyCallbacksTestTrait;
     use ManyToManyTestTrait;
     use MatchingTestTrait;
+    use MorphTestTrait;
     use NewEntityTestTrait;
     use PatchEntityTestTrait;
     use QueryTestTrait;
     use RelationshipTestTrait;
     use SchemaTestTrait;
     use TransactionTestTrait;
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function multipleStrategyProvider(): array
+    {
+        return [
+            'cte' => ['cte'],
+            'select' => ['select'],
+            'subquery' => ['subquery'],
+        ];
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function singleStrategyProvider(): array
+    {
+        return [
+            'join' => ['join'],
+            'select' => ['select'],
+        ];
+    }
 
     public function testConnection(): void
     {

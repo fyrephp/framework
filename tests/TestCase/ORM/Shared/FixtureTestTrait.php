@@ -6,6 +6,7 @@ namespace Tests\TestCase\ORM\Shared;
 use Fyre\ORM\Factory;
 use Tests\Mock\Factories\PostsFactory;
 use Tests\Mock\Factories\UsersFactory;
+use Tests\Mock\Fixtures\NotesFixture;
 use Tests\Mock\Fixtures\UsersFixture;
 
 trait FixtureTestTrait
@@ -48,6 +49,25 @@ trait FixtureTestTrait
             0,
             $this->modelRegistry->use('Comments')->find()->count()
         );
+    }
+
+    public function testMorphToFactory(): void
+    {
+        $fixture = $this->container->build(NotesFixture::class);
+
+        $this->assertSame(
+            ['notes', 'items', 'posts'],
+            $fixture->getTables()
+        );
+
+        $fixture->run();
+
+        $note = $fixture->getModel()
+            ->find(contain: 'Subject')
+            ->firstOrFail();
+
+        $this->assertSame('post', $note->get('subject_type'));
+        $this->assertSame('Example post', $note->get('subject')->get('title'));
     }
 
     public function testUsesFactoryData(): void

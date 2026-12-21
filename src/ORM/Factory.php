@@ -7,6 +7,7 @@ use Fiber;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Exceptions\PersistenceFailedException;
+use Fyre\ORM\Relationships\MorphTo;
 use InvalidArgumentException;
 use ReflectionClass;
 
@@ -44,7 +45,7 @@ abstract class Factory
     protected array $state = [];
 
     /**
-     * Expands factory instances in a row or its nested data without building entities.
+     * Expands factory instances in a row, preserving the concrete type of morph parents.
      *
      * @template TKey of array-key
      *
@@ -323,7 +324,7 @@ abstract class Factory
      * @param array<TKey, mixed> $data The input fields.
      * @param Factory|Model|null $source The factory or model supplying the relationships.
      * @param array<mixed>|string|null $associated The selected relationships.
-     * @return array<TKey, mixed> The resolved fields.
+     * @return array<string|TKey, mixed> The resolved fields.
      */
     protected static function resolveFields(
         array $data,
@@ -336,7 +337,9 @@ abstract class Factory
             return $data;
         }
 
-        if ($source instanceof Factory) {
+        $raw = $source instanceof Factory;
+
+        if ($raw) {
             $associated = $source->associated();
             $source = $source->getModel();
         }
@@ -370,7 +373,33 @@ abstract class Factory
             }
 
             $nested = $associated[$alias]['associated'] ?? [];
-            $data[$key] = static::resolveAssociation($value, $relationship, $nested);
+
+            if (!($relationship instanceof MorphTo)) {
+                $data[$key] = static::resolveAssociation($value, $relationship, $nested);
+
+                continue;
+            }
+
+            $type = $associated[$alias]['type'] ?? null;
+
+            if ($value instanceof Factory) {
+                $type ??= $value->getModel() |> $relationship->getTypeFor(...);
+            }
+
+            $target = $relationship->getTargetFor($type ?? '');
+
+            if ($value instanceof Factory && $value->getClassAlias() !== $target->getClassAlias()) {
+                throw new OrmException('The factory does not match the selected morph type.');
+            }
+
+            $row = static::resolveData($value, $target, $nested);
+
+            if ($raw) {
+                $data[$relationship->getTypeField()] = $type;
+                $data[$key] = $row;
+            } else {
+                $data[$key] = $target->newEntity($row, $nested);
+            }
         }
 
         return $data;

@@ -391,6 +391,8 @@ class ManyToMany extends Relationship
             $newQuery = $callback($newQuery);
         }
 
+        $this->applyTargetConstraints($newQuery);
+
         if (
             count($sourceValues) > 1 &&
             $newQuery->getLimit() !== null
@@ -529,12 +531,7 @@ class ManyToMany extends Relationship
                 }
             }
 
-            $values = $sourceValues + $targetValues;
-
-            foreach ($values as $field => $value) {
-                $junction->setTemporaryField($joinEntity, $field, $value);
-            }
-
+            $this->setJunctionValues($joinEntity, $sourceValues + $targetValues);
             $target->setTemporaryField($relation, '_joinData', $joinEntity);
 
             if ($clean) {
@@ -679,5 +676,20 @@ class ManyToMany extends Relationship
                 'type' => 'INNER',
             ],
         ];
+    }
+
+    /**
+     * Assigns junction keys and registers their previous values for rollback.
+     *
+     * @param Entity $entity The junction entity.
+     * @param array<string, mixed> $values The combined key values.
+     */
+    protected function setJunctionValues(Entity $entity, array $values): void
+    {
+        $junction = $this->getJunction();
+
+        foreach ($values as $field => $value) {
+            $junction->setTemporaryField($entity, $field, $value);
+        }
     }
 }

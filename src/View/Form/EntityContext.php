@@ -8,6 +8,7 @@ use Fyre\ORM\Entity;
 use Fyre\ORM\Model;
 use Fyre\ORM\ModelRegistry;
 use Fyre\ORM\Relationship;
+use Fyre\ORM\Relationships\MorphTo;
 use Fyre\View\Form\Traits\DbSchemaTrait;
 use Fyre\View\Form\Traits\ValidationTrait;
 use Override;
@@ -288,6 +289,7 @@ class EntityContext extends Context
         $field = array_pop($parts);
 
         $model = $this->model;
+        $item = $this->item;
 
         while ($parts !== []) {
             $part = array_shift($parts);
@@ -302,11 +304,26 @@ class EntityContext extends Context
                 break;
             }
 
-            $model = $relationship->getTarget();
+            if ($relationship instanceof MorphTo) {
+                $typeField = $relationship->getTypeField();
+                $type = $item?->get($typeField);
+                $model = $type !== null ? $relationship->getTargetFor($type) : null;
+
+                if (!$model) {
+                    break;
+                }
+            } else {
+                $model = $relationship->getTarget();
+            }
+
+            $value = $item?->get($part);
 
             if ($relationship->hasMultiple()) {
-                array_shift($parts);
+                $index = array_shift($parts);
+                $value = $value[$index] ?? null;
             }
+
+            $item = $value instanceof Entity ? $value : null;
         }
 
         return $this->models[$key] = [$model, $field];

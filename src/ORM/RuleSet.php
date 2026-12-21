@@ -11,6 +11,7 @@ use Fyre\Core\Traits\StaticMacroTrait;
 use Fyre\DB\QueryGenerator;
 use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Queries\SelectQuery;
+use Fyre\ORM\Relationships\MorphTo;
 
 use function array_all;
 use function array_any;
@@ -61,7 +62,14 @@ class RuleSet
                 return true;
             }
 
-            if (!array_any($fields, $entity->isDirty(...))) {
+            $relationship = $model->getRelationship($name);
+            $checkFields = $fields;
+
+            if ($relationship instanceof MorphTo) {
+                $checkFields[] = $relationship->getTypeField();
+            }
+
+            if (!array_any($checkFields, $entity->isDirty(...))) {
                 return true;
             }
 
@@ -77,8 +85,6 @@ class RuleSet
                 }
             }
 
-            $relationship = $model->getRelationship($name);
-
             if (!$relationship) {
                 throw new OrmException(sprintf(
                     'Model `%s` does not have a relationship to `%s`.',
@@ -87,7 +93,17 @@ class RuleSet
                 ));
             }
 
-            $target = $relationship->getTarget();
+            if ($relationship instanceof MorphTo) {
+                if ($allowNullableNulls !== false && $relationship->isDetached($entity)) {
+                    return true;
+                }
+
+                $type = $relationship->getTypeField() |> $entity->get(...);
+                $target = $relationship->getTargetFor($type ?? '');
+                $targetFields ??= (array) $relationship->getBindingKeyFor($target);
+            } else {
+                $target = $relationship->getTarget();
+            }
 
             $targetFields = array_map(
                 $target->aliasField(...),
@@ -97,6 +113,7 @@ class RuleSet
             $query = $target->find(
                 fields: $targetFields,
                 conditions: QueryGenerator::combineConditions($targetFields, $values),
+                connectionType: $relationship instanceof MorphTo ? Model::WRITE : Model::READ,
                 events: false,
             );
 

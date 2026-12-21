@@ -10,6 +10,7 @@ use Fyre\ORM\Model;
 use Fyre\ORM\ModelRegistry;
 use Fyre\ORM\Relationship;
 use Fyre\ORM\Relationships\ManyToMany;
+use Fyre\ORM\Relationships\MorphTo;
 use ReflectionClass;
 use RuntimeException;
 
@@ -189,10 +190,21 @@ abstract class Fixture
                     $models[] = $relationship->getJunction();
                 }
 
-                $target = $relationship->getTarget();
-                $models[] = $target;
+                if ($relationship instanceof MorphTo) {
+                    $types = isset($data['type']) ?
+                        [$data['type']] :
+                        $relationship->getTypes() |> array_keys(...);
 
-                $collect($target, $data['associated']);
+                    $targets = array_map($relationship->getTargetFor(...), $types);
+                } else {
+                    $targets = [$relationship->getTarget()];
+                }
+
+                foreach ($targets as $target) {
+                    $models[] = $target;
+
+                    $collect($target, $data['associated']);
+                }
             }
         };
 

@@ -129,6 +129,29 @@ trait SqliteConnectionTrait
         SQL);
 
         $db->query(<<<'SQL'
+            CREATE TABLE notes (
+                id INTEGER NOT NULL,
+                tenant_id INTEGER NOT NULL DEFAULT 1,
+                subject_type VARCHAR(32) NULL,
+                subject_id INTEGER NULL,
+                name VARCHAR(255) NULL DEFAULT NULL,
+                deleted DATETIME NULL DEFAULT NULL,
+                PRIMARY KEY (id)
+            )
+        SQL);
+
+        $db->query(<<<'SQL'
+            CREATE TABLE taggings (
+                id INTEGER NOT NULL,
+                subject_type VARCHAR(32) NOT NULL,
+                subject_id INTEGER NOT NULL,
+                tag_id INTEGER NOT NULL,
+                UNIQUE (subject_type, subject_id, tag_id),
+                PRIMARY KEY (id)
+            )
+        SQL);
+
+        $db->query(<<<'SQL'
             CREATE TABLE contains (
                 id INTEGER NOT NULL,
                 item_id INTEGER NOT NULL,

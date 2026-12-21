@@ -189,6 +189,7 @@ abstract class Relationship
 
         $conditions = static::reduceConditions(
             $joinCondition,
+            $this->getTargetConstraints($options['alias']),
             $this->conditions,
             $options['conditions']
         );
@@ -270,6 +271,7 @@ abstract class Relationship
             );
 
         $this->findRelatedConditions($query, $sourceValues);
+        $this->applyTargetConstraints($query);
 
         if (
             $this->hasMultiple() &&
@@ -524,6 +526,8 @@ abstract class Relationship
             $newQuery = $callback($newQuery);
         }
 
+        $this->applyTargetConstraints($newQuery);
+
         if (
             $hasMultiple &&
             count($sourceValues) > 1 &&
@@ -736,12 +740,7 @@ abstract class Relationship
 
         $target = $this->getTarget();
 
-        $foreignKeys = (array) $this->getForeignKey();
-        $schema = $target->getSchema();
-        $nullableKeys = array_filter(
-            $foreignKeys,
-            static fn(string $key): bool => $schema->column($key)->isNullable()
-        );
+        $nullableKeys = $this->getNullableFields();
 
         if ($this->isDependent() || $nullableKeys === []) {
             return $target->deleteMany($relations, $cascade, $events, ...$options);
@@ -785,6 +784,20 @@ abstract class Relationship
         $query
             ->groupLimit($query->getLimit(), $fields, $query->getOffset())
             ->limit(null, 0);
+    }
+
+    /**
+     * Applies mandatory target constraints after any user callback.
+     *
+     * @param SelectQuery $query The related query.
+     */
+    protected function applyTargetConstraints(SelectQuery $query): void
+    {
+        $conditions = $query->getAlias() |> $this->getTargetConstraints(...);
+
+        if ($conditions) {
+            $query->where($conditions);
+        }
     }
 
     /**
@@ -939,6 +952,22 @@ abstract class Relationship
     }
 
     /**
+     * Returns the fields to clear when unlinking related rows.
+     *
+     * @return string[] The nullable fields.
+     */
+    protected function getNullableFields(): array
+    {
+        $model = $this->isOwningSide() ? $this->getTarget() : $this->getSource();
+        $schema = $model->getSchema();
+
+        return array_filter(
+            (array) $this->getForeignKey(),
+            static fn(string $field): bool => $schema->column($field)->isNullable()
+        );
+    }
+
+    /**
      * Returns the related key values.
      *
      * @param iterable<template-type<TSource, Model, 'TEntity'>> $entities The entities.
@@ -959,6 +988,17 @@ abstract class Relationship
         }
 
         return array_values($sourceValues);
+    }
+
+    /**
+     * Returns mandatory criteria for the target table.
+     *
+     * @param string $alias The target alias.
+     * @return ConditionExpression|null The target constraints.
+     */
+    protected function getTargetConstraints(string $alias): ConditionExpression|null
+    {
+        return null;
     }
 
     /**

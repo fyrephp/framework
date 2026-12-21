@@ -24,6 +24,7 @@ trait ConnectionTrait
         'composite_items',
         'folders',
         'items',
+        'notes',
         'order_items',
         'orders',
         'others',
@@ -32,6 +33,7 @@ trait ConnectionTrait
         'addresses',
         'posts',
         'comments',
+        'taggings',
         'tags',
         'posts_tags',
     ];

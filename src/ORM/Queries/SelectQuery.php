@@ -16,6 +16,7 @@ use Fyre\ORM\Exceptions\RecordNotFoundException;
 use Fyre\ORM\Model;
 use Fyre\ORM\Queries\Traits\ModelTrait;
 use Fyre\ORM\Relationship;
+use Fyre\ORM\Relationships\MorphTo;
 use Fyre\ORM\Result;
 use Override;
 
@@ -438,6 +439,78 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
     }
 
     /**
+     * Builds an existence condition for the selected morph types.
+     *
+     * @param string $name The MorphTo relationship name.
+     * @param array<string, array<mixed>|Closure|ConditionExpression|string> $byType The conditions for each type.
+     * @return ConditionExpression The combined condition.
+     *
+     * @throws OrmException If the relationship or types are invalid.
+     */
+    public function hasMorph(string $name, array $byType): ConditionExpression
+    {
+        $relationship = MorphTo::inverse($this->model, $name);
+        $field = $relationship->getTypeField() |> $this->model->aliasField(?, $this->alias);
+        $foreignKeys = (array) $relationship->getForeignKey();
+        $constraints = $relationship->getConditions();
+        $connectionType = $this->getConnectionType();
+
+        if ($byType === []) {
+            throw new OrmException('A morph filter requires at least one type.');
+        }
+
+        $branches = [];
+
+        foreach ($byType as $type => $conditions) {
+            $target = $relationship->getTargetFor($type);
+
+            if ($target->getConnection($connectionType) !== $this->getConnection()) {
+                throw new OrmException('Morph filters require a shared connection.');
+            }
+
+            $alias = $target->getAlias();
+
+            if ($alias === $this->alias) {
+                $alias = $name;
+            }
+
+            $keys = (array) $relationship->getBindingKeyFor($target);
+
+            $query = $target->find(
+                fields: $target->aliasField($keys[0], $alias),
+                conditions: $conditions,
+                connectionType: $connectionType,
+                alias: $alias,
+                autoFields: false,
+                subquery: true
+            );
+
+            if ($constraints !== null) {
+                $query->where($constraints);
+            }
+
+            $match = $query->expr();
+
+            foreach ($foreignKeys as $index => $key) {
+                $match->equalFields(
+                    $target->aliasField($keys[$index], $alias),
+                    $this->model->aliasField($key, $this->alias)
+                );
+            }
+
+            $query->where($match);
+
+            $branches[] = $this->expr()
+                ->eq($field, $type)
+                ->exists($query);
+        }
+
+        return $this->expr()
+            ->isNotNull($field)
+            ->add($this->expr()->or(...$branches));
+    }
+
+    /**
      * INNER JOINs a relationship table.
      *
      * Note: This is a convenience wrapper around {@see self::containJoin()} with an INNER join.
@@ -803,14 +876,16 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
 
             assert($relationship instanceof Relationship);
 
-            $target = $relationship->getTarget();
-
             $data['strategy'] ??= $relationship->getStrategy();
 
             if ($data['strategy'] !== 'join') {
                 $keys = $relationship->isOwningSide() ?
                     $relationship->getBindingKey() :
                     $relationship->getForeignKey();
+
+                if ($relationship instanceof MorphTo) {
+                    $keys = [$relationship->getTypeField(), ...(array) $keys];
+                }
 
                 $this->addFields((array) $keys, $model, $alias);
 
@@ -819,6 +894,7 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
                 continue;
             }
 
+            $target = $relationship->getTarget();
             $invalidKeys = array_keys($data) |> array_diff(?, static::VALID_CONTAIN_JOIN_OPTIONS);
 
             foreach ($invalidKeys as $invalidKey) {

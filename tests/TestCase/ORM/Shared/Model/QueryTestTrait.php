@@ -995,6 +995,30 @@ trait QueryTestTrait
         );
     }
 
+    public function testResolveRouteBindingMorphParent(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+        $Items = $this->modelRegistry->use('Items');
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $item = $Items->newEntity(['id' => 42, 'name' => 'Item']);
+        $post = $Posts->newEntity(['id' => 42, 'title' => 'Post']);
+
+        $Notes->insertQuery()
+            ->values([
+                ['id' => 1, 'subject_type' => 'item', 'subject_id' => 42],
+            ])
+            ->execute();
+
+        $this->assertNotNull(
+            $Notes->resolveRouteBinding(1, 'id', $item)
+        );
+
+        $this->assertNull(
+            $Notes->resolveRouteBinding(1, 'id', $post)
+        );
+    }
+
     public function testResolveRouteBindingParent(): void
     {
         $Users = $this->modelRegistry->use('Users');

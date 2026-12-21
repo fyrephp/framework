@@ -17,6 +17,7 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ### Added
 
+- Load, filter and save [polymorphic relationships](docs/orm/relationships.md#polymorphic-relationships) with explicit type maps, composite keys and shared junction tables.
 - Traverse parent and child hierarchies with [`TreeTrait`](docs/orm/traits.md#treetrait) and reject cycles when saving a new parent.
 - Run [plugin migrations](docs/database/migrations.md#plugin-migrations) independently with `--plugin` or include them with `--all`.
 - Register [plugins](docs/core/plugins.md) with `Engine::addPlugin()` to share package services, commands, migrations and templates. Mount routes explicitly with `Router::plugin()`.

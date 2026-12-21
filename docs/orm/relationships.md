@@ -14,6 +14,10 @@ Relationships describe how records in different models connect. Define them to l
   - [`HasOne`](#hasone)
   - [`HasMany`](#hasmany)
   - [`ManyToMany`](#manytomany)
+- [Polymorphic relationships](#polymorphic-relationships)
+  - [Loading different parent types](#loading-different-parent-types)
+  - [Saving a polymorphic reference](#saving-a-polymorphic-reference)
+  - [Sharing a junction table](#sharing-a-junction-table)
 - [Common relationship options](#common-relationship-options)
 - [Composite relationship keys](#composite-relationship-keys)
   - [Many-to-many keys](#many-to-many-keys)
@@ -302,9 +306,147 @@ $this->belongsTo('Tags', [
 
 The many-to-many relationship reuses this junction relationship. Its type must be `BelongsTo`, and its foreign key and target model must match the many-to-many configuration.
 
+## Polymorphic relationships
+
+Use `MorphTo` when a row can belong to one of several models. For example, a comment on a post stores `post` in `subject_type` and the post ID in `subject_id`. A video can have the same ID. Index the two columns together.
+
+```php
+namespace App\Models;
+
+use Fyre\ORM\Attributes\MorphMany;
+use Fyre\ORM\Attributes\MorphTo;
+use Fyre\ORM\Model;
+
+#[MorphTo('Subject', [
+    'types' => [
+        'post' => 'Posts',
+        'video' => 'Videos',
+    ],
+])]
+class CommentsModel extends Model {}
+
+#[MorphMany('Comments', ['inverse' => 'Subject', 'dependent' => true])]
+class PostsModel extends Model {}
+
+#[MorphMany('Comments', ['inverse' => 'Subject', 'dependent' => true])]
+class VideosModel extends Model {}
+```
+
+The `types` map pairs unique lowercase tokens with model class aliases. Keep the stored tokens stable when renaming models. The `inverse` option names the `MorphTo` declaration on the child. The ORM uses that declaration to derive the type and keys for reads, writes and [unlinking](#cascading-deletes-and-unlinking).
+
+For a single child, use `morphOne('Avatars', ['inverse' => 'Owner'])` and declare `Owner` on the avatars model. A unique index on `(owner_type, owner_id)` enforces one avatar per owner.
+
+Each attribute has an equivalent `initialize()` helper. Override `typeField` to rename the type column. Use [composite keys](#composite-relationship-keys) when IDs repeat across tenants.
+
+```php
+// CommentsModel::initialize()
+$this->morphTo('Subject', [
+    'types' => ['post' => 'Posts', 'video' => 'Videos'],
+    'foreignKey' => ['tenant_id', 'subject_id'],
+    'bindingKey' => ['tenant_id', 'id'],
+]);
+
+// PostsModel::initialize()
+$this->morphMany('Comments', ['inverse' => 'Subject']);
+```
+
+By default, `MorphTo` uses each target’s full primary key. Its columns must match the foreign key in number, order and type. For optional references, allow both the type and the subject ID to be null. Required columns such as `tenant_id` remain set when clearing the reference.
+
+### Loading different parent types
+
+```php
+$comments = $Comments->find(contain: 'Subject')->all();
+$post = $Posts->get(42, contain: 'Comments');
+```
+
+For buffered results, `MorphTo` uses the `select` strategy and runs one additional query per type present. Missing or filtered targets yield `null` without clearing the stored keys. Unknown tokens raise an ORM exception. With buffering disabled, associations load one row at a time.
+
+Use `byType` inside `contain` to configure each parent query. Shared paths such as `Subject.Authors` must exist on every target.
+
+```php
+$comments = $Comments->find(contain: [
+    'Subject' => [
+        'byType' => [
+            'post' => [
+                'contain' => ['Authors'],
+                'conditions' => ['Posts.published' => true],
+            ],
+            'video' => ['contain' => ['Channels']],
+        ],
+    ],
+])->all();
+```
+
+The example keeps comments on unpublished posts and sets their `subject` to `null`. To filter comments themselves, use `hasMorph()`. Each branch checks whether a matching parent exists on the same connection.
+
+```php
+$query = $Comments->find();
+
+$visible = $query->hasMorph('Subject', [
+    'post' => ['Posts.published' => true],
+    'video' => ['Videos.public' => true],
+]);
+
+$comments = $query->where($visible)->all();
+```
+
+Omitted types and missing parents fail the filter. Use `$query->expr()->not($visible)` to select the complement. Joins, `matching()` and `notMatching()` require a fixed target, such as `Posts → Comments`. To access one concrete model, call `$Comments->Subject->getTargetFor('post')`.
+
+### Saving a polymorphic reference
+
+Pass nested comments to a post or video through the usual [saving API](saving.md#saving-related-entities). The parent supplies the type and foreign key. To change a comment’s parent, assign the new parent entity directly.
+
+```php
+$comment->set('subject', $video);
+$Comments->saveOrFail($comment);
+```
+
+For nested arrays, choose the type explicitly in `associated` so the ORM can select the correct model before parsing input.
+
+```php
+$comment = $Comments->newEntity([
+    'content' => 'Thanks for the update.',
+    'subject' => ['title' => 'Release notes'],
+], associated: ['Subject' => ['type' => 'post']]);
+
+$Comments->saveOrFail($comment);
+```
+
+Keep the type and key columns guarded against untrusted input. Authorize access to the parent separately. A single database foreign key cannot enforce a reference to several tables. For explicit key assignments, add `RuleSet::existsIn(['subject_id'], 'Subject')` to [check the mapped parent](rulesets.md). Include all foreign key columns for a composite reference.
+
+### Sharing a junction table
+
+Define the type map on the junction. Keep a foreign key to `tags` and a unique index on `(subject_type, subject_id, tag_id)`.
+
+```php
+// TaggingsModel::initialize()
+$this->morphTo('Subject', [
+    'types' => ['post' => 'Posts', 'video' => 'Videos'],
+]);
+$this->belongsTo('Tags');
+
+// PostsModel::initialize() and VideosModel::initialize()
+$this->morphToMany('Tags', [
+    'through' => 'Taggings',
+    'inverse' => 'Subject',
+]);
+
+// TagsModel::initialize()
+$this->morphedByMany('Posts', [
+    'through' => 'Taggings',
+    'inverse' => 'Subject',
+]);
+$this->morphedByMany('Videos', [
+    'through' => 'Taggings',
+    'inverse' => 'Subject',
+]);
+```
+
+`MorphToMany` takes the type from the source. `MorphedByMany` takes it from the target. Both support `_joinData` and the usual [many-to-many save strategies](#manytomany). Replacing a tag’s posts preserves its video links. To paginate both types together, query `Taggings` with `contain: 'Subject'`.
+
 ## Common relationship options
 
-All relationship types support these common options:
+Relationships with a fixed target support these common options:
 
 - `classAlias`: Map the relationship name to a different model class alias.
 - `propertyName`: Override the entity property name used to store related data.

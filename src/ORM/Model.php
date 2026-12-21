@@ -31,6 +31,11 @@ use Fyre\ORM\Relationships\BelongsTo;
 use Fyre\ORM\Relationships\HasMany;
 use Fyre\ORM\Relationships\HasOne;
 use Fyre\ORM\Relationships\ManyToMany;
+use Fyre\ORM\Relationships\MorphedByMany;
+use Fyre\ORM\Relationships\MorphMany;
+use Fyre\ORM\Relationships\MorphOne;
+use Fyre\ORM\Relationships\MorphTo;
+use Fyre\ORM\Relationships\MorphToMany;
 use Fyre\Utility\EnumHelper;
 use Fyre\Utility\Inflector;
 use InvalidArgumentException;
@@ -58,6 +63,7 @@ use function count;
 use function ctype_upper;
 use function explode;
 use function get_debug_type;
+use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_string;
@@ -141,8 +147,8 @@ class Model implements EventListenerInterface
             }
 
             foreach ($data as $key => $value) {
-                if ($key === $containKey) {
-                    $contain[$name][$key] = static::mergeContain($contain[$name][$key], $value, $containKey);
+                if ($key === $containKey || $key === 'byType') {
+                    $contain[$name][$key] = static::mergeContain($contain[$name][$key] ?? [], $value, $containKey);
                 } else if ($key === 'callback') {
                     $oldValue = $contain[$name][$key] ?? null;
                     if ($oldValue === null) {
@@ -228,7 +234,17 @@ class Model implements EventListenerInterface
                 }
             }
 
-            $value[$containKey] = static::normalizeContain($value[$containKey], $relationship->getTarget(), $containKey, $depth + 1)[$containKey];
+            if ($relationship instanceof MorphTo) {
+                $value = $relationship->normalizeOptions($value, $containKey);
+            } else {
+                $value[$containKey] = static::normalizeContain(
+                    $value[$containKey],
+                    $relationship->getTarget(),
+                    $containKey,
+                    $depth + 1
+                )[$containKey];
+            }
+
             $normalized[$containKey] = static::mergeContain($normalized[$containKey], [$key => $value], $containKey);
         }
 
@@ -365,13 +381,7 @@ class Model implements EventListenerInterface
      */
     public function belongsTo(string $name, array $options = []): BelongsTo
     {
-        $options['source'] = $this;
-
-        $relationship = $this->container->build(BelongsTo::class, ['name' => $name, 'options' => $options]);
-
-        $this->addRelationship($relationship);
-
-        return $relationship;
+        return $this->buildRelationship(BelongsTo::class, $name, $options);
     }
 
     /**
@@ -876,13 +886,7 @@ class Model implements EventListenerInterface
      */
     public function hasMany(string $name, array $options = []): HasMany
     {
-        $options['source'] = $this;
-
-        $relationship = $this->container->build(HasMany::class, ['name' => $name, 'options' => $options]);
-
-        $this->addRelationship($relationship);
-
-        return $relationship;
+        return $this->buildRelationship(HasMany::class, $name, $options);
     }
 
     /**
@@ -894,13 +898,7 @@ class Model implements EventListenerInterface
      */
     public function hasOne(string $name, array $options = []): HasOne
     {
-        $options['source'] = $this;
-
-        $relationship = $this->container->build(HasOne::class, ['name' => $name, 'options' => $options]);
-
-        $this->addRelationship($relationship);
-
-        return $relationship;
+        return $this->buildRelationship(HasOne::class, $name, $options);
     }
 
     /**
@@ -974,13 +972,67 @@ class Model implements EventListenerInterface
      */
     public function manyToMany(string $name, array $options = []): ManyToMany
     {
-        $options['source'] = $this;
+        return $this->buildRelationship(ManyToMany::class, $name, $options);
+    }
 
-        $relationship = $this->container->build(ManyToMany::class, ['name' => $name, 'options' => $options]);
+    /**
+     * Creates a MorphedByMany relationship.
+     *
+     * @param string $name The relationship name.
+     * @param array<string, mixed> $options The relationship options.
+     * @return MorphedByMany The new relationship.
+     */
+    public function morphedByMany(string $name, array $options = []): MorphedByMany
+    {
+        return $this->buildRelationship(MorphedByMany::class, $name, $options);
+    }
 
-        $this->addRelationship($relationship);
+    /**
+     * Creates a MorphMany relationship.
+     *
+     * @param string $name The relationship name.
+     * @param array<string, mixed> $options The relationship options.
+     * @return MorphMany The new relationship.
+     */
+    public function morphMany(string $name, array $options = []): MorphMany
+    {
+        return $this->buildRelationship(MorphMany::class, $name, $options);
+    }
 
-        return $relationship;
+    /**
+     * Creates a MorphOne relationship.
+     *
+     * @param string $name The relationship name.
+     * @param array<string, mixed> $options The relationship options.
+     * @return MorphOne The new relationship.
+     */
+    public function morphOne(string $name, array $options = []): MorphOne
+    {
+        return $this->buildRelationship(MorphOne::class, $name, $options);
+    }
+
+    /**
+     * Creates a MorphTo relationship.
+     *
+     * @param string $name The relationship name.
+     * @param array<string, mixed> $options The relationship options.
+     * @return MorphTo The new relationship.
+     */
+    public function morphTo(string $name, array $options = []): MorphTo
+    {
+        return $this->buildRelationship(MorphTo::class, $name, $options);
+    }
+
+    /**
+     * Creates a MorphToMany relationship.
+     *
+     * @param string $name The relationship name.
+     * @param array<string, mixed> $options The relationship options.
+     * @return MorphToMany The new relationship.
+     */
+    public function morphToMany(string $name, array $options = []): MorphToMany
+    {
+        return $this->buildRelationship(MorphToMany::class, $name, $options);
     }
 
     /**
@@ -1258,6 +1310,15 @@ class Model implements EventListenerInterface
                 $conditions = QueryGenerator::combineConditions($targetFields, $primaryValues);
 
                 $query->innerJoinWith($modelAlias, $conditions);
+            } else {
+                $morphs = array_filter(
+                    $this->relationships,
+                    static fn(Relationship $relationship): bool => $relationship instanceof MorphTo
+                );
+
+                if ($morphs !== [] && !$this->scopeMorphBinding($query, $parent, $morphs)) {
+                    return null;
+                }
             }
         }
 
@@ -1714,6 +1775,27 @@ class Model implements EventListenerInterface
     public function upsertQuery(array|string|null $conflictKeys = null): UpsertQuery
     {
         return new UpsertQuery($this, $conflictKeys);
+    }
+
+    /**
+     * Builds and registers a relationship on this model.
+     *
+     * @template T of Relationship
+     *
+     * @param class-string<T> $className The relationship class.
+     * @param string $name The relationship name.
+     * @param array<string, mixed> $options The relationship options.
+     * @return T The new relationship.
+     */
+    protected function buildRelationship(string $className, string $name, array $options): Relationship
+    {
+        $options['source'] = $this;
+
+        $relationship = $this->container->build($className, ['name' => $name, 'options' => $options]);
+
+        $this->addRelationship($relationship);
+
+        return $relationship;
     }
 
     /**
@@ -2372,6 +2454,47 @@ class Model implements EventListenerInterface
     }
 
     /**
+     * Scopes a nested binding when exactly one morph reference accepts the parent.
+     *
+     * @param SelectQuery<TEntity> $query The child query.
+     * @param Entity $parent The bound parent.
+     * @param MorphTo[] $morphs The candidate relationships.
+     * @return bool Whether the parent could be matched.
+     */
+    protected function scopeMorphBinding(SelectQuery $query, Entity $parent, array $morphs): bool
+    {
+        $alias = (string) $parent->getModelAlias();
+        $model = $this->container->use(ModelRegistry::class)->use($alias);
+
+        $classAlias = $model->getClassAlias();
+        $matches = array_filter(
+            $morphs,
+            static fn(MorphTo $morph): bool => in_array($classAlias, $morph->getTypes(), true)
+        );
+
+        if (count($matches) !== 1) {
+            return false;
+        }
+
+        $relationship = array_first($matches);
+        $keys = (array) $relationship->getBindingKeyFor($model);
+
+        if (!array_all($keys, $parent->hasValue(...))) {
+            return false;
+        }
+
+        $typeField = $relationship->getTypeField() |> $this->aliasField(...);
+        $fields = (array) $relationship->getForeignKey() |> array_map($this->aliasField(...), ?);
+        $values = $parent->extract($keys);
+        $conditions = QueryGenerator::combineConditions($fields, $values);
+
+        $query->where([$typeField => $relationship->getTypeFor($model)])
+            ->where($conditions);
+
+        return true;
+    }
+
+    /**
      * Injects an Entity with multiple related entities.
      *
      * @param Entity $entity The Entity.
@@ -2493,13 +2616,27 @@ class Model implements EventListenerInterface
      */
     protected static function injectSingleRelation(Entity $entity, Relationship $relationship, array $data = [], array $options = []): void
     {
-        $target = $relationship->getTarget();
-        $targetKeys = $target->getPrimaryKey();
         $field = $relationship->getProperty();
-
         $relation = $entity->get($field);
 
-        if ($relation && $relation instanceof Entity && array_diff_assoc($relation->extract($targetKeys), $data) === []) {
+        if ($relationship instanceof MorphTo) {
+            if (!isset($options['type'])) {
+                throw new OrmException('Nested morph data requires an explicit associated type.');
+            }
+
+            $target = $relationship->getTargetFor($options['type']);
+            unset($options['type']);
+
+            if ($relation instanceof Entity && $relation->getModelAlias() !== $target->getAlias()) {
+                $relation = null;
+            }
+        } else {
+            $target = $relationship->getTarget();
+        }
+
+        $targetKeys = $target->getPrimaryKey();
+
+        if ($relation instanceof Entity && array_diff_assoc($relation->extract($targetKeys), $data) === []) {
             $target->patchEntity($relation, $data, ...$options);
         } else {
             $relation = $target->newEntity($data, ...$options);

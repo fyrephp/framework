@@ -134,6 +134,29 @@ trait MariaDbConnectionTrait
         SQL);
 
         $db->query(<<<'SQL'
+            CREATE TABLE notes (
+                id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+                tenant_id INT(10) UNSIGNED NOT NULL DEFAULT 1,
+                subject_type VARCHAR(32) NULL,
+                subject_id INT(10) UNSIGNED NULL,
+                name VARCHAR(255) NULL DEFAULT NULL COLLATE 'utf8mb4_unicode_ci',
+                deleted DATETIME NULL DEFAULT NULL,
+                PRIMARY KEY (id)
+            ) COLLATE='utf8mb4_unicode_ci' ENGINE=InnoDB
+        SQL);
+
+        $db->query(<<<'SQL'
+            CREATE TABLE taggings (
+                id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+                subject_type VARCHAR(32) NOT NULL,
+                subject_id INT(10) UNSIGNED NOT NULL,
+                tag_id INT(10) UNSIGNED NOT NULL,
+                UNIQUE (subject_type, subject_id, tag_id),
+                PRIMARY KEY (id)
+            ) COLLATE='utf8mb4_unicode_ci' ENGINE=InnoDB
+        SQL);
+
+        $db->query(<<<'SQL'
             CREATE TABLE contains (
                 id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
                 item_id INT(10) UNSIGNED NOT NULL,
