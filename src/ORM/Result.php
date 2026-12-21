@@ -17,13 +17,12 @@ use IteratorAggregate;
 use JsonSerializable;
 use Override;
 use Stringable;
+use UnitEnum;
 
 use function array_any;
-use function array_first;
 use function array_merge;
 use function array_reverse;
 use function assert;
-use function count;
 use function explode;
 use function in_array;
 
@@ -33,6 +32,14 @@ use function in_array;
  * Note: Iteration consumes the underlying {@see ResultSet} and will free it when complete.
  * When buffering is disabled, eager-loading can be performed incrementally while streaming
  * results.
+ *
+ * @phpstan-type ResultColumn array{
+ *     field: string,
+ *     properties: string[],
+ *     matching: string|null,
+ *     type: Type|null,
+ *     enumClass: class-string<UnitEnum>|null
+ * }
  *
  * @template TEntity of Entity = Entity
  *
@@ -56,6 +63,11 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
      * @var Collection<int, TEntity>
      */
     protected Collection $collection;
+
+    /**
+     * @var array<string, ResultColumn>
+     */
+    protected array $columnMap = [];
 
     protected bool $freed = false;
 
@@ -230,6 +242,8 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
         if (!$this->freed) {
             $this->freed = true;
             $this->result->free();
+            $this->aliasMap = null;
+            $this->columnMap = [];
         }
     }
 
@@ -295,17 +309,75 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
     protected function getAliasMap(): array
     {
         if ($this->aliasMap === null) {
-            $this->aliasMap = [
+            $aliasMap = [
                 $this->query->getAlias() => [
                     'model' => $this->query->getModel(),
                     'properties' => [],
                 ],
             ];
 
-            static::buildAliasMap($this->aliasMap, $this->query->getContain());
+            static::buildAliasMap($aliasMap, $this->query->getContain());
+
+            // Hydrate nested joins before their parents.
+            $this->aliasMap = array_reverse($aliasMap);
         }
 
-        return (array) $this->aliasMap;
+        return $this->aliasMap;
+    }
+
+    /**
+     * Returns the destination and type of a result column.
+     *
+     * @param string $name The full column name.
+     * @return ResultColumn The column metadata.
+     */
+    protected function getColumn(string $name): array
+    {
+        if (isset($this->columnMap[$name])) {
+            return $this->columnMap[$name];
+        }
+
+        $field = $name;
+        $source = null;
+        $matching = null;
+
+        $parts = explode('__', $name, 2);
+
+        if (isset($parts[1])) {
+            [$alias, $property] = $parts;
+            $source = $this->getAliasMap()[$alias] ?? null;
+
+            if (isset($this->query->getMatching()[$alias])) {
+                $matching = $alias;
+            }
+
+            if ($source !== null || $matching !== null) {
+                $field = $property;
+            }
+        }
+
+        $schema = $source ? $source['model']->getSchema() : null;
+        $matchingOnly = $matching !== null && $source === null;
+        $type = null;
+        $enumClass = null;
+
+        if ($schema?->hasColumn($field)) {
+            $column = $schema->column($field);
+            $type = $column->type();
+            $enumClass = $column->getEnumClass();
+        } else if (!$matchingOnly) {
+            $type = $this->getType($name);
+        }
+
+        $this->columnMap[$name] = [
+            'field' => $field,
+            'properties' => $source['properties'] ?? [],
+            'matching' => $matching,
+            'type' => $type,
+            'enumClass' => $enumClass,
+        ];
+
+        return $this->columnMap[$name];
     }
 
     /**
@@ -319,67 +391,35 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
      */
     protected function parseRow(array $row): array
     {
-        $aliasMap = $this->getAliasMap();
-        $matching = $this->query->getMatching();
-
         $data = [];
 
-        foreach ($row as $column => $value) {
-            $schema = null;
-            $parts = explode('__', $column, 2);
+        foreach ($row as $name => $value) {
+            $column = $this->getColumn($name);
+            $field = $column['field'];
 
-            $pointer = &$data;
-            if (
-                count($parts) === 2 &&
-                (
-                    isset($matching[array_first($parts)]) ||
-                    isset($aliasMap[array_first($parts)])
-                )
-            ) {
-                [$alias, $column] = $parts;
-
-                if (isset($matching[$alias])) {
-                    $data['_matchingData'] ??= [];
-                    $data['_matchingData'][$alias] ??= [];
-                    $data['_matchingData'][$alias][$column] = $value;
-                }
-
-                if (isset($aliasMap[$alias])) {
-                    $schema = $aliasMap[$alias]['model']->getSchema();
-                    foreach ($aliasMap[$alias]['properties'] as $property) {
-                        $pointer[$property] ??= [];
-                        $pointer = & $pointer[$property];
-                    }
-                } else {
-                    continue;
-                }
+            if ($column['matching'] !== null) {
+                $data['_matchingData'][$column['matching']][$field] = $value;
             }
 
-            if ($schema && $schema->hasColumn($column)) {
-                $type = $schema->column($column)->type();
-            } else {
-                $type = $this->getType($column);
-            }
-
-            if ($type === null) {
+            if ($column['type'] === null) {
                 continue;
             }
 
-            if ($schema && $schema->hasColumn($column)) {
-                $schemaColumn = $schema->column($column);
-                $value = $schemaColumn->type()->fromDatabase($value);
-                $pointer[$column] = $schemaColumn->hasEnumClass() ?
-                    EnumHelper::parseValue($schemaColumn->getEnumClass(), $value) :
-                    $value;
-            } else {
-                $pointer[$column] = $type->fromDatabase($value);
+            $pointer = &$data;
+            foreach ($column['properties'] as $property) {
+                $pointer[$property] ??= [];
+                $pointer = &$pointer[$property];
             }
+
+            $value = $column['type']->fromDatabase($value);
+            $enumClass = $column['enumClass'];
+
+            $pointer[$field] = $enumClass ? EnumHelper::parseValue($enumClass, $value) : $value;
         }
 
-        // Hydrate nested joins before their parents.
-        $reverseMap = array_reverse($aliasMap);
+        $aliasMap = $this->getAliasMap();
 
-        foreach ($reverseMap as $alias) {
+        foreach ($aliasMap as $alias) {
             if ($alias['properties'] === []) {
                 continue;
             }

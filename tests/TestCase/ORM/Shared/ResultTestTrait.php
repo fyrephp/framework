@@ -261,6 +261,26 @@ trait ResultTestTrait
         );
     }
 
+    public function testResultHydratesComputedFields(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $this->db->query("INSERT INTO users (id, name) VALUES (1, 'Alice')");
+        $this->db->query("INSERT INTO posts (user_id, title) VALUES (1, 'First'), (1, 'Second')");
+
+        $query = $Posts->find(contain: 'Users', orderBy: 'Posts.id');
+        $posts = $query->select([
+            'Posts__label' => $query->literal('UPPER(title)'),
+            'Users__label' => 'Users.name',
+            'extra__title' => 'Posts.title',
+        ])->toArray();
+
+        $this->assertSame('FIRST', $posts[0]->get('label'));
+        $this->assertSame('SECOND', $posts[1]->get('label'));
+        $this->assertSame('Alice', $posts[1]->user->get('label'));
+        $this->assertSame('Second', $posts[1]->get('extra__title'));
+    }
+
     public function testResultHydratesDefaultEntity(): void
     {
         $Products = $this->modelRegistry->use('Products', 'CompositeItems');
@@ -299,21 +319,20 @@ trait ResultTestTrait
         $Items = $this->modelRegistry->use('Items');
         $Items->getSchema()->setEnumClass('name', Status::class);
 
-        $this->db->query("INSERT INTO items (name) VALUES ('draft')");
+        $this->db->query("INSERT INTO items (name) VALUES ('draft'), ('published'), (NULL)");
 
-        $item = $Items->find()
-            ->getResult()
-            ->first();
+        $items = $Items->find(orderBy: 'Items.id')
+            ->disableBuffering()
+            ->toArray();
 
         $this->assertInstanceOf(
             Item::class,
-            $item
+            $items[0]
         );
 
-        $this->assertSame(
-            Status::Draft,
-            $item->name
-        );
+        $this->assertSame(Status::Draft, $items[0]->name);
+        $this->assertSame(Status::Published, $items[1]->name);
+        $this->assertNull($items[2]->name);
     }
 
     /**
@@ -363,10 +382,29 @@ trait ResultTestTrait
 
         $match = $child->get('_matchingData')['CascadeParents'];
 
+        $this->assertSame(2, $child->get('id'));
         $this->assertSame('CascadeParents', $match->getModelAlias());
         $this->assertSame(1, $match->get('id'));
         $this->assertFalse($match->isNew());
         $this->assertFalse($match->isDirty());
+    }
+
+    public function testResultHydratesJoinedMatchingAlias(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $this->db->query("INSERT INTO users (id, name) VALUES (1, 'Alice'), (2, 'Bob')");
+        $this->db->query('INSERT INTO posts (user_id) VALUES (2), (1)');
+
+        $posts = $Posts->find(contain: 'Users', orderBy: 'Posts.id')
+            ->matching('Users')
+            ->toArray();
+
+        $this->assertSame('Bob', $posts[0]->user->name);
+        $this->assertSame('Bob', $posts[0]->get('_matchingData')['Users']->name);
+
+        $this->assertSame('Alice', $posts[1]->user->name);
+        $this->assertSame('Alice', $posts[1]->get('_matchingData')['Users']->name);
     }
 
     public function testResultHydratesMappedEntity(): void
@@ -386,6 +424,30 @@ trait ResultTestTrait
         $this->assertSame('Keyboard', $item->name);
         $this->assertFalse($item->isNew());
         $this->assertFalse($item->isDirty());
+    }
+
+    public function testResultHydratesNestedJoins(): void
+    {
+        $Comments = $this->modelRegistry->use('Comments');
+
+        $this->db->query("INSERT INTO users (id, name) VALUES (1, 'Alice')");
+        $this->db->query('INSERT INTO posts (id, user_id) VALUES (2, 1), (3, NULL)');
+        $this->db->query('INSERT INTO comments (post_id) VALUES (NULL), (2), (3), (NULL)');
+
+        $comments = $Comments->find(
+            contain: 'Posts.Users',
+            orderBy: 'Comments.id'
+        )->toArray();
+
+        $this->assertNull($comments[0]->post);
+
+        $this->assertSame(2, $comments[1]->post->id);
+        $this->assertSame(1, $comments[1]->post->user->id);
+        $this->assertSame('Alice', $comments[1]->post->user->name);
+
+        $this->assertSame(3, $comments[2]->post->id);
+        $this->assertNull($comments[2]->post->user);
+        $this->assertNull($comments[3]->post);
     }
 
     public function testResultHydratesUnitEnum(): void
