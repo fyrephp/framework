@@ -153,11 +153,15 @@ abstract class Fixture
         $data = $this->data();
         $associated = $this->associated();
 
-        $associations = Factory::resolveAssociations($model, $associated);
-
         foreach ($data as $i => $row) {
             $entity = Factory::resolveData($row, $model, $associated)
-                |> $model->newEntity(?, $associations, guard: false, validate: false);
+                |> $model->newEntity(
+                    ?,
+                    $associated,
+                    guard: false,
+                    validate: false,
+                    morphType: Factory::resolveMorphType(...)
+                );
 
             if (!$model->save($entity, checkExists: false, checkRules: false)) {
                 throw new RuntimeException(sprintf(

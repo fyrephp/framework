@@ -26,13 +26,27 @@ trait ModelTestTrait
     use ManyToManyCallbacksTestTrait;
     use ManyToManyTestTrait;
     use MatchingTestTrait;
-    use MorphTestTrait;
+    use MorphedByManyTestTrait;
+    use MorphManyTestTrait;
+    use MorphOneTestTrait;
+    use MorphToManyTestTrait;
+    use MorphToTestTrait;
     use NewEntityTestTrait;
     use PatchEntityTestTrait;
     use QueryTestTrait;
     use RelationshipTestTrait;
     use SchemaTestTrait;
     use TransactionTestTrait;
+
+    protected const SHARED_TAGGINGS = [
+        ['subject_type' => 'item', 'subject_id' => 42, 'tag_id' => 1],
+        ['subject_type' => 'post', 'subject_id' => 42, 'tag_id' => 1],
+    ];
+
+    protected const TAGGING_OPTIONS = [
+        'through' => 'Taggings',
+        'inverse' => 'Subject',
+    ];
 
     /**
      * @return array<string, array{string}>

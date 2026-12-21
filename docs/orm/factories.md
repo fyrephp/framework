@@ -147,7 +147,9 @@ $comment = $comments->make(['subject' => $posts]);
 
 `data()` returns `subject_type` set to `post` and a nested `subject` array. `make()` builds
 the parent entity through the model. In a nested collection, each row can use a different
-parent factory. An explicit type must agree with the parent factory.
+parent factory. For a path such as `Subject.Owner`, the factory infers each type from the
+parent factory at that level. An explicit type must agree with the parent factory.
+
 For ordinary input passed directly to `newEntity()`, specify the type in `associated`.
 
 You can reuse a factory in sibling rows, such as `'posts' => [$post, $post]`. If a definition

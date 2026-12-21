@@ -237,6 +237,13 @@ class Model implements EventListenerInterface
                 ));
             }
 
+            // Eager loading passes resolved paths to the related query.
+            if ($containKey === 'contain' && isset($value['relationship'], $value['contain'])) {
+                $normalized[$containKey] = static::mergeContain($normalized[$containKey], [$key => $value]);
+
+                continue;
+            }
+
             if ($containKey === 'contain') {
                 $value['relationship'] = $relationship;
             }
@@ -254,8 +261,18 @@ class Model implements EventListenerInterface
             }
 
             if ($relationship instanceof MorphTo) {
-                $value = $relationship->normalizeContain($value, $containKey);
-            } else {
+                if ($containKey === 'contain') {
+                    $value = $relationship->normalizeContain($value);
+                } else if (is_string($value['type'] ?? null)) {
+                    $target = $relationship->getTargetFor($value['type']);
+                    $value[$containKey] = static::normalizeContain(
+                        $value[$containKey],
+                        $target,
+                        $containKey,
+                        $depth + 1
+                    )[$containKey];
+                }
+            } else if ($value[$containKey] !== []) {
                 $value[$containKey] = static::normalizeContain(
                     $value[$containKey],
                     $relationship->getTarget(),
@@ -2058,8 +2075,14 @@ class Model implements EventListenerInterface
                 $associated[$alias] ?? []
             );
 
-            if ($relationship instanceof MorphTo && ($relationOptions['type'] ?? null) instanceof Closure) {
-                $relationOptions['type'] = $relationOptions['type']($data);
+            if ($relationship instanceof MorphTo) {
+                $type = $relationOptions['type'] ?? null;
+
+                if ($type instanceof Closure) {
+                    $relationOptions['type'] = $type($data);
+                } else if ($type === null && isset($options['morphType'])) {
+                    $relationOptions['type'] = $options['morphType']($relationship, $data);
+                }
             }
 
             if (!$relationship->hasMultiple()) {

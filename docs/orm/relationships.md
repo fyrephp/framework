@@ -361,7 +361,9 @@ $post = $Posts->get(42, contain: 'Comments');
 
 For buffered results, `MorphTo` uses the `select` strategy and runs one additional query per type present. Missing or filtered targets yield `null` without clearing the stored keys. Unknown tokens raise an ORM exception. With buffering disabled, associations load one row at a time.
 
-Use `byType` inside `contain` to configure each parent query. The same type map works as a named argument to `findRelated()` and `loadRelated()` on the `MorphTo` relationship. Shared paths such as `Subject.Authors` must exist on every target.
+Use `byType` inside `contain` to configure each parent query. Shared paths such as `Subject.Authors` must exist on every target.
+
+You can pass the same `byType` map directly to `findRelated()` and `loadRelated()`. Both methods apply each type’s [callback](#contain-callbacks) to its parent query.
 
 ```php
 $comments = $Comments->find(contain: [

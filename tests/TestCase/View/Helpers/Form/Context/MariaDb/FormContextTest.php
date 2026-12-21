@@ -21,6 +21,7 @@ use Override;
 use PHPUnit\Framework\TestCase;
 use Tests\TestCase\View\Helpers\Form\Context\Shared\CompositeRelationshipTestTrait;
 use Tests\TestCase\View\Helpers\Form\Context\Shared\ConnectionTrait;
+use Tests\TestCase\View\Helpers\Form\Context\Shared\MorphRelationshipTestTrait;
 
 use function getenv;
 
@@ -45,6 +46,7 @@ final class FormContextTest extends TestCase
     use MediumBlobTestTrait;
     use MediumIntTestTrait;
     use MediumTextTestTrait;
+    use MorphRelationshipTestTrait;
     use PrimaryKeyTestTrait;
     use RelationshipTestTrait;
     use SetTestTrait;

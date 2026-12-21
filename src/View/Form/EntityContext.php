@@ -312,7 +312,9 @@ class EntityContext extends Context
                 $typeField = $relationship->getTypeField();
                 $type = $item?->get($typeField);
 
-                if ($value instanceof Entity && $value->getModelAlias()) {
+                if ($item && $relationship->hasDirectKeyChanges($item)) {
+                    $value = null;
+                } else if ($value instanceof Entity && $value->getModelAlias()) {
                     $target = $value->getModelAlias() |> $this->modelRegistry->use(...);
                     $type = $relationship->getTypeFor($target);
                 }

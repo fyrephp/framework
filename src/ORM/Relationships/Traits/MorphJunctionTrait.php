@@ -180,7 +180,7 @@ trait MorphJunctionTrait
     #[Override]
     protected function setJunctionValues(array $references): void
     {
-        $this->getInverse()->checkReferences($references);
+        $this->getInverse()->checkOwnership($references);
 
         parent::setJunctionValues($references);
     }

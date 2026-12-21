@@ -252,6 +252,9 @@ abstract class Relationship
             return Collection::empty();
         }
 
+        $callback = $options['callback'] ?? null;
+        unset($options['callback']);
+
         $query = $this->getTarget()
             ->find(
                 $fields,
@@ -271,6 +274,11 @@ abstract class Relationship
             );
 
         $this->findRelatedConditions($query, $sourceValues);
+
+        if ($callback) {
+            $query = $callback($query);
+        }
+
         $this->applyTargetConstraints($query);
 
         if (

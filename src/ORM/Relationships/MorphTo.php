@@ -21,8 +21,8 @@ use Traversable;
 
 use function array_all;
 use function array_any;
+use function array_column;
 use function array_combine;
-use function array_flip;
 use function array_keys;
 use function array_map;
 use function array_search;
@@ -97,14 +97,13 @@ class MorphTo extends Relationship
         string $name,
         array $options = []
     ) {
-        $property = $inflector->singularize($name) |> $inflector->underscore(...);
-        $this->typeField = $options['typeField'] ?? $property.'_type';
+        $foreignKey = $options['foreignKey'] ?? null;
+        unset($options['foreignKey']);
 
         parent::__construct($modelRegistry, $inflector, $name, $options);
 
-        if (!isset($this->foreignKey)) {
-            $this->modelKey($name) |> $this->setForeignKey(...);
-        }
+        $this->typeField = $options['typeField'] ?? $this->propertyName($name).'_type';
+        $this->setForeignKey($foreignKey ?? $this->modelKey($name));
 
         $types = $options['types'] ?? [];
 
@@ -132,69 +131,50 @@ class MorphTo extends Relationship
     }
 
     /**
-     * Checks supplied keys and verifies existing rows in one query before attaching them.
+     * Checks the supplied keys and verifies existing rows in one query.
      *
      * @internal
      *
-     * @param Entity[] $entities The children sharing a parent.
-     * @param array<string, mixed> $values The parent's key values.
+     * @param array<array{entity: Entity, values: array<string, mixed>}> $references The rows and their expected keys.
      */
-    public function checkOwnership(array $entities, array $values): void
+    public function checkOwnership(array $references): void
     {
-        $references = array_map(
-            static fn(Entity $entity): array => [$entity, $values],
-            $entities
-        );
-
-        $this->checkReferences($references);
-    }
-
-    /**
-     * Verifies the expected keys of each child or junction row.
-     *
-     * @internal
-     *
-     * @param array<array{Entity, array<string, mixed>}> $references The rows and their expected keys.
-     */
-    public function checkReferences(array $references): void
-    {
-        if ($references === []) {
-            return;
-        }
-
         $keys = $this->source->getPrimaryKey();
-        $columns = array_flip($keys);
+        $fields = null;
         $pending = [];
-        $values = [];
 
-        foreach ($references as [$entity, $reference]) {
-            $this->checkReference($entity, $reference);
+        foreach ($references as $reference) {
+            $entity = $reference['entity'];
+            $values = $reference['values'];
+
+            $this->checkReference($entity, $values);
 
             if ($keys === [] || !array_all($keys, $entity->hasValue(...))) {
                 continue;
             }
 
-            $fields = array_keys($reference);
+            // All rows in a relationship use the same reference columns.
+            $fields ??= array_keys($values);
 
             if (!$entity->isNew() && !$entity->isDirty() && array_all($fields, $entity->hasValue(...))) {
                 continue;
             }
 
             $index = static::indexKey($entity, $keys);
-            $columns += $reference;
-            $pending[$index][] = $reference;
-            $values[$index] = $entity->extract($keys);
+            $pending[$index]['key'] ??= $entity->extract($keys);
+            $pending[$index]['references'][] = $values;
         }
 
-        if ($pending === []) {
+        if ($fields === null || $pending === []) {
             return;
         }
 
-        $fields = array_map($this->source->aliasField(...), $keys);
-        $conditions = array_values($values) |> QueryGenerator::normalizeConditions($fields, ?);
+        $columns = array_unique([...$keys, ...$fields]) |> array_values(...);
+        $aliases = array_map($this->source->aliasField(...), $keys);
+        $conditions = array_column($pending, 'key') |> QueryGenerator::normalizeConditions($aliases, ?);
 
         $rows = $this->source->find(
-            fields: array_keys($columns),
+            fields: $columns,
             conditions: $conditions,
             connectionType: Model::WRITE,
             events: false
@@ -203,8 +183,8 @@ class MorphTo extends Relationship
         foreach ($rows as $row) {
             $index = static::indexKey($row, $keys);
 
-            foreach ($pending[$index] as $reference) {
-                $this->checkReference($row, $reference);
+            foreach ($pending[$index]['references'] as $values) {
+                $this->checkReference($row, $values);
             }
         }
     }
@@ -446,6 +426,25 @@ class MorphTo extends Relationship
     }
 
     /**
+     * Checks whether a direct key edit has invalidated the loaded parent.
+     *
+     * @param Entity $entity The referencing entity.
+     * @return bool Whether the stored keys take precedence over the parent.
+     */
+    public function hasDirectKeyChanges(Entity $entity): bool
+    {
+        $property = $this->getProperty();
+
+        if ($entity->isDirty($property)) {
+            return false;
+        }
+
+        $fields = [$this->typeField, ...(array) $this->getForeignKey()];
+
+        return array_any($fields, $entity->isDirty(...));
+    }
+
+    /**
      * {@inheritDoc}
      */
     #[Override]
@@ -540,25 +539,15 @@ class MorphTo extends Relationship
      * @internal
      *
      * @param array<mixed> $options The relationship options.
-     * @param string $key The contain or associated key.
      * @return array<mixed> The normalized options.
      *
      * @throws InvalidArgumentException If the options are not indexed by type.
      * @throws OrmException If a strategy or type is invalid.
      */
-    public function normalizeContain(array $options, string $key = 'contain'): array
+    public function normalizeContain(array $options): array
     {
         if (($options['strategy'] ?? 'select') !== 'select') {
             throw new OrmException('MorphTo relationships only support the select strategy.');
-        }
-
-        if ($key === 'associated') {
-            if (isset($options['type']) && !($options['type'] instanceof Closure)) {
-                $target = $this->getTargetFor($options['type']);
-                $options[$key] = Model::normalizeContain($options[$key], $target, $key)[$key];
-            }
-
-            return $options;
         }
 
         $shared = [];
@@ -568,15 +557,15 @@ class MorphTo extends Relationship
             throw new InvalidArgumentException('Morph contain options must be indexed by type.');
         }
 
-        if (($options[$key] ?? []) !== []) {
+        if (($options['contain'] ?? []) !== []) {
             $types = $this->getTypes() |> array_keys(...);
 
             foreach ($types as $type) {
                 $target = $this->getTargetFor($type);
-                $shared[$type] = Model::normalizeContain($options[$key], $target);
+                $shared[$type] = Model::normalizeContain($options['contain'], $target);
             }
 
-            $options[$key] = [];
+            $options['contain'] = [];
         }
 
         foreach ($branches as $type => $branch) {
@@ -589,7 +578,7 @@ class MorphTo extends Relationship
             }
 
             $target = $this->getTargetFor($type);
-            $branches[$type][$key] = Model::normalizeContain($branch[$key] ?? [], $target)[$key];
+            $branches[$type]['contain'] = Model::normalizeContain($branch['contain'] ?? [], $target)['contain'];
         }
 
         if ($shared !== [] || $branches !== []) {
@@ -614,10 +603,8 @@ class MorphTo extends Relationship
     ): bool {
         $property = $this->getProperty();
         $parent = $entity->get($property);
-        $fields = [$this->typeField, ...(array) $this->getForeignKey()];
 
-        // A direct key edit invalidates the previously loaded parent.
-        if (!$entity->isDirty($property) && array_any($fields, $entity->isDirty(...))) {
+        if ($this->hasDirectKeyChanges($entity)) {
             $this->validateReference($entity);
 
             if ($parent !== null) {

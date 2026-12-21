@@ -521,7 +521,10 @@ class ManyToMany extends Relationship
                 }
             }
 
-            $references[] = [$joinEntities[$i], $sourceValues + $targetValues];
+            $references[] = [
+                'entity' => $joinEntities[$i],
+                'values' => $sourceValues + $targetValues,
+            ];
         }
 
         $this->setJunctionValues($references);
@@ -677,15 +680,15 @@ class ManyToMany extends Relationship
     /**
      * Assigns junction keys and registers their previous values for rollback.
      *
-     * @param array<array{Entity, array<string, mixed>}> $references The junction rows and their keys.
+     * @param array<array{entity: Entity, values: array<string, mixed>}> $references The junction rows and their keys.
      */
     protected function setJunctionValues(array $references): void
     {
         $junction = $this->getJunction();
 
-        foreach ($references as [$entity, $values]) {
-            foreach ($values as $field => $value) {
-                $junction->setTemporaryField($entity, $field, $value);
+        foreach ($references as $reference) {
+            foreach ($reference['values'] as $field => $value) {
+                $junction->setTemporaryField($reference['entity'], $field, $value);
             }
         }
     }

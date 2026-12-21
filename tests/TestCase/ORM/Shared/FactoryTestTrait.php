@@ -11,6 +11,7 @@ use Fyre\ORM\RuleSet;
 use InvalidArgumentException;
 use Override;
 use Tests\Mock\Entities\Post;
+use Tests\Mock\Factories\NotesFactory;
 use Tests\Mock\Factories\PostsFactory;
 use Tests\Mock\Factories\UsersFactory;
 
@@ -262,6 +263,18 @@ trait FactoryTestTrait
         );
     }
 
+    public function testMakeLeavesUnusedRelationshipsUnloaded(): void
+    {
+        $posts = $this->container->build(PostsFactory::class);
+        $posts->getModel()->belongsTo('Editors', ['classAlias' => 'Users']);
+
+        $posts->make();
+
+        $this->assertFalse(
+            $this->modelRegistry->isLoaded('Editors')
+        );
+    }
+
     public function testMakeMany(): void
     {
         $factory = $this->container->build(PostsFactory::class);
@@ -383,28 +396,26 @@ trait FactoryTestTrait
         $this->expectException(OrmException::class);
         $this->expectExceptionMessageIs('The factory does not match the selected morph type.');
 
-        $Notes = $this->modelRegistry->use('Notes');
+        $notes = $this->container->build(NotesFactory::class);
         $posts = $this->container->build(PostsFactory::class);
 
-        Factory::resolveData([
+        $notes->make([
             'subject' => $posts,
             'subject_type' => 'item',
-        ], $Notes);
+        ]);
     }
 
     public function testMorphFactoryData(): void
     {
-        $Notes = $this->modelRegistry->use('Notes');
+        $notes = $this->container->build(NotesFactory::class);
         $posts = $this->container->build(PostsFactory::class);
-
-        $data = Factory::resolveData(['subject' => $posts], $Notes);
 
         $this->assertArraysAreIdentical(
             [
                 'subject' => $posts->data(),
                 'subject_type' => 'post',
             ],
-            $data
+            $notes->data(['subject' => $posts])
         );
     }
 
@@ -423,23 +434,75 @@ trait FactoryTestTrait
                 ],
             ]);
 
+        $authors = new class ($this->modelRegistry) extends UsersFactory
+        {
+            #[Override]
+            protected array|string|null $associated = 'Notes.Subject';
+
+            #[Override]
+            protected string $classAlias = 'Users';
+        };
+
         $posts = $this->container->build(PostsFactory::class);
         $users = $this->container->build(UsersFactory::class);
 
-        $data = Factory::resolveData([
-            'name' => 'Author',
+        $author = $authors->make([
             'notes' => [
                 ['subject' => $posts],
                 ['subject' => $users],
             ],
-        ], $Users, 'Notes.Subject');
+        ]);
 
-        $associated = Factory::resolveAssociations($Users, 'Notes.Subject');
-        $author = $Users->newEntity($data, $associated);
         $notes = $author->get('notes');
 
-        $this->assertSame('Posts', $notes[0]->get('subject')->getModelAlias());
-        $this->assertSame('Users', $notes[1]->get('subject')->getModelAlias());
+        $this->assertSame(
+            'Posts',
+            $notes[0]->get('subject')->getModelAlias()
+        );
+
+        $this->assertSame(
+            'Users',
+            $notes[1]->get('subject')->getModelAlias()
+        );
+    }
+
+    public function testMorphFactoryNestedParents(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+        $Posts->morphTo('Owner', ['types' => ['user' => 'Users']]);
+
+        $notes = new class ($this->modelRegistry) extends NotesFactory
+        {
+            #[Override]
+            protected array|string|null $associated = 'Subject.Owner';
+
+            #[Override]
+            protected string $classAlias = 'Notes';
+        };
+
+        $posts = $this->container->build(PostsFactory::class);
+        $users = $this->container->build(UsersFactory::class);
+
+        $note = $notes->make([
+            'subject' => $posts->state(['owner' => $users]),
+        ]);
+
+        $post = $note->get('subject');
+
+        $this->assertSame(
+            'post',
+            $note->get('subject_type')
+        );
+
+        $this->assertSame(
+            'user',
+            $post->get('owner_type')
+        );
+
+        $this->assertSame(
+            'Ada',
+            $post->get('owner')->get('name')
+        );
     }
 
     public function testState(): void

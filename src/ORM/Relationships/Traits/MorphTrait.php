@@ -13,6 +13,7 @@ use Fyre\Utility\Inflector;
 use InvalidArgumentException;
 use Override;
 
+use function array_map;
 use function is_string;
 
 /**
@@ -92,7 +93,15 @@ trait MorphTrait
 
         $values = $this->getForeignKeyValues($parent);
 
-        $this->getInverse()->checkOwnership($children, $values);
+        $references = array_map(
+            static fn(Entity $child): array => [
+                'entity' => $child,
+                'values' => $values,
+            ],
+            $children
+        );
+
+        $this->getInverse()->checkOwnership($references);
     }
 
     /**

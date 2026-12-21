@@ -21,6 +21,7 @@ use Override;
 use PHPUnit\Framework\TestCase;
 use Tests\TestCase\View\Helpers\Form\Context\Shared\CompositeRelationshipTestTrait;
 use Tests\TestCase\View\Helpers\Form\Context\Shared\ConnectionTrait;
+use Tests\TestCase\View\Helpers\Form\Context\Shared\MorphRelationshipTestTrait;
 
 final class FormContextTest extends TestCase
 {
@@ -34,6 +35,7 @@ final class FormContextTest extends TestCase
     use DoubleTestTrait;
     use EnumClassTestTrait;
     use IntegerTestTrait;
+    use MorphRelationshipTestTrait;
     use NumericTestTrait;
     use RealTestTrait;
     use SmallIntTestTrait;
