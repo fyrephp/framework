@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Mock\Entities\Item;
 use Tests\Mock\Enums\State;
 use Tests\Mock\Enums\Status;
+use WeakReference;
 
 use function class_uses;
 use function json_encode;
@@ -259,6 +260,118 @@ trait ResultTestTrait
             Result::class,
             $this->modelRegistry->use('Items')->find()->getResult()
         );
+    }
+
+    public function testResultChunkedContain(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+        $Comments = $this->modelRegistry->use('Comments');
+
+        $Posts->insertQuery()
+            ->values([['id' => 1], ['id' => 2], ['id' => 3]])
+            ->execute();
+
+        $Comments->insertQuery()
+            ->values([['post_id' => 1], ['post_id' => 3]])
+            ->execute();
+
+        $lookups = 0;
+
+        $Comments->getEventManager()->on('ORM.beforeFind', static function() use (&$lookups): void {
+            $lookups++;
+        });
+
+        $posts = $Posts->find(contain: 'Comments', orderBy: 'Posts.id')
+            ->disableBuffering(chunkSize: 2)
+            ->all();
+
+        $this->assertSame(0, $lookups);
+
+        $first = $posts->first();
+
+        $this->assertSame(1, $first->id);
+        $this->assertSame(1, $first->comments[0]->post_id);
+        $this->assertSame(1, $lookups);
+
+        $comment = WeakReference::create($first->comments[0]);
+        unset($first);
+
+        $second = $posts->first();
+
+        $this->assertSame(2, $second->id);
+        $this->assertSame([], $second->comments);
+        $this->assertSame(1, $lookups);
+        $this->assertNull($comment->get());
+
+        $remaining = $posts->toArray();
+
+        $this->assertCount(1, $remaining);
+        $this->assertSame(3, $remaining[0]->comments[0]->post_id);
+        $this->assertSame(2, $lookups);
+        $this->assertSame([], $posts->toArray());
+    }
+
+    public function testResultChunkedContainFree(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->insertQuery()
+            ->values([['id' => 1], ['id' => 2], ['id' => 3]])
+            ->execute();
+
+        $posts = $Posts->find(contain: 'Comments', orderBy: 'Posts.id')
+            ->disableBuffering(chunkSize: 2)
+            ->all();
+
+        $this->assertSame(1, $posts->first()->id);
+
+        $posts->free();
+
+        $this->assertSame([], $posts->toArray());
+    }
+
+    public function testResultChunkedContainGroupLimit(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+        $Posts = $this->modelRegistry->use('Posts');
+        $Comments = $this->modelRegistry->use('Comments');
+
+        $Users->insertQuery()
+            ->values([['id' => 1, 'name' => 'Alice']])
+            ->execute();
+
+        $Posts->insertQuery()
+            ->values([['id' => 1], ['id' => 2], ['id' => 3]])
+            ->execute();
+
+        $Comments->insertQuery()
+            ->values([
+                ['id' => 1, 'post_id' => 1, 'user_id' => 1],
+                ['id' => 2, 'post_id' => 1, 'user_id' => 1],
+                ['id' => 3, 'post_id' => 2, 'user_id' => 1],
+                ['id' => 4, 'post_id' => 3, 'user_id' => 1],
+                ['id' => 5, 'post_id' => 3, 'user_id' => 1],
+            ])
+            ->execute();
+
+        $posts = $Posts->find(contain: [
+            'Comments' => [
+                'contain' => 'Users',
+                'orderBy' => ['Comments.id' => 'DESC'],
+                'limit' => 1,
+            ],
+        ])
+            ->orderBy('Posts.id')
+            ->disableBuffering(chunkSize: 2)
+            ->toArray();
+
+        $this->assertCount(1, $posts[0]->comments);
+        $this->assertSame(2, $posts[0]->comments[0]->id);
+        $this->assertSame(3, $posts[1]->comments[0]->id);
+
+        $this->assertCount(1, $posts[2]->comments);
+        $this->assertSame(5, $posts[2]->comments[0]->id);
+        $this->assertSame('Alice', $posts[2]->comments[0]->user->name);
     }
 
     public function testResultHydratesComputedFields(): void

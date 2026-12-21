@@ -72,6 +72,11 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
     protected bool $freed = false;
 
     /**
+     * @var SelectQuery<TEntity>|null
+     */
+    protected SelectQuery|null $query;
+
+    /**
      * @var ResultSet<TEntity>
      */
     protected ResultSet $result;
@@ -79,9 +84,8 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
     /**
      * Constructs a Result.
      *
-     * Note: When `$buffer` is true, the result collection is cached in memory. When
-     * `$buffer` is false and the query includes eager-load paths, related data may be
-     * loaded while streaming.
+     * Note: Buffered results load relationships for all entities at once. Streaming
+     * results load relationships for one chunk of entities at a time.
      *
      * @param ResultSet $result The ResultSet.
      * @param SelectQuery<TEntity> $query The SelectQuery.
@@ -89,37 +93,27 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
      */
     public function __construct(
         ResultSet $result,
-        protected SelectQuery $query,
+        SelectQuery $query,
         bool $buffer = true
     ) {
-        $eagerLoad = $this->query->getEagerLoadPaths() !== [];
+        $eagerLoad = $query->getEagerLoadPaths() !== [];
+        $chunkSize = $eagerLoad && !$buffer ? $query->getChunkSize() : null;
 
+        $this->query = $query;
         $this->result = $result
-            ->decorate(function(array $row) use ($eagerLoad, $buffer): Entity {
-                $entity = $this->parseRow($row) |> $this->buildEntity(...);
+            ->decorate(fn(array $row): Entity => $this->parseRow($row) |> $this->buildEntity(...));
 
-                if ($eagerLoad && !$buffer) {
-                    static::loadContain(
-                        [$entity],
-                        $this->query->getContain(),
-                        $this->query,
-                        $this->query->getAlias()
-                    );
-                }
+        $this->collection = new Collection(function() use ($chunkSize): Generator {
+            while (!$this->freed && $this->result->valid()) {
+                $index = $this->result->key();
 
-                return $entity;
-            });
-
-        $this->collection = new Collection(function(): Generator {
-            while ($this->result->valid()) {
-                if ($this->freed) {
-                    break;
+                if ($chunkSize !== null && $index % $chunkSize === 0) {
+                    $this->loadChunk($index, $chunkSize);
                 }
 
                 $entity = $this->result->current();
 
-                $this->result->key() |> $this->result->clearBuffer(...);
-
+                $this->result->clearBuffer($index);
                 $this->result->next();
 
                 if (!$this->result->valid()) {
@@ -139,9 +133,9 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
         if ($eagerLoad && $buffer) {
             static::loadContain(
                 $this->collection->toArray(),
-                $this->query->getContain(),
-                $this->query,
-                $this->query->getAlias()
+                $query->getContain(),
+                $query,
+                $query->getAlias()
             );
         }
     }
@@ -242,6 +236,8 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
         if (!$this->freed) {
             $this->freed = true;
             $this->result->free();
+            $this->result->clearBuffer();
+            $this->query = null;
             $this->aliasMap = null;
             $this->columnMap = [];
         }
@@ -288,7 +284,8 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
      */
     protected function buildEntity(array $data): Entity
     {
-        $matching = $this->query->getMatching();
+        $query = $this->getQuery();
+        $matching = $query->getMatching();
 
         foreach ($matching as $name => $relationship) {
             $data['_matchingData'][$name] = $relationship->getTarget()
@@ -296,7 +293,7 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
         }
 
         /** @var TEntity $entity */
-        $entity = $this->query->getModel()->hydrateEntity($data);
+        $entity = $query->getModel()->hydrateEntity($data);
 
         return $entity;
     }
@@ -309,14 +306,16 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
     protected function getAliasMap(): array
     {
         if ($this->aliasMap === null) {
+            $query = $this->getQuery();
+
             $aliasMap = [
-                $this->query->getAlias() => [
-                    'model' => $this->query->getModel(),
+                $query->getAlias() => [
+                    'model' => $query->getModel(),
                     'properties' => [],
                 ],
             ];
 
-            static::buildAliasMap($aliasMap, $this->query->getContain());
+            static::buildAliasMap($aliasMap, $query->getContain());
 
             // Hydrate nested joins before their parents.
             $this->aliasMap = array_reverse($aliasMap);
@@ -347,7 +346,7 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
             [$alias, $property] = $parts;
             $source = $this->getAliasMap()[$alias] ?? null;
 
-            if (isset($this->query->getMatching()[$alias])) {
+            if (isset($this->getQuery()->getMatching()[$alias])) {
                 $matching = $alias;
             }
 
@@ -378,6 +377,43 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
         ];
 
         return $this->columnMap[$name];
+    }
+
+    /**
+     * Returns the query while the result is being read.
+     *
+     * @return SelectQuery<TEntity> The SelectQuery.
+     */
+    protected function getQuery(): SelectQuery
+    {
+        assert($this->query !== null);
+
+        return $this->query;
+    }
+
+    /**
+     * Loads relationships without advancing the result cursor.
+     *
+     * @param int $index The first row index.
+     * @param int $size The maximum number of parents.
+     */
+    protected function loadChunk(int $index, int $size): void
+    {
+        $entities = [];
+
+        for ($i = 0; $i < $size; $i++) {
+            $entity = $this->result->fetch($index + $i);
+
+            if ($entity === null) {
+                break;
+            }
+
+            $entities[] = $entity;
+        }
+
+        $query = $this->getQuery();
+
+        static::loadContain($entities, $query->getContain(), $query, $query->getAlias());
     }
 
     /**

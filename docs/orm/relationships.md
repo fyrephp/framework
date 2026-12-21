@@ -359,7 +359,9 @@ $comments = $Comments->find(contain: 'Subject')->all();
 $post = $Posts->get(42, contain: 'Comments');
 ```
 
-For buffered results, `MorphTo` uses the `select` strategy and runs one additional query per type present. Missing or filtered targets yield `null` without clearing the stored keys. Unknown tokens raise an ORM exception. With buffering disabled, associations load one row at a time.
+`MorphTo` uses the `select` strategy and runs one additional query per type present in the buffered result. When [streaming results](finding.md#buffering-vs-streaming), it runs one query per type in each chunk. The default chunk size is one parent.
+
+Missing or filtered targets yield `null` without clearing the stored keys. Unknown tokens raise an ORM exception.
 
 Use `byType` inside `contain` to configure each parent query. Shared paths such as `Subject.Authors` must exist on every target.
 

@@ -202,11 +202,14 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
 
         $cache = [];
 
-        return new static(static function() use ($iterator, &$iteratorIndex, &$cache): Generator {
+        return new static(static function() use (&$iterator, &$iteratorIndex, &$cache): Generator {
             $index = 0;
+
             while (true) {
                 if (isset($cache[$index])) {
                     [$key, $value] = $cache[$index];
+                } else if ($iterator === null) {
+                    break;
                 } else {
                     while ($iteratorIndex < $index) {
                         $iterator->next();
@@ -214,6 +217,7 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
                     }
 
                     if (!$iterator->valid()) {
+                        $iterator = null;
                         break;
                     }
 

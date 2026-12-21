@@ -277,6 +277,24 @@ foreach ($result as $user) {
 }
 ```
 
+By default, `disableBuffering()` loads non-joined relationships for one parent at a time. Pass a positive `chunkSize` to load them for a group of parents in one go.
+
+```php
+$posts = $Posts->find(contain: 'Comments', orderBy: 'Posts.id')
+    ->disableBuffering(chunkSize: 500)
+    ->all();
+
+foreach ($posts as $post) {
+    // Process the post and its comments.
+}
+```
+
+For 10,000 posts, this runs one query for posts and 20 for comments. Iteration still yields one post at a time in query order. Reading the first post loads comments for up to 500 posts. Call `free()` if you stop early and want to discard the remaining rows.
+
+Chunk sizes above one support the `select` strategy alongside joined relationships. The `cte` and `subquery` strategies reuse the full parent query and cannot load a single chunk. Choose a size that fits the database parameter limit and the number of related rows you expect per parent.
+
+The connection must allow queries while the parent cursor is open. Otherwise, use [cursor pagination](#paginating-entities) with a stable order to read separate pages.
+
 ### Result metadata and cleanup
 
 `Result` exposes a small set of direct helpers:

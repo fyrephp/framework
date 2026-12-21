@@ -6,6 +6,8 @@ namespace Fyre\DB;
 use Closure;
 use Override;
 
+use function assert;
+
 /**
  * Lazily maps the rows of another result set.
  *
@@ -17,6 +19,11 @@ use Override;
 class DecoratedResultSet extends ResultSet
 {
     /**
+     * @var (Closure(TInput): TOutput)|null
+     */
+    protected Closure|null $decorator;
+
+    /**
      * Constructs a DecoratedResultSet.
      *
      * @param ResultSet<TInput> $result The wrapped ResultSet.
@@ -25,9 +32,11 @@ class DecoratedResultSet extends ResultSet
      */
     public function __construct(
         protected ResultSet $result,
-        protected Closure $decorator,
+        Closure $decorator,
         protected bool $consume = true
-    ) {}
+    ) {
+        $this->decorator = $decorator;
+    }
 
     /**
      * {@inheritDoc}
@@ -93,6 +102,8 @@ class DecoratedResultSet extends ResultSet
             return null;
         }
 
+        assert($this->decorator !== null);
+
         $row = ($this->decorator)($row);
 
         if ($this->consume) {
@@ -108,6 +119,8 @@ class DecoratedResultSet extends ResultSet
     #[Override]
     protected function release(): void
     {
+        $this->decorator = null;
+
         if (!$this->consume) {
             return;
         }

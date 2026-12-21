@@ -5,6 +5,7 @@ namespace Tests\TestCase\ORM\Shared;
 
 use Fyre\Core\Traits\MacroTrait;
 use Fyre\ORM\Entity;
+use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Exceptions\RecordNotFoundException;
 use Fyre\ORM\Queries\DeleteQuery;
 use Fyre\ORM\Queries\InsertQuery;
@@ -12,6 +13,7 @@ use Fyre\ORM\Queries\SelectQuery;
 use Fyre\ORM\Queries\UpdateBatchQuery;
 use Fyre\ORM\Queries\UpdateQuery;
 use Fyre\ORM\Queries\UpsertQuery;
+use InvalidArgumentException;
 use Tests\Mock\Entities\Item;
 
 use function class_uses;
@@ -82,6 +84,59 @@ trait QueryTestTrait
             [],
             $items->toArray()
         );
+    }
+
+    public function testBufferingDisabledChunkSizeInvalid(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Chunk size must be greater than zero.');
+
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->find()->disableBuffering(chunkSize: 0);
+    }
+
+    public function testBufferingDisabledChunkStrategyInvalid(): void
+    {
+        $this->expectException(OrmException::class);
+        $this->expectExceptionMessageIs('Chunked eager loading requires the select strategy.');
+
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->find(contain: [
+            'Comments' => ['strategy' => 'subquery'],
+        ])
+            ->disableBuffering(chunkSize: 2)
+            ->all();
+    }
+
+    public function testBufferingDisabledContain(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+        $Comments = $this->modelRegistry->use('Comments');
+
+        $Posts->insertQuery()
+            ->values([['id' => 1], ['id' => 2], ['id' => 3]])
+            ->execute();
+
+        $lookups = 0;
+
+        $Comments->getEventManager()->on('ORM.beforeFind', static function() use (&$lookups): void {
+            $lookups++;
+        });
+
+        $query = $Posts->find(contain: 'Comments')
+            ->disableBuffering();
+
+        $this->assertCount(3, $query->toArray());
+        $this->assertSame(3, $lookups);
+
+        $query->disableBuffering(chunkSize: 2)
+            ->enableBuffering();
+
+        $this->assertCount(3, $query->toArray());
+        $this->assertCount(3, $query->toArray());
+        $this->assertSame(4, $lookups);
     }
 
     public function testClearResult(): void

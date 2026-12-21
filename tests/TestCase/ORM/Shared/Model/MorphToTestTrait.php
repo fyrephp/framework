@@ -148,6 +148,39 @@ trait MorphToTestTrait
         );
     }
 
+    public function testMorphToChunkedContain(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+        $Posts = $this->modelRegistry->use('Posts');
+        $Items = $this->modelRegistry->use('Items');
+
+        $Posts->insertQuery()
+            ->values([['id' => 42, 'title' => 'Post']])
+            ->execute();
+
+        $Items->insertQuery()
+            ->values([['id' => 42, 'name' => 'Item']])
+            ->execute();
+
+        $Notes->insertQuery()
+            ->values([
+                ['subject_type' => 'post', 'subject_id' => 42],
+                ['subject_type' => 'item', 'subject_id' => 42],
+                ['subject_type' => 'post', 'subject_id' => 42],
+                ['subject_type' => 'item', 'subject_id' => 99],
+            ])
+            ->execute();
+
+        $notes = $Notes->find(contain: 'Subject', orderBy: 'Notes.id')
+            ->disableBuffering(chunkSize: 3)
+            ->toArray();
+
+        $this->assertSame('Post', $notes[0]->get('subject')->get('title'));
+        $this->assertSame('Item', $notes[1]->get('subject')->get('name'));
+        $this->assertSame($notes[0]->get('subject'), $notes[2]->get('subject'));
+        $this->assertNull($notes[3]->get('subject'));
+    }
+
     public function testMorphToClearParent(): void
     {
         $Notes = $this->modelRegistry->use('Notes');

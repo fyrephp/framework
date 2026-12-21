@@ -83,6 +83,8 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
 
     protected bool $buffering = true;
 
+    protected int $chunkSize = 1;
+
     /**
      * @var array<string, mixed>
      */
@@ -271,12 +273,21 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
     /**
      * Disables result buffering.
      *
+     * @param int $chunkSize The number of parent entities to load relationships for at a time.
      * @return static The SelectQuery.
+     *
+     * @throws InvalidArgumentException If the chunk size is less than one.
      */
-    public function disableBuffering(): static
+    public function disableBuffering(int $chunkSize = 1): static
     {
-        $this->buffering = false;
+        if ($chunkSize < 1) {
+            throw new InvalidArgumentException('Chunk size must be greater than zero.');
+        }
 
+        $this->buffering = false;
+        $this->chunkSize = $chunkSize;
+
+        $this->reset();
         $this->dirty();
 
         return $this;
@@ -304,6 +315,7 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
     public function enableBuffering(): static
     {
         $this->buffering = true;
+        $this->chunkSize = 1;
 
         $this->dirty();
 
@@ -364,6 +376,16 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
     public function getAlias(): string
     {
         return $this->alias;
+    }
+
+    /**
+     * Returns the number of parents per eager load when streaming.
+     *
+     * @return int The chunk size.
+     */
+    public function getChunkSize(): int
+    {
+        return $this->chunkSize;
     }
 
     /**
@@ -873,7 +895,7 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
      * @param string $alias The table alias.
      * @param string $pathPrefix The path prefix.
      *
-     * @throws OrmException If an invalid contain join option is used or a join alias is not unique.
+     * @throws OrmException If a contain option is invalid or a join alias is not unique.
      */
     protected function containAll(array $contain, Model $model, string $alias, string $pathPrefix): void
     {
@@ -886,6 +908,10 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
             $data['strategy'] ??= $relationship->getStrategy();
 
             if ($data['strategy'] !== 'join') {
+                if ($this->chunkSize > 1 && $data['strategy'] !== 'select') {
+                    throw new OrmException('Chunked eager loading requires the select strategy.');
+                }
+
                 $keys = $relationship->isOwningSide() ?
                     $relationship->getBindingKey() :
                     $relationship->getForeignKey();
