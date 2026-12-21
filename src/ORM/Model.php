@@ -237,6 +237,10 @@ class Model implements EventListenerInterface
                 ));
             }
 
+            if ($containKey === 'contain') {
+                $value['relationship'] = $relationship;
+            }
+
             $value[$containKey] ??= [];
 
             foreach ($value as $k => $v) {
@@ -250,7 +254,7 @@ class Model implements EventListenerInterface
             }
 
             if ($relationship instanceof MorphTo) {
-                $value = static::normalizeMorphContain($relationship, $value, $containKey);
+                $value = $relationship->normalizeContain($value, $containKey);
             } else {
                 $value[$containKey] = static::normalizeContain(
                     $value[$containKey],
@@ -2054,8 +2058,8 @@ class Model implements EventListenerInterface
                 $associated[$alias] ?? []
             );
 
-            if ($relationship instanceof MorphTo && ($options['fromFactory'] ?? false)) {
-                $relationOptions['type'] ??= $data[$relationship->getTypeField()] ?? null;
+            if ($relationship instanceof MorphTo && ($relationOptions['type'] ?? null) instanceof Closure) {
+                $relationOptions['type'] = $relationOptions['type']($data);
             }
 
             if (!$relationship->hasMultiple()) {
@@ -2628,62 +2632,5 @@ class Model implements EventListenerInterface
         }
 
         $entity->set($field, $relation);
-    }
-
-    /**
-     * Validates shared paths and normalizes nested paths against their concrete targets.
-     *
-     * @param MorphTo $relationship The relationship being normalized.
-     * @param array<string, mixed> $options The relationship options.
-     * @param string $key The contain or associated key.
-     * @return array<string, mixed> The normalized options.
-     */
-    protected static function normalizeMorphContain(MorphTo $relationship, array $options, string $key): array
-    {
-        if (($options['strategy'] ?? 'select') !== 'select') {
-            throw new OrmException('MorphTo relationships only support the select strategy.');
-        }
-
-        if ($key === 'associated') {
-            if (isset($options['type'])) {
-                $target = $relationship->getTargetFor($options['type']);
-                $options[$key] = static::normalizeContain($options[$key], $target, $key)[$key];
-            }
-
-            return $options;
-        }
-
-        $shared = [];
-        $branches = $options['byType'] ?? [];
-
-        if ($options[$key] !== []) {
-            $types = $relationship->getTypes() |> array_keys(...);
-
-            foreach ($types as $type) {
-                $target = $relationship->getTargetFor($type);
-                $shared[$type] = static::normalizeContain($options[$key], $target);
-            }
-
-            $options[$key] = [];
-        }
-
-        foreach ($branches as $type => $branch) {
-            if (!is_string($type) || !is_array($branch)) {
-                throw new InvalidArgumentException('Morph contain options must be indexed by type.');
-            }
-
-            if (($branch['strategy'] ?? 'select') !== 'select') {
-                throw new OrmException('MorphTo relationships only support the select strategy.');
-            }
-
-            $target = $relationship->getTargetFor($type);
-            $branches[$type][$key] = static::normalizeContain($branch[$key] ?? [], $target)[$key];
-        }
-
-        if ($shared !== [] || $branches !== []) {
-            $options['byType'] = static::mergeContain($shared, $branches);
-        }
-
-        return $options;
     }
 }

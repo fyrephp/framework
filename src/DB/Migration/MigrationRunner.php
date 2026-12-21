@@ -6,6 +6,7 @@ namespace Fyre\DB\Migration;
 use DirectoryIterator;
 use Fyre\Core\Container;
 use Fyre\Core\Loader;
+use Fyre\Core\Plugin;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\NamespacesTrait;
 use Fyre\DB\Connection;
@@ -30,7 +31,6 @@ use function in_array;
 use function is_subclass_of;
 use function ksort;
 use function method_exists;
-use function preg_match;
 use function sprintf;
 use function strcasecmp;
 use function substr;
@@ -96,12 +96,7 @@ class MigrationRunner
      */
     public function addPluginNamespace(string $plugin, string $namespace): static
     {
-        if (!preg_match('/\A[A-Za-z_][\w-]*\z/', $plugin)) {
-            throw new InvalidArgumentException(sprintf(
-                'Invalid plugin name `%s`.',
-                $plugin
-            ));
-        }
+        Plugin::validateName($plugin);
 
         // Some databases compare the plugin column case-insensitively.
         $duplicate = $this->getPluginNames()

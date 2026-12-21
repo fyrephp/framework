@@ -13,6 +13,8 @@ use ReflectionClass;
 
 use function array_any;
 use function array_filter;
+use function array_keys;
+use function assert;
 use function count;
 use function is_array;
 use function preg_replace;
@@ -43,6 +45,46 @@ abstract class Factory
      * @var array<string, mixed>
      */
     protected array $state = [];
+
+    /**
+     * Selects morph types from expanded factory rows, including rows in nested collections.
+     *
+     * @internal
+     *
+     * @param Model $model The model receiving the data.
+     * @param array<mixed>|string|null $associated The allowed relationships.
+     * @return array<mixed> The association options for entity creation.
+     */
+    public static function resolveAssociations(Model $model, array|string|null $associated): array
+    {
+        $associated ??= $model->getRelationships() |> array_keys(...);
+        $associated = Model::normalizeContain($associated, $model, 'associated')['associated'];
+
+        foreach ($associated as $alias => $options) {
+            $relationship = $model->getRelationship($alias);
+
+            assert($relationship instanceof Relationship);
+
+            if ($relationship instanceof MorphTo && !isset($options['type'])) {
+                $field = $relationship->getTypeField();
+                $associated[$alias]['type'] = static fn(array $row): string|null => $row[$field] ?? null;
+
+                continue;
+            }
+
+            if ($options['associated'] === []) {
+                continue;
+            }
+
+            $target = $relationship instanceof MorphTo ?
+                $relationship->getTargetFor($options['type']) :
+                $relationship->getTarget();
+
+            $associated[$alias]['associated'] = static::resolveAssociations($target, $options['associated']);
+        }
+
+        return $associated;
+    }
 
     /**
      * Expands factory instances in a row, preserving the concrete type of morph parents.
@@ -171,8 +213,10 @@ abstract class Factory
         $model = $this->getModel();
         $associated = $this->associated();
 
-        return $this->buildData($overrides, $model, $associated)
-            |> $model->newEntity(?, $associated, fromFactory: true);
+        $data = $this->buildData($overrides, $model, $associated);
+        $associated = static::resolveAssociations($model, $associated);
+
+        return $model->newEntity($data, $associated);
     }
 
     /**

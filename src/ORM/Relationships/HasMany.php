@@ -104,9 +104,7 @@ class HasMany extends Relationship
 
         $target = $this->getTarget();
 
-        if ($children !== []) {
-            $this->setForeignKeyValues($entity, ...$children);
-        }
+        $this->setChildKeys($entity, $children);
 
         if ($this->saveStrategy === 'replace') {
             if (!$this->unlinkAll(
@@ -170,5 +168,18 @@ class HasMany extends Relationship
         $this->sort = $sort;
 
         return $this;
+    }
+
+    /**
+     * Assigns the parent's keys to the children being saved.
+     *
+     * @param Entity $parent The parent entity.
+     * @param Entity[] $children The children.
+     */
+    protected function setChildKeys(Entity $parent, array $children): void
+    {
+        foreach ($children as $child) {
+            $this->setForeignKeyValues($parent, $child);
+        }
     }
 }

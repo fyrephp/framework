@@ -18,6 +18,7 @@ use Fyre\ORM\Queries\Traits\ModelTrait;
 use Fyre\ORM\Relationship;
 use Fyre\ORM\Relationships\MorphTo;
 use Fyre\ORM\Result;
+use InvalidArgumentException;
 use Override;
 
 use function array_diff;
@@ -376,7 +377,7 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
     }
 
     /**
-     * Returns the contain array.
+     * Returns the normalized contain options, including the resolved relationship for each path.
      *
      * @return array<string, mixed> The contain array.
      */
@@ -445,6 +446,7 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
      * @param array<string, array<mixed>|Closure|ConditionExpression|string> $byType The conditions for each type.
      * @return ConditionExpression The combined condition.
      *
+     * @throws InvalidArgumentException If the conditions are not indexed by type.
      * @throws OrmException If the relationship or types are invalid.
      */
     public function hasMorph(string $name, array $byType): ConditionExpression
@@ -462,6 +464,10 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
         $branches = [];
 
         foreach ($byType as $type => $conditions) {
+            if (!is_string($type)) {
+                throw new InvalidArgumentException('Morph filter conditions must be indexed by type.');
+            }
+
             $target = $relationship->getTargetFor($type);
 
             if ($target->getConnection($connectionType) !== $this->getConnection()) {
@@ -872,7 +878,7 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
     protected function containAll(array $contain, Model $model, string $alias, string $pathPrefix): void
     {
         foreach ($contain as $name => $data) {
-            $relationship = $data['relationship'] ?? $model->getRelationship($name);
+            $relationship = $data['relationship'];
             unset($data['relationship']);
 
             assert($relationship instanceof Relationship);

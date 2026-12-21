@@ -13,8 +13,6 @@ use Fyre\Utility\Inflector;
 use InvalidArgumentException;
 use Override;
 
-use function array_fill_keys;
-use function array_keys;
 use function is_string;
 
 /**
@@ -51,7 +49,7 @@ trait MorphTrait
     #[Override]
     public function getBindingKey(): array|string
     {
-        return $this->getInverse()->getBindingKeyFor($this->source, $this->bindingKey ?? null);
+        return $this->getInverse()->getBindingKeyFor($this->source);
     }
 
     /**
@@ -60,7 +58,7 @@ trait MorphTrait
     #[Override]
     public function getForeignKey(): array|string
     {
-        return $this->getInverse()->getForeignKey($this->foreignKey ?? null);
+        return $this->getInverse()->getForeignKey();
     }
 
     /**
@@ -70,7 +68,31 @@ trait MorphTrait
      */
     public function getInverse(): MorphTo
     {
-        return $this->getTarget() |> MorphTo::inverse(?, $this->inverse);
+        $inverse = $this->getTarget() |> MorphTo::inverse(?, $this->inverse);
+        $inverse->validateKeys($this->source, $this->foreignKey ?? null, $this->bindingKey ?? null);
+
+        return $inverse;
+    }
+
+    /**
+     * Checks all children before any foreign keys are changed.
+     *
+     * @param Entity $parent The parent entity.
+     * @param Entity[] $children The children.
+     */
+    protected function checkChildren(Entity $parent, array $children): void
+    {
+        if ($children === []) {
+            return;
+        }
+
+        if ($this->source->getConnection() !== $this->getTarget()->getConnection()) {
+            throw new OrmException('Morph relationships must be saved on the same connection.');
+        }
+
+        $values = $this->getForeignKeyValues($parent);
+
+        $this->getInverse()->checkOwnership($children, $values);
     }
 
     /**
@@ -107,23 +129,5 @@ trait MorphTrait
         $type = $inverse->getTypeFor($this->source);
 
         return new ConditionExpression()->eq($field, $type);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    #[Override]
-    protected function setForeignKeyValues(Entity $parent, Entity ...$children): void
-    {
-        if ($this->source->getConnection() !== $this->getTarget()->getConnection()) {
-            throw new OrmException('Morph relationships must be saved on the same connection.');
-        }
-
-        $values = $this->getForeignKeyValues($parent);
-        $references = array_keys($children) |> array_fill_keys(?, $values);
-
-        $this->getInverse()->checkOwnership($children, $references);
-
-        parent::setForeignKeyValues($parent, ...$children);
     }
 }

@@ -12,7 +12,6 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 use function str_contains;
-use function str_starts_with;
 
 trait MorphTestTrait
 {
@@ -25,6 +24,17 @@ trait MorphTestTrait
         'through' => 'Taggings',
         'inverse' => 'Subject',
     ];
+
+    /**
+     * @return array<string, array{bool, int}>
+     */
+    public static function morphOwnershipProvider(): array
+    {
+        return [
+            'unchanged children' => [false, 0],
+            'updated children' => [true, 1],
+        ];
+    }
 
     public function testHasMorph(): void
     {
@@ -67,6 +77,17 @@ trait MorphTestTrait
             3,
             $query->where($query->expr()->not($visible))->count()
         );
+    }
+
+    public function testHasMorphInvalidType(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Morph filter conditions must be indexed by type.');
+
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Notes->find()
+            ->hasMorph('Subject', ['post']);
     }
 
     public function testMorphCompositeKeys(): void
@@ -116,6 +137,21 @@ trait MorphTestTrait
         $this->assertSame(2, $notes[1]->get('tenant_id'));
         $this->assertSame('order', $notes[1]->get('subject_type'));
         $this->assertSame(42, $notes[1]->get('subject_id'));
+    }
+
+    public function testMorphedByManyForeignKeyConflict(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The foreign key conflicts with the morph inverse.');
+
+        $Tags = $this->modelRegistry->use('Tags');
+
+        $relationship = $Tags->morphedByMany('Items', [
+            ...static::TAGGING_OPTIONS,
+            'targetForeignKey' => 'item_id',
+        ]);
+
+        $relationship->getInverse();
     }
 
     public function testMorphedByManyReplaceEmpty(): void
@@ -281,42 +317,30 @@ trait MorphTestTrait
         );
     }
 
-    public function testMorphManyBatchOwnership(): void
+    public function testMorphManyAssociativeChildren(): void
     {
         $Items = $this->modelRegistry->use('Items');
         $Notes = $this->modelRegistry->use('Notes');
 
         $Items->morphMany('Notes', ['inverse' => 'Subject']);
 
-        $Notes->insertQuery()
-            ->values([
-                ['id' => 1, 'subject_type' => 'item', 'subject_id' => 42],
-                ['id' => 2, 'subject_type' => 'item', 'subject_id' => 42],
-            ])
-            ->execute();
-
-        $item = $Items->newEntity([
-            'id' => 42,
-            'name' => 'Item',
-            'notes' => [
-                ['id' => 1, 'name' => 'First'],
-                ['id' => 2, 'name' => 'Second'],
-            ],
+        $item = $Items->newEntity(['name' => 'Item']);
+        $item->set('notes', [
+            'first' => $Notes->newEntity(['name' => 'First']),
+            1 => $Notes->newEntity(['name' => 'Second']),
         ]);
-
-        $queries = [];
-
-        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$queries): void {
-            if (str_starts_with($sql, 'SELECT') && str_contains($sql, 'subject_type')) {
-                $queries[] = $sql;
-            }
-        });
 
         $this->assertTrue(
             $Items->save($item)
         );
 
-        $this->assertCount(1, $queries);
+        $this->assertSame(
+            2,
+            $Notes->find(conditions: [
+                'subject_type' => 'item',
+                'subject_id' => $item->get('id'),
+            ])->count()
+        );
     }
 
     public function testMorphManyCallbackCannotChangeType(): void
@@ -374,7 +398,23 @@ trait MorphTestTrait
         $Items->save($item);
     }
 
-    public function testMorphManyUnchangedChildren(): void
+    public function testMorphManyForeignKeyConflict(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The foreign key conflicts with the morph inverse.');
+
+        $Items = $this->modelRegistry->use('Items');
+
+        $relationship = $Items->morphMany('Notes', [
+            'inverse' => 'Subject',
+            'foreignKey' => 'item_id',
+        ]);
+
+        $relationship->getInverse();
+    }
+
+    #[DataProvider('morphOwnershipProvider')]
+    public function testMorphManyOwnershipQueries(bool $updateChildren, int $expected): void
     {
         $Items = $this->modelRegistry->use('Items');
         $Notes = $this->modelRegistry->use('Notes');
@@ -395,11 +435,19 @@ trait MorphTestTrait
         $item = $Items->find(contain: 'Notes')->firstOrFail();
         $item->set('name', 'Updated');
 
-        $queries = [];
+        if ($updateChildren) {
+            $notes = $item->get('notes');
+
+            foreach ($notes as $note) {
+                $note->set('name', 'Updated');
+            }
+        }
+
+        $queries = 0;
 
         $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$queries): void {
-            if (str_starts_with($sql, 'SELECT') && str_contains($sql, 'subject_type')) {
-                $queries[] = $sql;
+            if (str_contains($sql, 'subject_type')) {
+                $queries++;
             }
         });
 
@@ -407,7 +455,7 @@ trait MorphTestTrait
             $Items->save($item)
         );
 
-        $this->assertSame([], $queries);
+        $this->assertSame($expected, $queries);
     }
 
     #[DataProvider('singleStrategyProvider')]
@@ -627,6 +675,19 @@ trait MorphTestTrait
         $this->assertNull($note->get('subject_id'));
     }
 
+    public function testMorphToDefaultForeignKeyConflict(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The morph type field must be distinct from the foreign key.');
+
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Notes->morphTo('Owner', [
+            'types' => ['post' => 'Posts'],
+            'typeField' => 'owner_id',
+        ]);
+    }
+
     public function testMorphToFilteredParentRemainsLinked(): void
     {
         $Notes = $this->modelRegistry->use('Notes');
@@ -663,6 +724,36 @@ trait MorphTestTrait
         $this->assertSame('Hidden', $note->get('subject')->get('name'));
     }
 
+    public function testMorphToFindRelatedByType(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->insertQuery()
+            ->values([['id' => 42, 'title' => 'Post']])
+            ->execute();
+
+        $note = $Notes->newEntity(['subject_type' => 'post', 'subject_id' => 42]);
+
+        $post = $Notes->Subject->findRelated([$note], byType: [
+            'post' => ['contain' => 'Comments'],
+        ])->first();
+
+        $this->assertSame([], $post->get('comments'));
+    }
+
+    public function testMorphToInvalidByType(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Morph contain options must be indexed by type.');
+
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Notes->find(contain: [
+            'Subject' => ['byType' => 'post'],
+        ]);
+    }
+
     public function testMorphToInvalidMap(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -670,6 +761,41 @@ trait MorphTestTrait
 
         $this->modelRegistry->use('Notes')
             ->morphTo('Owner', ['types' => ['post' => 'Posts', 'article' => 'Posts']]);
+    }
+
+    public function testMorphToLoadRelatedByType(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->insertQuery()
+            ->values([['id' => 42, 'title' => 'Post']])
+            ->execute();
+
+        $note = $Notes->newEntity(['subject_type' => 'post', 'subject_id' => 42]);
+
+        $Notes->Subject->loadRelated([$note], byType: [
+            'post' => ['contain' => 'Comments'],
+        ]);
+
+        $post = $note->get('subject');
+
+        $this->assertSame([], $post->get('comments'));
+    }
+
+    public function testMorphToManyBindingKeyConflict(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The binding key conflicts with the morph inverse.');
+
+        $Items = $this->modelRegistry->use('Items');
+
+        $relationship = $Items->morphToMany('Tags', [
+            ...static::TAGGING_OPTIONS,
+            'bindingKey' => 'name',
+        ]);
+
+        $relationship->getInverse();
     }
 
     public function testMorphToManyConflictingType(): void
@@ -791,6 +917,16 @@ trait MorphTestTrait
 
         $this->assertSame('post', $note->get('subject_type'));
         $this->assertSame($note->get('subject')->get('id'), $note->get('subject_id'));
+    }
+
+    public function testMorphToSetForeignKeyConflict(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('The morph type field must be distinct from the foreign key.');
+
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Notes->Subject->setForeignKey(['tenant_id', 'subject_type']);
     }
 
     public function testMorphToUnknownType(): void

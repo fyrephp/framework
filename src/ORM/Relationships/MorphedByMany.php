@@ -4,7 +4,7 @@ declare(strict_types=1);
 namespace Fyre\ORM\Relationships;
 
 use Fyre\ORM\Model;
-use Fyre\ORM\Relationship;
+use Fyre\ORM\Relationships\Traits\MorphJunctionTrait;
 use Override;
 
 /**
@@ -14,26 +14,24 @@ use Override;
  * @template TTarget of Model = Model
  * @template TJunction of Model = Model
  *
- * @extends MorphToMany<TSource, TTarget, TJunction>
+ * @extends ManyToMany<TSource, TTarget, TJunction>
  */
-class MorphedByMany extends MorphToMany
+class MorphedByMany extends ManyToMany
 {
-    /**
-     * {@inheritDoc}
-     */
-    #[Override]
-    public function getBindingKey(): array|string
-    {
-        return Relationship::getBindingKey();
-    }
+    /** @use MorphJunctionTrait<TTarget, TJunction> */
+    use MorphJunctionTrait;
 
     /**
-     * {@inheritDoc}
+     * Returns the inverse relationship on the junction.
+     *
+     * @return MorphTo The inverse relationship.
      */
-    #[Override]
-    public function getForeignKey(): array|string
+    public function getInverse(): MorphTo
     {
-        return Relationship::getForeignKey();
+        $inverse = $this->getJunction() |> MorphTo::inverse(?, $this->inverse);
+        $inverse->validateKeys($this->getTarget(), $this->targetForeignKey ?? null);
+
+        return $inverse;
     }
 
     /**
@@ -42,7 +40,7 @@ class MorphedByMany extends MorphToMany
     #[Override]
     public function getTargetForeignKey(): array|string
     {
-        return $this->getInverse()->getForeignKey($this->targetForeignKey ?? null);
+        return $this->getInverse()->getForeignKey();
     }
 
     /**
@@ -57,9 +55,10 @@ class MorphedByMany extends MorphToMany
     }
 
     /**
-     * {@inheritDoc}
+     * Returns the model whose key and type the junction stores.
+     *
+     * @return Model The polymorphic end of the relationship.
      */
-    #[Override]
     protected function getMorphModel(): Model
     {
         return $this->getTarget();

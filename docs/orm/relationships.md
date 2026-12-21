@@ -361,7 +361,7 @@ $post = $Posts->get(42, contain: 'Comments');
 
 For buffered results, `MorphTo` uses the `select` strategy and runs one additional query per type present. Missing or filtered targets yield `null` without clearing the stored keys. Unknown tokens raise an ORM exception. With buffering disabled, associations load one row at a time.
 
-Use `byType` inside `contain` to configure each parent query. Shared paths such as `Subject.Authors` must exist on every target.
+Use `byType` inside `contain` to configure each parent query. The same type map works as a named argument to `findRelated()` and `loadRelated()` on the `MorphTo` relationship. Shared paths such as `Subject.Authors` must exist on every target.
 
 ```php
 $comments = $Comments->find(contain: [
@@ -442,7 +442,7 @@ $this->morphedByMany('Videos', [
 ]);
 ```
 
-`MorphToMany` takes the type from the source. `MorphedByMany` takes it from the target. Both support `_joinData` and the usual [many-to-many save strategies](#manytomany). Replacing a tag’s posts preserves its video links. To paginate both types together, query `Taggings` with `contain: 'Subject'`.
+Both relationships extend `ManyToMany` directly. `MorphToMany` takes the type from the source. `MorphedByMany` takes it from the target. Both support `_joinData` and the usual [many-to-many save strategies](#manytomany). Replacing a tag’s posts preserves its video links. To paginate both types together, query `Taggings` with `contain: 'Subject'`.
 
 ## Common relationship options
 

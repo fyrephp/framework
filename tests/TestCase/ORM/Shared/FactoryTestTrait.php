@@ -408,6 +408,40 @@ trait FactoryTestTrait
         );
     }
 
+    public function testMorphFactoryMixedParents(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Users->hasMany('Notes', ['foreignKey' => 'tenant_id']);
+
+        $Notes->removeRelationship('Subject')
+            ->morphTo('Subject', [
+                'types' => [
+                    'post' => 'Posts',
+                    'user' => 'Users',
+                ],
+            ]);
+
+        $posts = $this->container->build(PostsFactory::class);
+        $users = $this->container->build(UsersFactory::class);
+
+        $data = Factory::resolveData([
+            'name' => 'Author',
+            'notes' => [
+                ['subject' => $posts],
+                ['subject' => $users],
+            ],
+        ], $Users, 'Notes.Subject');
+
+        $associated = Factory::resolveAssociations($Users, 'Notes.Subject');
+        $author = $Users->newEntity($data, $associated);
+        $notes = $author->get('notes');
+
+        $this->assertSame('Posts', $notes[0]->get('subject')->getModelAlias());
+        $this->assertSame('Users', $notes[1]->get('subject')->getModelAlias());
+    }
+
     public function testState(): void
     {
         $factory = $this->container->build(PostsFactory::class);

@@ -9,7 +9,6 @@ use Throwable;
 
 use function array_any;
 use function is_subclass_of;
-use function preg_match;
 use function sprintf;
 use function strcasecmp;
 use function strtolower;
@@ -66,12 +65,7 @@ class PluginRegistry
         $plugin = $this->app->build($className);
         $name = $plugin->getName();
 
-        if (!preg_match('/\A[A-Za-z_][\w-]*\z/', $name)) {
-            throw new InvalidArgumentException(sprintf(
-                'Invalid plugin name `%s`.',
-                $name
-            ));
-        }
+        Plugin::validateName($name);
 
         $duplicate = array_any(
             $this->plugins,

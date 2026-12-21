@@ -22,7 +22,7 @@ use Traversable;
 use function array_all;
 use function array_any;
 use function array_combine;
-use function array_first;
+use function array_flip;
 use function array_keys;
 use function array_map;
 use function array_search;
@@ -97,7 +97,14 @@ class MorphTo extends Relationship
         string $name,
         array $options = []
     ) {
+        $property = $inflector->singularize($name) |> $inflector->underscore(...);
+        $this->typeField = $options['typeField'] ?? $property.'_type';
+
         parent::__construct($modelRegistry, $inflector, $name, $options);
+
+        if (!isset($this->foreignKey)) {
+            $this->modelKey($name) |> $this->setForeignKey(...);
+        }
 
         $types = $options['types'] ?? [];
 
@@ -122,11 +129,6 @@ class MorphTo extends Relationship
         }
 
         $this->types = $types;
-        $this->typeField = $options['typeField'] ?? $this->propertyName($name).'_type';
-
-        if ($this->typeField === '' || in_array($this->typeField, (array) $this->getForeignKey(), true)) {
-            throw new InvalidArgumentException('The morph type field must be distinct from the foreign key.');
-        }
     }
 
     /**
@@ -134,33 +136,52 @@ class MorphTo extends Relationship
      *
      * @internal
      *
-     * @param Entity[] $entities The children or junction rows.
-     * @param array<array<string, mixed>> $references The expected keys for each row.
+     * @param Entity[] $entities The children sharing a parent.
+     * @param array<string, mixed> $values The parent's key values.
      */
-    public function checkOwnership(array $entities, array $references): void
+    public function checkOwnership(array $entities, array $values): void
+    {
+        $references = array_map(
+            static fn(Entity $entity): array => [$entity, $values],
+            $entities
+        );
+
+        $this->checkReferences($references);
+    }
+
+    /**
+     * Verifies the expected keys of each child or junction row.
+     *
+     * @internal
+     *
+     * @param array<array{Entity, array<string, mixed>}> $references The rows and their expected keys.
+     */
+    public function checkReferences(array $references): void
     {
         if ($references === []) {
             return;
         }
 
         $keys = $this->source->getPrimaryKey();
-        $columns = array_first($references) |> array_keys(...);
+        $columns = array_flip($keys);
         $pending = [];
         $values = [];
 
-        foreach ($entities as $i => $entity) {
-            $reference = $references[$i];
+        foreach ($references as [$entity, $reference]) {
             $this->checkReference($entity, $reference);
 
             if ($keys === [] || !array_all($keys, $entity->hasValue(...))) {
                 continue;
             }
 
-            if (!$entity->isNew() && !$entity->isDirty() && array_all($columns, $entity->hasValue(...))) {
+            $fields = array_keys($reference);
+
+            if (!$entity->isNew() && !$entity->isDirty() && array_all($fields, $entity->hasValue(...))) {
                 continue;
             }
 
             $index = static::indexKey($entity, $keys);
+            $columns += $reference;
             $pending[$index][] = $reference;
             $values[$index] = $entity->extract($keys);
         }
@@ -173,7 +194,7 @@ class MorphTo extends Relationship
         $conditions = array_values($values) |> QueryGenerator::normalizeConditions($fields, ?);
 
         $rows = $this->source->find(
-            fields: array_unique([...$keys, ...$columns]) |> array_values(...),
+            fields: array_keys($columns),
             conditions: $conditions,
             connectionType: Model::WRITE,
             events: false
@@ -190,10 +211,46 @@ class MorphTo extends Relationship
 
     /**
      * {@inheritDoc}
+     *
+     * @param array<string, array<string, mixed>> $byType The options for each parent type.
      */
     #[Override]
-    public function findRelated(array|Traversable $entities, mixed ...$options): Collection
-    {
+    public function findRelated(
+        array|Traversable $entities,
+        array|string|null $fields = null,
+        array|string|null $contain = null,
+        array|null $join = null,
+        array|Closure|ConditionExpression|string|null $conditions = null,
+        array|string|null $orderBy = null,
+        array|string|null $groupBy = null,
+        array|string|null $having = null,
+        int|null $limit = null,
+        int|null $offset = null,
+        string|null $epilog = null,
+        string $connectionType = Model::READ,
+        string|null $alias = null,
+        bool|null $autoFields = null,
+        mixed $byType = [],
+        mixed ...$options
+    ): Collection {
+        $options = $this->normalizeContain([
+            'fields' => $fields,
+            'contain' => $contain,
+            'join' => $join,
+            'conditions' => $conditions,
+            'orderBy' => $orderBy,
+            'groupBy' => $groupBy,
+            'having' => $having,
+            'limit' => $limit,
+            'offset' => $offset,
+            'epilog' => $epilog,
+            'connectionType' => $connectionType,
+            'alias' => $alias,
+            'autoFields' => $autoFields,
+            'byType' => $byType,
+            ...$options,
+        ]);
+
         $results = [];
         $groups = $this->groupByType($entities);
 
@@ -201,7 +258,7 @@ class MorphTo extends Relationship
             $type = (string) $type;
 
             $relationship = $this->getRelationshipFor($type);
-            $related = $relationship->findRelated($group, ...$this->optionsFor($type, $options));
+            $related = $relationship->findRelated($group, ...$this->getOptionsFor($type, $options));
 
             foreach ($related as $entity) {
                 $results[] = $entity;
@@ -215,17 +272,12 @@ class MorphTo extends Relationship
      * Returns the binding key for a concrete parent.
      *
      * @param Model $model The parent model.
-     * @param string|string[]|null $override The binding key specified on the inverse.
      * @return string|string[] The binding key.
      */
-    public function getBindingKeyFor(Model $model, array|string|null $override = null): array|string
+    public function getBindingKeyFor(Model $model): array|string
     {
         $keys = $this->bindingKey ?? $model->getPrimaryKey();
         $foreignKeys = (array) $this->getForeignKey();
-
-        if ($override !== null && (array) $override !== (array) $keys) {
-            throw new InvalidArgumentException('The binding key conflicts with the morph inverse.');
-        }
 
         if (count((array) $keys) !== count($foreignKeys)) {
             throw new InvalidArgumentException('Relationship binding and foreign keys must have the same number of columns.');
@@ -241,23 +293,6 @@ class MorphTo extends Relationship
         }
 
         return $keys;
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * @param string|string[]|null $override The foreign key specified on the inverse.
-     */
-    #[Override]
-    public function getForeignKey(array|string|null $override = null): array|string
-    {
-        $this->foreignKey ??= $this->modelKey($this->name);
-
-        if ($override !== null && (array) $override !== (array) $this->foreignKey) {
-            throw new InvalidArgumentException('The foreign key conflicts with the morph inverse.');
-        }
-
-        return $this->foreignKey;
     }
 
     /**
@@ -446,26 +481,137 @@ class MorphTo extends Relationship
 
     /**
      * {@inheritDoc}
+     *
+     * @param array<string, array<string, mixed>> $byType The options for each parent type.
      */
     #[Override]
-    public function loadRelated(array|Traversable $entities, SelectQuery|null $query = null, mixed ...$options): void
-    {
+    public function loadRelated(
+        array|Traversable $entities,
+        SelectQuery|null $query = null,
+        array|string|null $fields = null,
+        array|string|null $contain = null,
+        array|null $join = null,
+        array|Closure|ConditionExpression|string|null $conditions = null,
+        array|string|null $orderBy = null,
+        array|string|null $groupBy = null,
+        array|string|null $having = null,
+        int|null $limit = null,
+        int|null $offset = null,
+        string|null $epilog = null,
+        string|null $strategy = null,
+        Closure|null $callback = null,
+        string $connectionType = Model::READ,
+        bool|null $autoFields = null,
+        mixed $byType = [],
+        mixed ...$options
+    ): void {
+        $options = $this->normalizeContain([
+            'fields' => $fields,
+            'contain' => $contain,
+            'join' => $join,
+            'conditions' => $conditions,
+            'orderBy' => $orderBy,
+            'groupBy' => $groupBy,
+            'having' => $having,
+            'limit' => $limit,
+            'offset' => $offset,
+            'epilog' => $epilog,
+            'strategy' => $strategy,
+            'callback' => $callback,
+            'connectionType' => $connectionType,
+            'autoFields' => $autoFields,
+            'byType' => $byType,
+            ...$options,
+        ]);
+
         $groups = $this->groupByType($entities, hydrate: true);
 
         foreach ($groups as $type => $group) {
             $type = (string) $type;
 
             $this->getRelationshipFor($type)
-                ->loadRelated($group, $query, ...$this->optionsFor($type, $options));
+                ->loadRelated($group, $query, ...$this->getOptionsFor($type, $options));
         }
+    }
+
+    /**
+     * Validates shared paths and normalizes nested paths against their concrete targets.
+     *
+     * @internal
+     *
+     * @param array<mixed> $options The relationship options.
+     * @param string $key The contain or associated key.
+     * @return array<mixed> The normalized options.
+     *
+     * @throws InvalidArgumentException If the options are not indexed by type.
+     * @throws OrmException If a strategy or type is invalid.
+     */
+    public function normalizeContain(array $options, string $key = 'contain'): array
+    {
+        if (($options['strategy'] ?? 'select') !== 'select') {
+            throw new OrmException('MorphTo relationships only support the select strategy.');
+        }
+
+        if ($key === 'associated') {
+            if (isset($options['type']) && !($options['type'] instanceof Closure)) {
+                $target = $this->getTargetFor($options['type']);
+                $options[$key] = Model::normalizeContain($options[$key], $target, $key)[$key];
+            }
+
+            return $options;
+        }
+
+        $shared = [];
+        $branches = $options['byType'] ?? [];
+
+        if (!is_array($branches)) {
+            throw new InvalidArgumentException('Morph contain options must be indexed by type.');
+        }
+
+        if (($options[$key] ?? []) !== []) {
+            $types = $this->getTypes() |> array_keys(...);
+
+            foreach ($types as $type) {
+                $target = $this->getTargetFor($type);
+                $shared[$type] = Model::normalizeContain($options[$key], $target);
+            }
+
+            $options[$key] = [];
+        }
+
+        foreach ($branches as $type => $branch) {
+            if (!is_string($type) || !is_array($branch)) {
+                throw new InvalidArgumentException('Morph contain options must be indexed by type.');
+            }
+
+            if (($branch['strategy'] ?? 'select') !== 'select') {
+                throw new OrmException('MorphTo relationships only support the select strategy.');
+            }
+
+            $target = $this->getTargetFor($type);
+            $branches[$type][$key] = Model::normalizeContain($branch[$key] ?? [], $target)[$key];
+        }
+
+        if ($shared !== [] || $branches !== []) {
+            $options['byType'] = Model::mergeContain($shared, $branches);
+        }
+
+        return $options;
     }
 
     /**
      * {@inheritDoc}
      */
     #[Override]
-    public function saveRelated(Entity $entity, mixed ...$options): bool
-    {
+    public function saveRelated(
+        Entity $entity,
+        bool $saveRelated = true,
+        bool $checkRules = true,
+        bool $checkExists = true,
+        bool $events = true,
+        bool $clean = true,
+        mixed ...$options
+    ): bool {
         $property = $this->getProperty();
         $parent = $entity->get($property);
         $fields = [$this->typeField, ...(array) $this->getForeignKey()];
@@ -513,7 +659,15 @@ class MorphTo extends Relationship
             throw new OrmException('Morph relationships must be saved on the same connection.');
         }
 
-        if (!$target->save($parent, ...$options)) {
+        if (!$target->save(
+            $parent,
+            $saveRelated,
+            $checkRules,
+            $checkExists,
+            $events,
+            $clean,
+            ...$options
+        )) {
             return false;
         }
 
@@ -541,6 +695,19 @@ class MorphTo extends Relationship
      * {@inheritDoc}
      */
     #[Override]
+    public function setForeignKey(array|string $foreignKey): static
+    {
+        if ($this->typeField === '' || in_array($this->typeField, (array) $foreignKey, true)) {
+            throw new InvalidArgumentException('The morph type field must be distinct from the foreign key.');
+        }
+
+        return parent::setForeignKey($foreignKey);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
     public function unlinkAll(
         array|Traversable $entities,
         bool $cascade = true,
@@ -549,6 +716,31 @@ class MorphTo extends Relationship
         mixed ...$options
     ): bool {
         return true;
+    }
+
+    /**
+     * Checks explicit keys against the definition on the referencing model.
+     *
+     * @internal
+     *
+     * @param Model $model The parent model.
+     * @param string|string[]|null $foreignKey The configured foreign key.
+     * @param string|string[]|null $bindingKey The configured binding key.
+     *
+     * @throws InvalidArgumentException If the keys conflict.
+     */
+    public function validateKeys(
+        Model $model,
+        array|string|null $foreignKey,
+        array|string|null $bindingKey = null
+    ): void {
+        if ($foreignKey !== null && (array) $foreignKey !== (array) $this->getForeignKey()) {
+            throw new InvalidArgumentException('The foreign key conflicts with the morph inverse.');
+        }
+
+        if ($bindingKey !== null && (array) $bindingKey !== (array) $this->getBindingKeyFor($model)) {
+            throw new InvalidArgumentException('The binding key conflicts with the morph inverse.');
+        }
     }
 
     /**
@@ -564,6 +756,21 @@ class MorphTo extends Relationship
                 throw new OrmException('Conflicting values for the morph reference.');
             }
         }
+    }
+
+    /**
+     * Merges shared and per-type options.
+     *
+     * @param string $type The stored type.
+     * @param array<mixed> $options The shared options.
+     * @return array<mixed> The merged options.
+     */
+    protected function getOptionsFor(string $type, array $options): array
+    {
+        $branch = $options['byType'][$type] ?? [];
+        unset($options['byType']);
+
+        return Model::mergeContainOptions($options, $branch);
     }
 
     /**
@@ -617,20 +824,6 @@ class MorphTo extends Relationship
         }
 
         return $groups;
-    }
-
-    /**
-     * Merges shared and per-type options.
-     *
-     * @param array<mixed> $options The shared options.
-     * @return array<mixed> The merged options.
-     */
-    protected function optionsFor(string $type, array $options): array
-    {
-        $branch = $options['byType'][$type] ?? [];
-        unset($options['byType']);
-
-        return Model::mergeContainOptions($options, $branch);
     }
 
     /**

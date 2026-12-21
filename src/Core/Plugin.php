@@ -6,11 +6,14 @@ namespace Fyre\Core;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Router\Router;
 use Fyre\Utility\Path;
+use InvalidArgumentException;
 use ReflectionClass;
 
 use function dirname;
 use function is_file;
+use function preg_match;
 use function preg_replace;
+use function sprintf;
 
 /**
  * Provides hooks for registering package services and routes.
@@ -24,6 +27,23 @@ abstract class Plugin
     protected string $namespace;
 
     protected string $path;
+
+    /**
+     * Validates a plugin name.
+     *
+     * @param string $name The plugin name.
+     *
+     * @throws InvalidArgumentException If the plugin name is invalid.
+     */
+    public static function validateName(string $name): void
+    {
+        if (!preg_match('/\A[A-Za-z_][\w-]*\z/', $name)) {
+            throw new InvalidArgumentException(sprintf(
+                'Invalid plugin name `%s`.',
+                $name
+            ));
+        }
+    }
 
     /**
      * Registers services when the plugin is added.
@@ -71,7 +91,7 @@ abstract class Plugin
      */
     public function routes(Router $router): void
     {
-        $routesPath = Path::join($this->getPath(), 'config', 'routes.php');
+        $routesPath = $this->getPath() |> Path::join(?, 'config', 'routes.php');
 
         if (is_file($routesPath)) {
             require $routesPath;

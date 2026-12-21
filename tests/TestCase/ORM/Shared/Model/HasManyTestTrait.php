@@ -147,6 +147,27 @@ trait HasManyTestTrait
         );
     }
 
+    public function testHasManyAssociativeChildren(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+        $Comments = $this->modelRegistry->use('Comments');
+
+        $post = $Posts->newEntity(['title' => 'Post']);
+        $post->set('comments', [
+            'parent' => $Comments->newEntity(['content' => 'First']),
+            1 => $Comments->newEntity(['content' => 'Second']),
+        ]);
+
+        $this->assertTrue(
+            $Posts->save($post)
+        );
+
+        $this->assertSame(
+            2,
+            $Comments->find(conditions: ['post_id' => $post->get('id')])->count()
+        );
+    }
+
     public function testHasManyDelete(): void
     {
         $Users = $this->modelRegistry->use('Users');

@@ -96,7 +96,12 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
                 $entity = $this->parseRow($row) |> $this->buildEntity(...);
 
                 if ($eagerLoad && !$buffer) {
-                    static::loadContain([$entity], $this->query->getContain(), $this->query->getModel(), $this->query, $this->query->getAlias());
+                    static::loadContain(
+                        [$entity],
+                        $this->query->getContain(),
+                        $this->query,
+                        $this->query->getAlias()
+                    );
                 }
 
                 return $entity;
@@ -129,7 +134,12 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
         }
 
         if ($eagerLoad && $buffer) {
-            static::loadContain($this->collection->toArray(), $this->query->getContain(), $this->query->getModel(), $this->query, $this->query->getAlias());
+            static::loadContain(
+                $this->collection->toArray(),
+                $this->query->getContain(),
+                $this->query,
+                $this->query->getAlias()
+            );
         }
     }
 
@@ -301,7 +311,7 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
                 ],
             ];
 
-            static::buildAliasMap($this->aliasMap, $this->query->getContain(), $this->query->getModel());
+            static::buildAliasMap($this->aliasMap, $this->query->getContain());
         }
 
         return (array) $this->aliasMap;
@@ -375,7 +385,7 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
             }
         }
 
-        // Normalize nested joins before their parents.
+        // Hydrate nested joins before their parents.
         $reverseMap = array_reverse($aliasMap);
 
         foreach ($reverseMap as $alias) {
@@ -401,7 +411,7 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
 
             if (!array_any($pointer, static fn(mixed $value): bool => $value !== null && $value !== [])) {
                 $pointer = null;
-            } else if ($alias['local']) {
+            } else {
                 $pointer = $alias['model']->newEntity($pointer, ...static::ENTITY_OPTIONS);
             }
         }
@@ -414,13 +424,12 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
      *
      * @param array<string, array<string, mixed>> $aliasMap The alias map.
      * @param array<string, array<string, mixed>> $contain The contain relationships.
-     * @param Model $model The Model.
      * @param string[] $properties The properties.
      */
-    protected static function buildAliasMap(array &$aliasMap, array $contain, Model $model, array $properties = []): void
+    protected static function buildAliasMap(array &$aliasMap, array $contain, array $properties = []): void
     {
         foreach ($contain as $name => $data) {
-            $relationship = $data['relationship'] ?? $model->getRelationship($name);
+            $relationship = $data['relationship'];
 
             assert($relationship instanceof Relationship);
 
@@ -434,11 +443,10 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
 
             $aliasMap[$name] = [
                 'model' => $relationship->getTarget(),
-                'local' => isset($data['relationship']),
                 'properties' => array_merge($properties, [$property]),
             ];
 
-            static::buildAliasMap($aliasMap, $data['contain'], $relationship->getTarget(), $aliasMap[$name]['properties']);
+            static::buildAliasMap($aliasMap, $data['contain'], $aliasMap[$name]['properties']);
         }
     }
 
@@ -447,12 +455,15 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
      *
      * @param Entity[] $entities The entities.
      * @param array<string, array<string, mixed>> $contain The contain relationships.
-     * @param Model $model The Model.
      * @param SelectQuery $query The Query.
      * @param string $pathPrefix The path prefix.
      */
-    protected static function loadContain(array $entities, array $contain, Model $model, SelectQuery $query, string $pathPrefix): void
-    {
+    protected static function loadContain(
+        array $entities,
+        array $contain,
+        SelectQuery $query,
+        string $pathPrefix
+    ): void {
         if ($entities === []) {
             return;
         }
@@ -461,8 +472,8 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
 
         foreach ($contain as $name => $data) {
             $path = $pathPrefix.'.'.$name;
-
-            $relationship = $data['relationship'] ?? $model->getRelationship($name);
+            $relationship = $data['relationship'];
+            unset($data['relationship']);
 
             assert($relationship instanceof Relationship);
 
@@ -486,7 +497,7 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
                 $relations[] = $entity->get($property);
             }
 
-            static::loadContain($relations, $data['contain'], $relationship->getTarget(), $query, $path);
+            static::loadContain($relations, $data['contain'], $query, $path);
         }
     }
 }
