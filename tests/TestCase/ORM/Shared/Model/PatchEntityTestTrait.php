@@ -482,6 +482,34 @@ trait PatchEntityTestTrait
         );
     }
 
+    public function testPatchEntityHasManyDuplicateKeys(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+
+        $user = $Users->newEntity([
+            'posts' => [
+                ['id' => 1, 'title' => 'First'],
+                ['id' => 1, 'title' => 'Second'],
+                ['id' => 2, 'title' => 'Third'],
+            ],
+        ], new: false);
+
+        [$first, $second, $third] = $user->posts;
+
+        $Users->patchEntity($user, [
+            'posts' => [
+                '2',
+                ['id' => '1', 'title' => 'Updated'],
+                ['id' => 1, 'content' => 'New content'],
+            ],
+        ]);
+
+        $this->assertSame([$third, $first, $first], $user->posts);
+        $this->assertSame('Updated', $first->title);
+        $this->assertSame('New content', $first->content);
+        $this->assertSame('Second', $second->title);
+    }
+
     public function testPatchEntityHasManyInaccessible(): void
     {
         $Users = $this->modelRegistry->use('Users');
@@ -517,6 +545,31 @@ trait PatchEntityTestTrait
             1,
             $this->modelRegistry->use('Posts')->find()->count()
         );
+    }
+
+    public function testPatchEntityHasManyMissingKey(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+
+        $user = $Users->newEntity([
+            'posts' => [
+                ['title' => 'Original'],
+            ],
+        ]);
+
+        $post = $user->posts[0];
+
+        $Users->patchEntity($user, [
+            'posts' => [
+                ['title' => 'New'],
+                ['id' => null, 'title' => 'Updated'],
+            ],
+        ]);
+
+        $this->assertNotSame($post, $user->posts[0]);
+        $this->assertSame('New', $user->posts[0]->title);
+        $this->assertSame($post, $user->posts[1]);
+        $this->assertSame('Updated', $post->title);
     }
 
     public function testPatchEntityHasOne(): void
@@ -653,6 +706,64 @@ trait PatchEntityTestTrait
             'test1',
             $post->tags[0]->tag
         );
+    }
+
+    public function testPatchEntityManyToManyCompositeKeys(): void
+    {
+        $Orders = $this->modelRegistry->use('Orders');
+
+        $order = $Orders->newEntity([
+            'products' => [
+                ['tenant_id' => 1, 'id' => 7, 'name' => 'Keyboard'],
+                ['tenant_id' => 2, 'id' => 7, 'name' => 'Mouse'],
+            ],
+        ], new: false);
+
+        [$keyboard, $mouse] = $order->products;
+
+        $Orders->patchEntity($order, [
+            'products' => [
+                ['id' => '7', 'name' => 'Updated', 'tenant_id' => '2'],
+                ['id' => 7, 'name' => 'New'],
+                ['tenant_id' => 1, 'id' => 7],
+            ],
+        ]);
+
+        $this->assertSame($mouse, $order->products[0]);
+        $this->assertSame('Updated', $mouse->name);
+
+        $this->assertTrue($order->products[1]->isNew());
+        $this->assertSame('New', $order->products[1]->name);
+
+        $this->assertSame($keyboard, $order->products[2]);
+        $this->assertSame('Keyboard', $keyboard->name);
+    }
+
+    public function testPatchEntityManyToManyJoinData(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $post = $Posts->newEntity([
+            'title' => 'Test',
+            'tags' => [
+                ['id' => 1, 'tag' => 'Original'],
+            ],
+        ], new: false);
+
+        $tag = $post->tags[0];
+
+        $Posts->patchEntity($post, [
+            'tags' => [
+                ['id' => 1, '_joinData' => ['value' => 11]],
+                ['id' => 2, 'tag' => 'New', '_joinData' => ['value' => 22]],
+            ],
+        ]);
+
+        $this->assertSame($tag, $post->tags[0]);
+        $this->assertSame(11, $tag->_joinData->value);
+
+        $this->assertTrue($post->tags[1]->isNew());
+        $this->assertSame(22, $post->tags[1]->_joinData->value);
     }
 
     public function testPatchEntityManyToManyOnlyIdsInaccessible(): void

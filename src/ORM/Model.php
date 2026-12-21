@@ -48,7 +48,6 @@ use function array_any;
 use function array_chunk;
 use function array_diff_assoc;
 use function array_filter;
-use function array_find;
 use function array_first;
 use function array_flip;
 use function array_intersect;
@@ -74,6 +73,7 @@ use function max;
 use function preg_replace;
 use function serialize;
 use function sprintf;
+use function strval;
 
 use const ARRAY_FILTER_USE_KEY;
 
@@ -2541,15 +2541,33 @@ class Model implements EventListenerInterface
      */
     protected static function injectMultipleRelations(Entity $entity, Relationship $relationship, array $data = [], array $options = []): void
     {
-        $target = $relationship->getTarget();
-        $targetKeys = $target->getPrimaryKey();
         $field = $relationship->getProperty();
 
+        if ($data === []) {
+            $entity->set($field, []);
+
+            return;
+        }
+
+        $target = $relationship->getTarget();
+        $targetKeys = $target->getPrimaryKey();
         $firstKey = array_first($targetKeys);
 
         $currentRelations = $entity->get($field) ?? [];
-        $relations = [];
+        $indexedRelations = [];
 
+        foreach ($currentRelations as $current) {
+            if ($current instanceof Entity) {
+                // Match the string comparisons used by array_diff_assoc() for single relations.
+                $index = $current->extract($targetKeys)
+                    |> array_map(strval(...), ?)
+                    |> static::indexKey(...);
+
+                $indexedRelations[$index] ??= $current;
+            }
+        }
+
+        $relations = [];
         foreach ($data as $value) {
             if (!is_array($value)) {
                 assert(is_string($firstKey));
@@ -2557,10 +2575,16 @@ class Model implements EventListenerInterface
                 $value = [$firstKey => $value];
             }
 
-            $relation = array_find(
-                $currentRelations,
-                static fn(mixed $currentRelation): bool => $currentRelation instanceof Entity && array_diff_assoc($currentRelation->extract($targetKeys), $value) === []
-            );
+            $relation = null;
+
+            if ($indexedRelations !== [] && array_all($targetKeys, array_key_exists(?, $value))) {
+                $index = array_map(
+                    static fn(string $key): string => (string) $value[$key],
+                    $targetKeys
+                ) |> static::indexKey(...);
+
+                $relation = $indexedRelations[$index] ?? null;
+            }
 
             if ($relation) {
                 $target->patchEntity($relation, $value, ...$options);
