@@ -17,14 +17,14 @@ use function json_encode;
 trait ResultTestTrait
 {
     /**
-     * @return array<string, array{class-string<State>|class-string<Status>, string}>
+     * @return array<string, array{class-string<State>|class-string<Status>, string|null}>
      */
     public static function resultHydratesInvalidEnumAsNullProvider(): array
     {
         return [
-            'enum null' => [Status::class, 'INSERT INTO items (name) VALUES (NULL)'],
-            'invalid enum as null' => [Status::class, "INSERT INTO items (name) VALUES ('invalid')"],
-            'invalid unit enum as null' => [State::class, "INSERT INTO items (name) VALUES ('Invalid')"],
+            'enum null' => [Status::class, null],
+            'invalid enum as null' => [Status::class, 'invalid'],
+            'invalid unit enum as null' => [State::class, 'Invalid'],
         ];
     }
 
@@ -263,17 +263,29 @@ trait ResultTestTrait
 
     public function testResultHydratesComputedFields(): void
     {
+        $Users = $this->modelRegistry->use('Users');
         $Posts = $this->modelRegistry->use('Posts');
 
-        $this->db->query("INSERT INTO users (id, name) VALUES (1, 'Alice')");
-        $this->db->query("INSERT INTO posts (user_id, title) VALUES (1, 'First'), (1, 'Second')");
+        $Users->insertQuery()
+            ->values([['id' => 1, 'name' => 'Alice']])
+            ->execute();
+
+        $Posts->insertQuery()
+            ->values([
+                ['user_id' => 1, 'title' => 'First'],
+                ['user_id' => 1, 'title' => 'Second'],
+            ])
+            ->execute();
 
         $query = $Posts->find(contain: 'Users', orderBy: 'Posts.id');
-        $posts = $query->select([
-            'Posts__label' => $query->literal('UPPER(title)'),
-            'Users__label' => 'Users.name',
-            'extra__title' => 'Posts.title',
-        ])->toArray();
+
+        $posts = $query
+            ->select([
+                'Posts__label' => $query->func()->upper('Posts.title'),
+                'Users__label' => 'Users.name',
+                'extra__title' => 'Posts.title',
+            ])
+            ->toArray();
 
         $this->assertSame('FIRST', $posts[0]->get('label'));
         $this->assertSame('SECOND', $posts[1]->get('label'));
@@ -319,7 +331,13 @@ trait ResultTestTrait
         $Items = $this->modelRegistry->use('Items');
         $Items->getSchema()->setEnumClass('name', Status::class);
 
-        $this->db->query("INSERT INTO items (name) VALUES ('draft'), ('published'), (NULL)");
+        $Items->insertQuery()
+            ->values([
+                ['name' => 'draft'],
+                ['name' => 'published'],
+                ['name' => null],
+            ])
+            ->execute();
 
         $items = $Items->find(orderBy: 'Items.id')
             ->disableBuffering()
@@ -339,12 +357,14 @@ trait ResultTestTrait
      * @param class-string<State>|class-string<Status> $enumClass
      */
     #[DataProvider('resultHydratesInvalidEnumAsNullProvider')]
-    public function testResultHydratesInvalidEnumAsNull(string $enumClass, string $sql): void
+    public function testResultHydratesInvalidEnumAsNull(string $enumClass, string|null $value): void
     {
         $Items = $this->modelRegistry->use('Items');
         $Items->getSchema()->setEnumClass('name', $enumClass);
 
-        $this->db->query($sql);
+        $Items->insertQuery()
+            ->values([['name' => $value]])
+            ->execute();
 
         $item = $Items->find()
             ->getResult()
@@ -362,11 +382,18 @@ trait ResultTestTrait
 
     public function testResultHydratesJoinedAndMatchingEntities(): void
     {
+        $Parents = $this->modelRegistry->use('CascadeParents');
         $Children = $this->modelRegistry->use('CascadeChildren');
+
         $Children->belongsTo('CascadeParents');
 
-        $this->db->query('INSERT INTO cascade_parents (id) VALUES (1)');
-        $this->db->query('INSERT INTO cascade_children (id, cascade_parent_id) VALUES (2, 1)');
+        $Parents->insertQuery()
+            ->values([['id' => 1]])
+            ->execute();
+
+        $Children->insertQuery()
+            ->values([['id' => 2, 'cascade_parent_id' => 1]])
+            ->execute();
 
         $child = $Children->get(2, contain: 'CascadeParents');
         $parent = $child->get('cascade_parent');
@@ -391,10 +418,22 @@ trait ResultTestTrait
 
     public function testResultHydratesJoinedMatchingAlias(): void
     {
+        $Users = $this->modelRegistry->use('Users');
         $Posts = $this->modelRegistry->use('Posts');
 
-        $this->db->query("INSERT INTO users (id, name) VALUES (1, 'Alice'), (2, 'Bob')");
-        $this->db->query('INSERT INTO posts (user_id) VALUES (2), (1)');
+        $Users->insertQuery()
+            ->values([
+                ['id' => 1, 'name' => 'Alice'],
+                ['id' => 2, 'name' => 'Bob'],
+            ])
+            ->execute();
+
+        $Posts->insertQuery()
+            ->values([
+                ['user_id' => 2],
+                ['user_id' => 1],
+            ])
+            ->execute();
 
         $posts = $Posts->find(contain: 'Users', orderBy: 'Posts.id')
             ->matching('Users')
@@ -428,11 +467,29 @@ trait ResultTestTrait
 
     public function testResultHydratesNestedJoins(): void
     {
+        $Users = $this->modelRegistry->use('Users');
+        $Posts = $this->modelRegistry->use('Posts');
         $Comments = $this->modelRegistry->use('Comments');
 
-        $this->db->query("INSERT INTO users (id, name) VALUES (1, 'Alice')");
-        $this->db->query('INSERT INTO posts (id, user_id) VALUES (2, 1), (3, NULL)');
-        $this->db->query('INSERT INTO comments (post_id) VALUES (NULL), (2), (3), (NULL)');
+        $Users->insertQuery()
+            ->values([['id' => 1, 'name' => 'Alice']])
+            ->execute();
+
+        $Posts->insertQuery()
+            ->values([
+                ['id' => 2, 'user_id' => 1],
+                ['id' => 3, 'user_id' => null],
+            ])
+            ->execute();
+
+        $Comments->insertQuery()
+            ->values([
+                ['post_id' => null],
+                ['post_id' => 2],
+                ['post_id' => 3],
+                ['post_id' => null],
+            ])
+            ->execute();
 
         $comments = $Comments->find(
             contain: 'Posts.Users',
@@ -455,7 +512,9 @@ trait ResultTestTrait
         $Items = $this->modelRegistry->use('Items');
         $Items->getSchema()->setEnumClass('name', State::class);
 
-        $this->db->query("INSERT INTO items (name) VALUES ('Draft')");
+        $Items->insertQuery()
+            ->values([['name' => 'Draft']])
+            ->execute();
 
         $item = $Items->find()
             ->getResult()

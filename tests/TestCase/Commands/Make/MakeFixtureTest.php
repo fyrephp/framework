@@ -75,11 +75,24 @@ final class MakeFixtureTest extends TestCase
 
     public function testMakeFixtureData(): void
     {
-        $this->db->query(<<<'SQL'
-            INSERT INTO example (id, name, metadata, created) VALUES
-                (2, 'Second', '{"enabled":false}', '2024-02-03 04:05:06'),
-                (1, 'First', '{"enabled":true,"tags":["one","two"]}', '2024-01-02 03:04:05')
-        SQL);
+        $this->db
+            ->insert()
+            ->into('example')
+            ->values([
+                [
+                    'id' => 2,
+                    'name' => 'Second',
+                    'metadata' => '{"enabled":false}',
+                    'created' => '2024-02-03 04:05:06',
+                ],
+                [
+                    'id' => 1,
+                    'name' => 'First',
+                    'metadata' => '{"enabled":true,"tags":["one","two"]}',
+                    'created' => '2024-01-02 03:04:05',
+                ],
+            ])
+            ->execute();
 
         $this->assertSame(
             Command::CODE_SUCCESS,
