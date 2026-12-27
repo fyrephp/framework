@@ -260,7 +260,7 @@ class Router
         }
 
         $route = $this->container->build($className, [
-            'container' => $this->container->use(Container::class),
+            'container' => $this->container,
             'destination' => $destination,
             'path' => $path,
             'scheme' => $scheme,

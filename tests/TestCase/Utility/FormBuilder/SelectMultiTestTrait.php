@@ -177,4 +177,23 @@ trait SelectMultiTestTrait
             ])
         );
     }
+
+    public function testSelectMultiSelectedGroup(): void
+    {
+        $html = $this->form->selectMulti(attributes: [
+            'value' => [0, '01'],
+        ], options: [
+            'Zero',
+            [
+                'label' => 'Group',
+                'children' => [1 => 'One', '01' => 'Padded'],
+            ],
+        ]);
+
+        $this->assertSame(
+            '<select multiple><option value="0" selected>Zero</option><optgroup label="Group">'.
+            '<option value="1">One</option><option value="01" selected>Padded</option></optgroup></select>',
+            $html
+        );
+    }
 }

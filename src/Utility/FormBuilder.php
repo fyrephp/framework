@@ -7,9 +7,9 @@ use BadMethodCallException;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
 
+use function array_fill_keys;
 use function array_map;
 use function array_shift;
-use function array_values;
 use function in_array;
 use function is_array;
 use function sprintf;
@@ -267,7 +267,8 @@ class FormBuilder
         if (!is_array($selected)) {
             $selected = [$selected];
         }
-        $selected = array_values($selected) |> array_map(strval(...), ?);
+
+        $selected = array_map(strval(...), $selected) |> array_fill_keys(?, true);
 
         $html = '<select'.$this->html->attributes($attributes).'>';
         $html .= $this->buildOptions($options, $selected);
@@ -314,7 +315,7 @@ class FormBuilder
      * Renders select options.
      *
      * @param array<mixed> $options The select options.
-     * @param mixed[] $selected The selected values.
+     * @param array<array-key, true> $selected The selected values indexed by option value.
      * @return string The options HTML.
      */
     protected function buildOptions(array $options, array $selected): string
@@ -341,7 +342,7 @@ class FormBuilder
                 $label = $option['label'] ?? $option['value'];
                 unset($option['label']);
 
-                if (in_array($option['value'], $selected, true)) {
+                if (isset($selected[$option['value']])) {
                     $option['selected'] = true;
                 }
 

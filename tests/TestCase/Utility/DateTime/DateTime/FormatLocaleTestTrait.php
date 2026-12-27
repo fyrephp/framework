@@ -172,6 +172,22 @@ trait FormatLocaleTestTrait
         );
     }
 
+    public function testFormatLocaleCalendarWeek(): void
+    {
+        $date = new DateTime('2024-03-10', 'UTC', 'en_US');
+        $other = $date->withLocale('en_GB');
+
+        $this->assertSame('2024-11', $date->format('Y-w', 'en_US'));
+        $this->assertSame('2024-10', $other->format('Y-w', 'en_US'));
+    }
+
+    public function testFormatLocaleJapaneseCalendar(): void
+    {
+        $date = new DateTime('2024-03-10', 'UTC', 'ja_JP@calendar=japanese');
+
+        $this->assertSame('0006', $date->format('yyyy'));
+    }
+
     #[DataProvider('timeZoneFormatLocaleProvider')]
     public function testFormatLocaleTimeZone(
         string|null $timeZone,

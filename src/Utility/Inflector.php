@@ -18,6 +18,7 @@ use function lcfirst;
 use function preg_match;
 use function preg_quote;
 use function preg_replace;
+use function sprintf;
 use function str_replace;
 use function strtolower;
 use function ucwords;
@@ -251,9 +252,12 @@ class Inflector
                 return $string;
             }
 
-            $keys = array_map(preg_quote(?, '/'), array_keys($this->irregular));
+            $pattern = $this->cache['irregular']['plural'] ??= array_keys($this->irregular)
+                |> array_map(preg_quote(?, '/'), ?)
+                |> implode('|', ?)
+                |> sprintf('/(%s)\z/i', ?);
 
-            if (preg_match('/('.implode('|', $keys).')\z/i', $string, $match)) {
+            if (preg_match($pattern, $string, $match)) {
                 $key = $match[1];
                 $value = $this->irregular[strtolower($key)];
 
@@ -325,9 +329,11 @@ class Inflector
                 return $string;
             }
 
-            $values = array_map(preg_quote(?, '/'), $this->irregular);
+            $pattern = $this->cache['irregular']['singular'] ??= array_map(preg_quote(?, '/'), $this->irregular)
+                |> implode('|', ?)
+                |> sprintf('/(%s)\z/i', ?);
 
-            if (preg_match('/('.implode('|', $values).')\z/i', $string, $match)) {
+            if (preg_match($pattern, $string, $match)) {
                 $value = $match[1];
                 $key = (string) array_search(strtolower($value), $this->irregular, true);
 

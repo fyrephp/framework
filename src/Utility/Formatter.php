@@ -275,7 +275,8 @@ class Formatter
      */
     protected function getBestDateFormat(string $locale, string $skeleton): string
     {
-        return $this->dateFormats[$locale.'-'.$skeleton] = $this->getDatePatternGenerator($locale)->getBestPattern($skeleton) ?: $skeleton;
+        return $this->dateFormats[$locale.'-'.$skeleton] ??= $this->getDatePatternGenerator($locale)
+            ->getBestPattern($skeleton) ?: $skeleton;
     }
 
     /**

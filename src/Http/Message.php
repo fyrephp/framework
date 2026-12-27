@@ -11,7 +11,6 @@ use Psr\Http\Message\StreamInterface;
 use Stringable;
 
 use function array_combine;
-use function array_keys;
 use function array_map;
 use function gettype;
 use function implode;
@@ -136,13 +135,7 @@ class Message implements MessageInterface
     #[Override]
     public function getHeaders(): array
     {
-        if ($this->headers === []) {
-            return [];
-        }
-
-        return array_keys($this->headers)
-            |> array_map(fn(string $name): string => $this->headerNames[$name], ?)
-            |> array_combine(?, $this->headers);
+        return array_combine($this->headerNames, $this->headers);
     }
 
     /**

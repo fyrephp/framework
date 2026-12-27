@@ -13,6 +13,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function class_uses;
+use function date_default_timezone_get;
+use function date_default_timezone_set;
 
 final class LangTest extends TestCase
 {
@@ -151,6 +153,36 @@ final class LangTest extends TestCase
             'ru',
             $this->lang->getDefaultLocale()
         );
+    }
+
+    public function testGetFormattedNumberAfterLocaleChange(): void
+    {
+        $this->lang->addPath('tests/lang/dir1');
+
+        $this->assertSame('1.5', $this->lang->get('test.number', [1.5]));
+        $this->assertSame('2.5', $this->lang->get('test.number', [2.5]));
+
+        $this->lang->setLocale('de');
+
+        $this->assertSame('1,5', $this->lang->get('test.number', [1.5]));
+    }
+
+    public function testGetFormattedTimeAfterTimeZoneChange(): void
+    {
+        $this->lang->addPath('tests/lang/dir1');
+        $timeZone = date_default_timezone_get();
+
+        try {
+            date_default_timezone_set('UTC');
+
+            $this->assertSame('00:00', $this->lang->get('test.time', [0]));
+
+            date_default_timezone_set('Australia/Brisbane');
+
+            $this->assertSame('10:00', $this->lang->get('test.time', [0]));
+        } finally {
+            date_default_timezone_set($timeZone);
+        }
     }
 
     public function testGetInvalid(): void

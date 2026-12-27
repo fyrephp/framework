@@ -125,6 +125,18 @@ final class InflectorTest extends TestCase
         );
     }
 
+    public function testRulesReplaceIrregularPatterns(): void
+    {
+        $this->assertSame('people', $this->inflector->pluralize('person'));
+        $this->assertSame('person', $this->inflector->singularize('people'));
+
+        $this->inflector->rules('irregular', ['person' => 'persons', 'penny' => 'pence']);
+
+        $this->assertSame('persons', $this->inflector->pluralize('person'));
+        $this->assertSame('pence', $this->inflector->pluralize('penny'));
+        $this->assertSame('penny', $this->inflector->singularize('pence'));
+    }
+
     #[DataProvider('singularizeProvider')]
     public function testSingularize(string $value, string $expected): void
     {

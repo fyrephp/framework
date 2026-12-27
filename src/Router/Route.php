@@ -323,13 +323,6 @@ abstract class Route
             return null;
         }
 
-        if (
-            $this->port !== null &&
-            $this->port !== ($uri->getPort() ?? getservbyname($uri->getScheme(), 'tcp'))
-        ) {
-            return null;
-        }
-
         $path = $request->getAttribute('relativePath');
 
         if (!$path) {
@@ -343,6 +336,13 @@ abstract class Route
             |> rtrim(?, '/');
 
         if (!str_starts_with($path, $prefix)) {
+            return null;
+        }
+
+        if (
+            $this->port !== null &&
+            $this->port !== ($uri->getPort() ?? getservbyname($uri->getScheme(), 'tcp'))
+        ) {
             return null;
         }
 

@@ -16,6 +16,19 @@ trait OutputTestTrait
         );
     }
 
+    public function testBeforeUnixEpoch(): void
+    {
+        $date = new DateTime('1969-12-31 23:59:59.999', 'UTC');
+
+        $this->assertSame(-1, $date->getTime());
+        $this->assertSame('1969-12-31T23:59:59.999+00:00', $date->toIsoString());
+
+        $this->assertSame(
+            '1969-12-31T23:59:59.999+00:00',
+            $date->toNativeDateTime()->format(DateTimeInterface::RFC3339_EXTENDED)
+        );
+    }
+
     public function testToDateString(): void
     {
         $this->assertSame(

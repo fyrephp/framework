@@ -305,9 +305,7 @@ class DateTime extends AbstractDateTime
     #[Override]
     public function toIsoString(): string
     {
-        return $this
-            ->withTimeZone('UTC')
-            ->toNativeDateTime()
+        return $this->toNativeUtcDateTime()
             ->format(DateTimeInterface::RFC3339_EXTENDED);
     }
 

@@ -9,18 +9,19 @@ use Fyre\Core\Traits\MacroTrait;
 use InvalidArgumentException;
 
 use function array_search;
+use function asort;
 use function count;
 use function htmlspecialchars;
 use function is_array;
 use function is_bool;
+use function is_int;
 use function is_numeric;
 use function is_object;
 use function json_encode;
-use function preg_match;
 use function preg_replace;
+use function str_starts_with;
 use function strtolower;
 use function substr;
-use function uksort;
 
 use const ENT_HTML5;
 use const ENT_QUOTES;
@@ -84,6 +85,7 @@ class HtmlHelper
     public function attributes(array $options = []): string
     {
         $attributes = [];
+        $order = [];
 
         foreach ($options as $key => $value) {
             if ($value === null) {
@@ -114,26 +116,21 @@ class HtmlHelper
                 $value = $this->escape((string) $value);
             }
 
-            $attributes[$key] = $value;
+            $attribute = $value === null ? ' '.$key : ' '.$key.'="'.$value.'"';
+
+            if (count($options) === 1) {
+                return $attribute;
+            }
+
+            $attributes[$key] = $attribute;
+            $order[$key] = static::attributeIndex($key);
         }
 
-        if ($attributes === []) {
-            return '';
-        }
-
-        uksort(
-            $attributes,
-            static fn(string $a, string $b): int => static::attributeIndex($a) <=> static::attributeIndex($b)
-        );
+        asort($order);
 
         $html = '';
-
-        foreach ($attributes as $key => $value) {
-            if ($value !== null) {
-                $html .= ' '.$key.'="'.$value.'"';
-            } else {
-                $html .= ' '.$key;
-            }
+        foreach ($order as $key => $priority) {
+            $html .= $attributes[$key];
         }
 
         return $html;
@@ -181,16 +178,12 @@ class HtmlHelper
      */
     protected static function attributeIndex(string $attribute): int
     {
-        if (preg_match('/\A(data|aria)-/', $attribute)) {
+        if (str_starts_with($attribute, 'data-') || str_starts_with($attribute, 'aria-')) {
             $attribute = substr($attribute, 0, 5);
         }
 
         $index = array_search($attribute, static::ATTRIBUTES_ORDER, true);
 
-        if ($index === false) {
-            return count(static::ATTRIBUTES_ORDER);
-        }
-
-        return (int) $index;
+        return is_int($index) ? $index : count(static::ATTRIBUTES_ORDER);
     }
 }

@@ -15,6 +15,7 @@ use function array_map;
 use function array_pop;
 use function array_replace_recursive;
 use function array_unshift;
+use function date_default_timezone_get;
 use function explode;
 use function file_exists;
 use function implode;
@@ -36,6 +37,11 @@ class Lang
     use ResourcePathsTrait;
 
     protected string|null $defaultLocale = null;
+
+    /**
+     * @var array<string, array<string, MessageFormatter|null>>
+     */
+    protected array $formatters = [];
 
     /**
      * @var array<string, mixed>
@@ -60,7 +66,7 @@ class Lang
     public function clear(): void
     {
         $this->paths = [];
-        $this->lang = [];
+        $this->clearPathCache();
     }
 
     /**
@@ -87,7 +93,10 @@ class Lang
             return $line;
         }
 
-        return (string) MessageFormatter::formatMessage($this->getLocale(), $line, $data);
+        $timeZone = date_default_timezone_get();
+        $formatter = $this->formatters[$timeZone][$line] ??= MessageFormatter::create($this->getLocale(), $line);
+
+        return (string) $formatter?->format($data);
     }
 
     /**
@@ -119,8 +128,7 @@ class Lang
     public function setDefaultLocale(string|null $locale = null): static
     {
         $this->defaultLocale = $locale;
-
-        $this->lang = [];
+        $this->clearPathCache();
 
         return $this;
     }
@@ -134,17 +142,17 @@ class Lang
     public function setLocale(string|null $locale = null): static
     {
         $this->locale = $locale;
-
-        $this->lang = [];
+        $this->clearPathCache();
 
         return $this;
     }
 
     /**
-     * Clears loaded translations when the resource paths change.
+     * Clears loaded translations and formatters when the locale or resource paths change.
      */
     protected function clearPathCache(): void
     {
+        $this->formatters = [];
         $this->lang = [];
     }
 

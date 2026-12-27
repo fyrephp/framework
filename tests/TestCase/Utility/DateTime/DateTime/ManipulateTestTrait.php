@@ -82,4 +82,15 @@ trait ManipulateTestTrait
             $date2->toIsoString()
         );
     }
+
+    public function testManipulateChainedFields(): void
+    {
+        $date = new DateTime('2026-01-01');
+        $february = $date->withDayOfYear(49);
+        $first = $february->withDate(1);
+
+        $this->assertSame('2026-01-01', $date->format('yyyy-MM-dd'));
+        $this->assertSame('2026-02-18', $february->format('yyyy-MM-dd'));
+        $this->assertSame('2026-02-01', $first->format('yyyy-MM-dd'));
+    }
 }

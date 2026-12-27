@@ -144,6 +144,27 @@ final class MessageTest extends TestCase
         );
     }
 
+    public function testGetHeadersAfterReplacementAndRemoval(): void
+    {
+        $message = new Message()
+            ->withHeader('X-First', 'one')
+            ->withHeader('X-Second', 'two')
+            ->withHeader('X-Third', 'three')
+            ->withHeader('X-SECOND', 'new')
+            ->withoutHeader('x-first')
+            ->withAddedHeader('x-third', 'extra')
+            ->withHeader('X-First', 'last');
+
+        $this->assertArraysAreIdentical(
+            [
+                'X-SECOND' => ['new'],
+                'X-Third' => ['three', 'extra'],
+                'X-First' => ['last'],
+            ],
+            $message->getHeaders()
+        );
+    }
+
     public function testGetProtocolVersionDefault(): void
     {
         $message = new Message();

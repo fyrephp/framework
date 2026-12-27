@@ -51,6 +51,22 @@ final class HtmlHelperTest extends TestCase
                 ['href' => '#', 'class' => 'test'],
                 ' class="test" href="#"',
             ],
+            'equal priorities retain input order' => [
+                [
+                    'disabled',
+                    'aria-label' => 'Name',
+                    'data-z' => 1,
+                    'id' => 'name',
+                    'data-a' => 2,
+                    'aria-hidden' => false,
+                    'required',
+                ],
+                ' id="name" data-z="1" data-a="2" aria-label="Name" aria-hidden="false" disabled required',
+            ],
+            'normalized duplicate keys' => [
+                ['CLASS' => 'first', 'id' => 'test', 'class' => 'last'],
+                ' class="last" id="test"',
+            ],
             'true value' => [
                 ['disabled' => true],
                 ' disabled',

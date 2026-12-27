@@ -119,12 +119,17 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
      */
     public static function createFromNativeDateTime(DateTimeInterface $dateTime, string|null $timeZone = null, string|null $locale = null): static
     {
-        $milliseconds = (int) $dateTime->format('v');
         $result = static::createFromTimestamp(
             $dateTime->getTimestamp(),
             $timeZone ?? $dateTime->format('e'),
             $locale
         );
+
+        $milliseconds = (int) $dateTime->format('v');
+
+        if ($milliseconds === 0) {
+            return $result;
+        }
 
         return $result->withCalendarFields([
             'millisecond' => $milliseconds,
@@ -222,6 +227,14 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
     }
 
     /**
+     * Keeps calendar changes isolated to the cloned value.
+     */
+    public function __clone(): void
+    {
+        $this->calendar = clone $this->calendar;
+    }
+
+    /**
      * Returns the debug info of the object.
      *
      * @return array<string, mixed> The debug info.
@@ -281,7 +294,29 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
      */
     public function format(string $formatString, string|null $locale = null): string
     {
-        return (string) IntlDateFormatter::formatObject($this->calendar, $formatString, $locale ?? $this->locale);
+        static $formatter = null;
+        static $context = null;
+
+        $locale ??= $this->locale;
+
+        // Preserve ICU's calendar-specific formatting for non-Gregorian dates.
+        if ($formatString === '' || $this->calendar->getType() !== 'gregorian') {
+            return (string) IntlDateFormatter::formatObject($this->calendar, $formatString, $locale);
+        }
+
+        $timeZone = $this->calendar->getTimeZone();
+        $key = [$this->locale, $locale, $timeZone->getID()];
+
+        if (!$formatter || $context !== $key) {
+            $formatter = IntlDateFormatter::create($locale, timezone: $timeZone, calendar: $this->calendar);
+            $context = $key;
+        }
+
+        if ($formatter && $formatter->setPattern($formatString)) {
+            return (string) $formatter->format($this->calendar);
+        }
+
+        return (string) IntlDateFormatter::formatObject($this->calendar, $formatString, $locale);
     }
 
     /**
@@ -321,7 +356,7 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
      */
     public function getTimeZone(): string
     {
-        return $this->toNativeDateTime()->format('e');
+        return $this->calendar->getTimeZone()->toDateTimeZone()->getName();
     }
 
     /**
@@ -349,12 +384,9 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
      */
     public function toNativeDateTime(): DateTime
     {
-        return $this->calendar->toDateTime()->setTime(
-            $this->getCalendarField('hour'),
-            $this->getCalendarField('minute'),
-            $this->getCalendarField('second'),
-            $this->getCalendarField('millisecond') * 1000
-        );
+        $timeZone = $this->calendar->getTimeZone()->toDateTimeZone();
+
+        return $this->toNativeUtcDateTime()->setTimezone($timeZone);
     }
 
     /**
@@ -397,6 +429,17 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
     abstract protected function normalizeCalendar(): void;
 
     /**
+     * Converts the instant to UTC without reconstructing local calendar fields.
+     *
+     * @return DateTime The native UTC DateTime instance.
+     */
+    protected function toNativeUtcDateTime(): DateTime
+    {
+        return DateTime::createFromTimestamp($this->getTimestamp())
+            ->setMicrosecond($this->getCalendarField('millisecond') * 1000);
+    }
+
+    /**
      * Sets calendar field values.
      *
      * @param array<string, int|null> $values The values to set.
@@ -405,8 +448,9 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
      */
     protected function withCalendarFields(array $values, bool $adjust = false): static
     {
-        $temp = new static(null, $this->getTimeZone(), $this->locale);
+        $temp = clone $this;
 
+        // Resolve pending fields before applying another calendar adjustment.
         $this->getTime() |> $temp->calendar->setTime(...);
 
         foreach ($values as $field => $value) {
@@ -436,7 +480,7 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
      */
     protected function withTimeValue(int $time): static
     {
-        $temp = new static(null, $this->getTimeZone(), $this->locale);
+        $temp = clone $this;
 
         $temp->calendar->setTime($time);
         $temp->normalizeCalendar();

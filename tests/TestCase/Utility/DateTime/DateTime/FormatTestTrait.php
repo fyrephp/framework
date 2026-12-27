@@ -172,6 +172,17 @@ trait FormatTestTrait
         );
     }
 
+    public function testFormatAlternatingPatterns(): void
+    {
+        $date = new DateTime('2024-01-31 23:30:00', 'UTC');
+        $next = $date->addHour();
+
+        $this->assertSame('2024-01-31', $date->format('yyyy-MM-dd'));
+        $this->assertSame('00:30', $next->format('HH:mm'));
+        $this->assertSame('2024-02-01', $next->format('yyyy-MM-dd'));
+        $this->assertSame('23:30', $date->format('HH:mm'));
+    }
+
     #[DataProvider('timeZoneFormatProvider')]
     public function testFormatTimeZone(string|null $timeZone, string $format, string ...$expected): void
     {
