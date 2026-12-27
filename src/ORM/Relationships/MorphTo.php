@@ -261,6 +261,19 @@ class MorphTo extends Relationship
     }
 
     /**
+     * Returns the fixed parent model, or null when the row determines the type.
+     *
+     * @internal
+     *
+     * @param Closure|string|null $type The associated type or its resolver.
+     * @return Model|null The parent model.
+     */
+    public function getAssociatedTarget(Closure|string|null $type): Model|null
+    {
+        return is_string($type) ? $this->getTargetFor($type) : null;
+    }
+
+    /**
      * Returns the binding key for a concrete parent.
      *
      * @param Model $model The parent model.
@@ -392,6 +405,25 @@ class MorphTo extends Relationship
         $alias = $this->types[$type];
 
         return $this->modelRegistry->use($alias, $alias);
+    }
+
+    /**
+     * Returns all mapped parent models.
+     *
+     * @internal
+     *
+     * @return array<string, Model> The parent models indexed by type.
+     */
+    public function getTargets(): array
+    {
+        $targets = [];
+        $types = array_keys($this->types);
+
+        foreach ($types as $type) {
+            $targets[$type] = $this->getTargetFor($type);
+        }
+
+        return $targets;
     }
 
     /**
@@ -570,10 +602,9 @@ class MorphTo extends Relationship
         }
 
         if (($options['contain'] ?? []) !== []) {
-            $types = $this->getTypes() |> array_keys(...);
+            $targets = $this->getTargets();
 
-            foreach ($types as $type) {
-                $target = $this->getTargetFor($type);
+            foreach ($targets as $type => $target) {
                 $shared[$type] = Model::normalizeContain($options['contain'], $target);
             }
 

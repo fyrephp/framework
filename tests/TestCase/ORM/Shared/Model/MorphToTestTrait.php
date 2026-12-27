@@ -586,6 +586,24 @@ trait MorphToTestTrait
         $Notes->Subject->setForeignKey(['tenant_id', 'subject_type']);
     }
 
+    public function testMorphToTypeCallbackInvalidAssociation(): void
+    {
+        $this->expectException(OrmException::class);
+        $this->expectExceptionMessageIs('Model `Items` does not have a relationship to `Comments`.');
+
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Notes->newEntity(
+            ['subject' => ['name' => 'Item']],
+            associated: [
+                'Subject' => [
+                    'type' => static fn(array $data): string => 'item',
+                    'associated' => ['Comments'],
+                ],
+            ]
+        );
+    }
+
     public function testMorphToUnknownType(): void
     {
         $this->expectException(OrmException::class);

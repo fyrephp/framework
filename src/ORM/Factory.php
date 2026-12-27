@@ -385,33 +385,36 @@ abstract class Factory
                 continue;
             }
 
-            if ($relationship instanceof MorphTo) {
-                $morphs[$key] = $relationship;
-
-                if ($value instanceof Factory) {
-                    $data[$key] = $value->buildData([], $value->getModel(), $nested);
-                }
-            } else {
+            if (!($relationship instanceof MorphTo)) {
                 $data[$key] = static::resolveAssociation($value, $relationship, $nested);
+
+                continue;
             }
+
+            $parent = null;
+
+            if ($value instanceof Factory) {
+                $parent = $value->getModel();
+                $data[$key] = $value->buildData([], $parent, $nested);
+            }
+
+            $morphs[$key] = [$relationship, $options, $parent];
         }
 
         // Type callbacks need the expanded row, including factories in sibling fields.
-        foreach ($morphs as $key => $relationship) {
-            $value = $fields[$key];
-            $alias = $relationship->getName();
+        foreach ($morphs as $key => [$relationship, $options, $parent]) {
             $field = $relationship->getTypeField();
-            $type = $associated[$alias]['type'] ?? $data[$field] ?? null;
+            $type = $options['type'] ?? $data[$field] ?? null;
 
-            if ($value instanceof Factory) {
-                $type ??= $value->getModel() |> $relationship->getTypeFor(...);
+            if ($parent) {
+                $type ??= $relationship->getTypeFor($parent);
             }
 
             $type = $relationship->resolveType($data, $type);
             $target = $relationship->getTargetFor($type);
 
             if (
-                ($value instanceof Factory && $value->getClassAlias() !== $target->getClassAlias()) ||
+                ($parent && $parent->getClassAlias() !== $target->getClassAlias()) ||
                 (isset($data[$field]) && $data[$field] !== $type)
             ) {
                 throw new OrmException('The factory does not match the selected morph type.');
@@ -419,9 +422,8 @@ abstract class Factory
 
             $data[$field] = $type;
 
-            if (is_array($value)) {
-                $nested = $associated[$alias]['associated'] ?? [];
-                $data[$key] = static::resolveData($value, $target, $nested);
+            if (is_array($fields[$key])) {
+                $data[$key] = static::resolveData($fields[$key], $target, $options['associated'] ?? []);
             }
         }
 

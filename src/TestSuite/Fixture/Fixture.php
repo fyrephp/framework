@@ -8,25 +8,18 @@ use Fyre\DB\Connection;
 use Fyre\ORM\Factory;
 use Fyre\ORM\Model;
 use Fyre\ORM\ModelRegistry;
-use Fyre\ORM\Relationship;
 use Fyre\ORM\Relationships\ManyToMany;
 use Fyre\ORM\Relationships\MorphTo;
 use ReflectionClass;
 use RuntimeException;
 
-use function array_filter;
 use function array_keys;
 use function array_map;
 use function array_unique;
 use function array_values;
-use function assert;
-use function is_string;
 use function preg_replace;
 use function spl_object_id;
 use function sprintf;
-use function strtok;
-
-use const ARRAY_FILTER_USE_BOTH;
 
 /**
  * Provides a base class for test fixtures.
@@ -195,46 +188,25 @@ abstract class Fixture
             foreach ($associated as $alias => $data) {
                 $relationship = $model->getRelationship($alias);
 
-                assert($relationship instanceof Relationship);
+                // A nested path may only exist on some of the mapped parents.
+                if (!$relationship) {
+                    continue;
+                }
 
                 if ($relationship instanceof ManyToMany) {
                     $models[] = $relationship->getJunction();
                 }
 
                 if ($relationship instanceof MorphTo) {
-                    // A callback can select a different target for each fixture row.
-                    $types = is_string($data['type'] ?? null) ?
-                        [$data['type']] :
-                        $relationship->getTypes() |> array_keys(...);
-
-                    $targets = array_map($relationship->getTargetFor(...), $types);
+                    $target = $relationship->getAssociatedTarget($data['type'] ?? null);
+                    $targets = $target ? [$target] : $relationship->getTargets();
                 } else {
                     $targets = [$relationship->getTarget()];
                 }
 
                 foreach ($targets as $target) {
                     $models[] = $target;
-
-                    $nested = $data['associated'];
-
-                    if ($nested === []) {
-                        continue;
-                    }
-
-                    if ($relationship instanceof MorphTo && !is_string($data['type'] ?? null)) {
-                        // Only the selected type needs to support a nested path.
-                        $nested = array_filter(
-                            (array) $nested,
-                            static fn(mixed $path, int|string $key): bool => $target->hasRelationship(
-                                is_string($key) ? $key : (string) strtok($path, '.')
-                            ),
-                            ARRAY_FILTER_USE_BOTH
-                        );
-
-                        $nested = Model::normalizeContain($nested, $target, 'associated')['associated'];
-                    }
-
-                    $collect($target, $nested);
+                    $collect($target, $data['associated']);
                 }
             }
         };

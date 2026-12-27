@@ -78,6 +78,30 @@ trait FixtureTestTrait
         );
     }
 
+    public function testMorphToFixedType(): void
+    {
+        $posts = $this->container->build(PostsFactory::class);
+
+        $fixture = new class ($this->modelRegistry, $posts) extends NotesFixture
+        {
+            #[Override]
+            protected array|string|null $associated = [
+                'Subject' => [
+                    'type' => 'post',
+                    'associated' => ['Comments.Users'],
+                ],
+            ];
+
+            #[Override]
+            protected string $classAlias = 'Notes';
+        };
+
+        $this->assertSame(
+            ['notes', 'posts', 'comments', 'users'],
+            $fixture->getTables()
+        );
+    }
+
     public function testMorphToTypeCallback(): void
     {
         $posts = $this->container->build(PostsFactory::class)
@@ -96,14 +120,14 @@ trait FixtureTestTrait
                 return [
                     'Subject' => [
                         'type' => static fn(array $data): string => 'post',
-                        'associated' => ['Comments'],
+                        'associated' => [['Comments' => ['Users']]],
                     ],
                 ];
             }
         };
 
         $this->assertSame(
-            ['notes', 'items', 'posts', 'comments'],
+            ['notes', 'items', 'posts', 'comments', 'users'],
             $fixture->getTables()
         );
 
