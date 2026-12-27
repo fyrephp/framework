@@ -29,6 +29,7 @@ use Tests\Mock\Core\Container\ItemContext;
 use Tests\Mock\Core\Container\ItemService;
 use Tests\Mock\Core\Container\OuterService;
 use Tests\Mock\Core\Container\Service;
+use WeakReference;
 
 use function class_uses;
 use function func_get_args;
@@ -323,6 +324,17 @@ final class ContainerTest extends TestCase
         );
     }
 
+    public function testBuildArgumentsRepeated(): void
+    {
+        $first = $this->container->build(ArgumentService::class);
+        $second = $this->container->build(ArgumentService::class, ['a' => 4, 'b' => 5, 'c' => 6]);
+        $third = $this->container->build(ArgumentService::class, ['c' => 7, 'a' => 8]);
+
+        $this->assertArraysAreIdentical([1, 2, 3], $first->getArguments());
+        $this->assertArraysAreIdentical([4, 5, 6], $second->getArguments());
+        $this->assertArraysAreIdentical([8, 2, 7], $third->getArguments());
+    }
+
     public function testBuildCircularDependency(): void
     {
         $this->expectException(ContainerException::class);
@@ -364,6 +376,10 @@ final class ContainerTest extends TestCase
 
     public function testBuildContextFromBinding(): void
     {
+        $first = $this->container->build(ItemService::class);
+
+        $this->assertSame('test', $first->getItem()->getValue());
+
         $this->container->bindAttribute(ItemContext::class, function(Container $container): Item {
             $this->assertSame(
                 $this->container,
@@ -518,6 +534,43 @@ final class ContainerTest extends TestCase
         );
     }
 
+    public function testCallArgumentsRepeated(): void
+    {
+        $callback = static fn(mixed $value): array => func_get_args();
+
+        $first = $this->container->call($callback, ['value' => 1, 'field' => 'first']);
+        $second = $this->container->call($callback, ['value' => null, 'field' => 'second']);
+        $third = $this->container->call($callback, ['field' => 'third', 'value' => 3, 4]);
+
+        $this->assertArraysAreIdentical([1, 'first'], $first);
+        $this->assertArraysAreIdentical([null, 'second'], $second);
+        $this->assertArraysAreIdentical([3, 4, 'third'], $third);
+    }
+
+    public function testCallClosureInvoke(): void
+    {
+        $first = static fn(int $a): int => $a;
+        $second = static fn(int $b, int $a): int => $b - $a;
+
+        $this->assertSame(1, $this->container->call([$first, '__invoke'], ['a' => 1]));
+        $this->assertSame(1, $this->container->call([$second, '__invoke'], ['a' => 3, 'b' => 4]));
+    }
+
+    public function testCallClosureReleased(): void
+    {
+        $item = new Item('test');
+        $callback = static fn(string $value): string => $item->getValue().$value;
+        $reference = WeakReference::create($callback);
+
+        $result = $this->container->call($callback, ['value' => 'ing']);
+
+        $this->assertSame('testing', $result);
+
+        unset($callback);
+
+        $this->assertNull($reference->get());
+    }
+
     public function testCallInvalidMethod(): void
     {
         $this->expectException(ContainerException::class);
@@ -534,6 +587,15 @@ final class ContainerTest extends TestCase
 
         // @phpstan-ignore argument.type
         $this->container->call([1, 'value']);
+    }
+
+    public function testCallMethodRepeated(): void
+    {
+        $service = new Service();
+
+        $this->assertSame(1, $this->container->call([$service, 'value'], ['a' => 1]));
+        $this->assertSame(2, $this->container->call([$service, 'value'], ['a' => 2]));
+        $this->assertSame(3, $this->container->call([$service, 'value'], [3]));
     }
 
     public function testCallPositionalArgumentsBeforeAutowiringAndDefaults(): void
@@ -563,6 +625,21 @@ final class ContainerTest extends TestCase
             1,
             $result
         );
+    }
+
+    public function testCallScopedDependency(): void
+    {
+        $this->container->scoped(InnerService::class);
+
+        $callback = static fn(InnerService $service): InnerService => $service;
+        $first = $this->container->call($callback);
+
+        $this->container->clearScoped();
+
+        $second = $this->container->call($callback);
+
+        $this->assertNotSame($first, $second);
+        $this->assertSame($this->container->use(InnerService::class), $second);
     }
 
     public function testCallUnmatchedArguments(): void

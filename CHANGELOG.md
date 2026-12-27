@@ -6,6 +6,7 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ### Breaking Changes
 
+- Subclasses overriding `Container::resolveDependencies()` must accept a `ReflectionFunctionAbstract` as the first argument instead of an array of parameters.
 - [Upgrade existing migration history tables](docs/database/migrations.md#upgrading-migration-history) before running `db:status`, using `--dry-run` or reading history from PHP. A regular `db:migrate` upgrades the table automatically.
 - `MigrationRunner` subclasses overriding migration operations, discovery or history access must accept the new optional `$plugin` argument. The protected `findMigrations()` method now receives the namespaces to scan.
 - Supplying an optional string or numeric command option without a value now stops execution, so a missing `--plugin` value cannot accidentally run application migrations.

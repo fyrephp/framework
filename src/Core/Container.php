@@ -13,16 +13,18 @@ use Psr\Container\ContainerInterface;
 use ReflectionAttribute;
 use ReflectionClass;
 use ReflectionFunction;
+use ReflectionFunctionAbstract;
 use ReflectionIntersectionType;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionParameter;
 use ReflectionType;
 use ReflectionUnionType;
+use WeakMap;
 
 use function array_all;
 use function array_any;
-use function array_find_key;
+use function array_column;
 use function array_key_exists;
 use function array_key_last;
 use function array_keys;
@@ -35,6 +37,7 @@ use function array_slice;
 use function array_values;
 use function assert;
 use function class_exists;
+use function count;
 use function explode;
 use function get_debug_type;
 use function implode;
@@ -81,6 +84,11 @@ class Container implements ContainerInterface
     protected array $buildStack = [];
 
     /**
+     * @var WeakMap<Closure, list<string>>
+     */
+    protected WeakMap $closureArgumentKeys;
+
+    /**
      * @var array<class-string<ContextualAttribute<mixed>>, Closure>
      */
     protected array $contextualAttributes = [];
@@ -99,6 +107,11 @@ class Container implements ContainerInterface
      * @var array<string, object>
      */
     protected array $instances = [];
+
+    /**
+     * @var array<string, array<string, ReflectionParameter>>
+     */
+    protected array $methodParameters = [];
 
     /**
      * @var array<string, true>
@@ -132,6 +145,8 @@ class Container implements ContainerInterface
      */
     public function __construct(bool $bind = true)
     {
+        $this->closureArgumentKeys = new WeakMap();
+
         if ($bind) {
             $this->instance(self::class, $this);
         }
@@ -240,9 +255,7 @@ class Container implements ContainerInterface
                 return new $className();
             }
 
-            $parameters = $constructor->getParameters();
-
-            $arguments = $this->resolveDependencies($parameters, $arguments);
+            $arguments = $this->resolveDependencies($constructor, $arguments);
 
             $this->addDependenciesToStack($arguments);
 
@@ -287,7 +300,7 @@ class Container implements ContainerInterface
                 $target = $this->use($target);
             }
 
-            $arguments = $this->resolveDependencies($reflection->getParameters(), $arguments);
+            $arguments = $this->resolveDependencies($reflection, $arguments);
 
             $this->addDependenciesToStack($arguments);
 
@@ -302,7 +315,7 @@ class Container implements ContainerInterface
 
         $reflection = new ReflectionFunction($callable(...));
 
-        $arguments = $this->resolveDependencies($reflection->getParameters(), $arguments);
+        $arguments = $this->resolveDependencies($reflection, $arguments);
 
         $this->addDependenciesToStack($arguments);
 
@@ -586,32 +599,51 @@ class Container implements ContainerInterface
     }
 
     /**
-     * Resolves dependencies from parameters.
+     * Resolves dependencies for a function or method.
      *
      * Named and positional arguments take precedence over contextual attributes. Unmatched named
      * arguments are matched by type in provided order before autowiring. Any remaining arguments are appended positionally.
      *
-     * @param ReflectionParameter[] $parameters The function parameters.
+     * @param ReflectionFunctionAbstract $reflection The function or method.
      * @param array<mixed> $arguments The provided arguments.
      * @return mixed[] The resolved dependencies (in invocation order).
      *
      * @throws ContainerException If a dependency cannot be resolved.
      */
-    protected function resolveDependencies(array $parameters, array $arguments): array
+    protected function resolveDependencies(ReflectionFunctionAbstract $reflection, array $arguments): array
     {
+        // Closure::__invoke has a different signature for each closure.
+        if ($reflection instanceof ReflectionFunction) {
+            $closure = $reflection->getClosure();
+            $directKeys = $this->closureArgumentKeys[$closure] ?? null;
+        } else if ($reflection instanceof ReflectionMethod && $reflection->class !== Closure::class) {
+            $method = $reflection->class.'::'.$reflection->name;
+            $parameters = $this->methodParameters[$method] ??= $reflection->getParameters()
+                |> array_column(?, null, 'name');
+
+            $directKeys = array_keys($parameters);
+        }
+
         $dependencies = [];
+
+        if (isset($directKeys) && $directKeys === array_keys($arguments)) {
+            // Copy by value as in the full resolver. array_values() would preserve references.
+            foreach ($arguments as $argument) {
+                $dependencies[] = $argument;
+            }
+
+            return $dependencies;
+        }
+
+        $parameters ??= $reflection->getParameters() |> array_column(?, null, 'name');
+
         $positionalArguments = [];
         $unmatchedArguments = [];
-
-        $paramNames = array_map(
-            static fn(ReflectionParameter $parameter): string => $parameter->getName(),
-            $parameters
-        );
 
         foreach ($arguments as $key => $argument) {
             if (is_int($key)) {
                 $positionalArguments[] = $argument;
-            } else if (!in_array($key, $paramNames, true)) {
+            } else if (!isset($parameters[$key])) {
                 $unmatchedArguments[$key] = $argument;
             } else {
                 continue;
@@ -620,9 +652,12 @@ class Container implements ContainerInterface
             unset($arguments[$key]);
         }
 
-        foreach ($parameters as $parameter) {
-            $paramName = $parameter->getName();
+        if (isset($closure) && count($parameters) === count($arguments)) {
+            // Reflection parameters retain the closure. Only cache the argument order.
+            $this->closureArgumentKeys[$closure] ??= array_keys($parameters + $unmatchedArguments);
+        }
 
+        foreach ($parameters as $paramName => $parameter) {
             if (array_key_exists($paramName, $arguments)) {
                 $dependencies[] = $arguments[$paramName];
                 unset($arguments[$paramName]);
@@ -655,17 +690,16 @@ class Container implements ContainerInterface
             $paramType = $parameter->getType();
             $e = null;
 
-            if ($paramType !== null) {
-                $matchedKey = array_find_key(
-                    $unmatchedArguments,
-                    static::matchesType(?, $paramType, $parameter->getDeclaringClass())
-                );
+            if ($paramType !== null && $unmatchedArguments !== []) {
+                $declaringClass = $parameter->getDeclaringClass();
 
-                if ($matchedKey !== null) {
-                    $dependencies[] = $unmatchedArguments[$matchedKey];
-                    unset($unmatchedArguments[$matchedKey]);
+                foreach ($unmatchedArguments as $key => $argument) {
+                    if (static::matchesType($argument, $paramType, $declaringClass)) {
+                        $dependencies[] = $argument;
+                        unset($unmatchedArguments[$key]);
 
-                    continue;
+                        continue 2;
+                    }
                 }
             }
 
