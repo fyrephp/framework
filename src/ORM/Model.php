@@ -38,6 +38,7 @@ use Fyre\ORM\Relationships\MorphTo;
 use Fyre\ORM\Relationships\MorphToMany;
 use Fyre\Utility\EnumHelper;
 use Fyre\Utility\Inflector;
+use Generator;
 use InvalidArgumentException;
 use ReflectionAttribute;
 use ReflectionClass;
@@ -88,11 +89,14 @@ class Model implements EventListenerInterface
     use EventDispatcherTrait;
     use MacroTrait;
 
+    /**
+     * @internal
+     */
+    public const KEY_PARAMETER_LIMIT = 500;
+
     public const READ = 'read';
 
     public const WRITE = 'write';
-
-    protected const PRIMARY_KEY_PARAMETER_LIMIT = 500;
 
     protected string $alias;
 
@@ -1506,6 +1510,7 @@ class Model implements EventListenerInterface
      * @param bool $checkExists Whether to check if the entity exists.
      * @param bool $events Whether to trigger events.
      * @param bool $clean Whether to clean the entity.
+     * @param int|null $batchSize The maximum number of independent entities to check together.
      * @param mixed ...$options The save options.
      * @return bool Whether the save was successful.
      */
@@ -1516,6 +1521,7 @@ class Model implements EventListenerInterface
         bool $checkExists = true,
         bool $events = true,
         bool $clean = true,
+        int|null $batchSize = null,
         mixed ...$options
     ): bool {
         $options['saveRelated'] = $saveRelated;
@@ -1524,7 +1530,7 @@ class Model implements EventListenerInterface
         $options['events'] = $events;
         $options['clean'] = $clean;
 
-        return $this->performSaveMany($entities, $options) === true;
+        return $this->performSaveMany($entities, $options, $batchSize) === true;
     }
 
     /**
@@ -1536,6 +1542,7 @@ class Model implements EventListenerInterface
      * @param bool $checkExists Whether to check if the entity exists.
      * @param bool $events Whether to trigger events.
      * @param bool $clean Whether to clean the entity.
+     * @param int|null $batchSize The maximum number of independent entities to check together.
      * @param mixed ...$options The save options.
      * @return bool Whether the save was successful.
      *
@@ -1548,6 +1555,7 @@ class Model implements EventListenerInterface
         bool $checkExists = true,
         bool $events = true,
         bool $clean = true,
+        int|null $batchSize = null,
         mixed ...$options
     ): bool {
         $options['saveRelated'] = $saveRelated;
@@ -1556,7 +1564,7 @@ class Model implements EventListenerInterface
         $options['events'] = $events;
         $options['clean'] = $clean;
 
-        $result = $this->performSaveMany($entities, $options);
+        $result = $this->performSaveMany($entities, $options, $batchSize);
 
         if ($result !== true) {
             throw new PersistenceFailedException(sprintf(
@@ -1959,7 +1967,7 @@ class Model implements EventListenerInterface
         }
 
         $parametersPerKey = count($primaryKeys);
-        $keysPerBatch = intdiv(static::PRIMARY_KEY_PARAMETER_LIMIT, $parametersPerKey) |> max(1, ?);
+        $keysPerBatch = intdiv(static::KEY_PARAMETER_LIMIT, $parametersPerKey) |> max(1, ?);
         $batches = array_chunk($values, $keysPerBatch);
 
         $fields = array_map($this->aliasField(...), $primaryKeys);
@@ -2022,6 +2030,21 @@ class Model implements EventListenerInterface
         }
 
         return true;
+    }
+
+    /**
+     * Dispatches a save event and returns its result if propagation stopped.
+     *
+     * @param string $name The event name.
+     * @param TEntity $entity The Entity.
+     * @param array<mixed> $options The save options.
+     * @return bool|null The result, or null to continue saving.
+     */
+    protected function dispatchSaveEvent(string $name, Entity $entity, array $options): bool|null
+    {
+        $event = $this->dispatchEvent($name, ['entity' => $entity, 'options' => $options]);
+
+        return $event->isPropagationStopped() ? (bool) $event->getResult() : null;
     }
 
     /**
@@ -2290,18 +2313,14 @@ class Model implements EventListenerInterface
      */
     protected function performSave(Entity $entity, array $options): bool
     {
-        $conditions = $entity->isNew() ?
-            null :
-            $this->getPrimaryKey()
-                |> $entity->extract(...)
-                |> $this->primaryConditions(...);
+        $conditions = $this->saveConditions($entity);
 
         if ($options['checkRules']) {
             if ($options['events']) {
-                $event = $this->dispatchEvent('ORM.beforeRules', ['entity' => $entity, 'options' => $options]);
+                $result = $this->dispatchSaveEvent('ORM.beforeRules', $entity, $options);
 
-                if ($event->isPropagationStopped()) {
-                    return (bool) $event->getResult();
+                if ($result !== null) {
+                    return $result;
                 }
             }
 
@@ -2310,19 +2329,317 @@ class Model implements EventListenerInterface
             }
 
             if ($options['events']) {
-                $event = $this->dispatchEvent('ORM.afterRules', ['entity' => $entity, 'options' => $options]);
+                $result = $this->dispatchSaveEvent('ORM.afterRules', $entity, $options);
 
-                if ($event->isPropagationStopped()) {
-                    return (bool) $event->getResult();
+                if ($result !== null) {
+                    return $result;
                 }
             }
         }
 
-        if ($options['events']) {
-            $event = $this->dispatchEvent('ORM.beforeSave', ['entity' => $entity, 'options' => $options]);
+        return $this->saveRecord($entity, $conditions, $options);
+    }
 
-            if ($event->isPropagationStopped()) {
-                return (bool) $event->getResult();
+    /**
+     * Checks the rules for a batch before saving each entity in order.
+     *
+     * @param non-empty-list<TEntity> $entities The entities.
+     * @param array<mixed> $options The save options.
+     * @return TEntity|true The failed Entity, or true on success.
+     */
+    protected function performSaveBatch(array $entities, array $options): Entity|true
+    {
+        if (count($entities) === 1) {
+            return $this->performSave($entities[0], $options) ? true : $entities[0];
+        }
+
+        $conditions = [];
+
+        foreach ($entities as $i => $entity) {
+            $conditions[$i] = $this->saveConditions($entity);
+
+            if (!$options['events']) {
+                continue;
+            }
+
+            $result = $this->dispatchSaveEvent('ORM.beforeRules', $entity, $options);
+
+            if ($result === false) {
+                return $entity;
+            }
+
+            if ($result === true) {
+                unset($entities[$i]);
+            }
+        }
+
+        if ($entities === []) {
+            return true;
+        }
+
+        $failed = $this->getRules()->validateMany($entities);
+
+        foreach ($entities as $i => $entity) {
+            if (isset($failed[$i])) {
+                return $entity;
+            }
+
+            if (!$options['events']) {
+                continue;
+            }
+
+            $result = $this->dispatchSaveEvent('ORM.afterRules', $entity, $options);
+
+            if ($result === false) {
+                return $entity;
+            }
+
+            if ($result === true) {
+                unset($entities[$i]);
+            }
+        }
+
+        foreach ($entities as $i => $entity) {
+            if (!$this->saveRecord($entity, $conditions[$i], $options)) {
+                return $entity;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Saves multiple entities and returns any failed Entity.
+     *
+     * @param iterable<TEntity> $entities The entities.
+     * @param array<mixed> $options The save options.
+     * @param int|null $batchSize The maximum number of independent entities to check together.
+     * @return TEntity|true The failed Entity, or true on success.
+     */
+    protected function performSaveMany(
+        array|Traversable $entities,
+        array $options,
+        int|null $batchSize = null
+    ): Entity|true {
+        if ($batchSize !== null && $batchSize < 1) {
+            throw new InvalidArgumentException('Batch size must be greater than zero.');
+        }
+
+        if (!is_array($entities)) {
+            $entities = iterator_to_array($entities, false);
+        }
+
+        if ($entities === []) {
+            return true;
+        }
+
+        $this->checkEntities($entities);
+
+        $entities = array_filter(
+            $entities,
+            static fn(Entity $entity): bool => $entity->isNew() || $entity->isDirty()
+        ) |> array_values(...);
+
+        if ($entities === []) {
+            return true;
+        }
+
+        if (count($entities) === 1) {
+            if (!$this->save($entities[0], ...$options)) {
+                return $entities[0];
+            }
+
+            return true;
+        }
+
+        foreach ($entities as $entity) {
+            if ($entity->hasErrors()) {
+                return $entity;
+            }
+        }
+
+        if ($options['checkExists']) {
+            $this->checkExists($entities);
+        }
+
+        $connection = $this->getConnection();
+
+        $connection->begin();
+        $rollback = true;
+
+        try {
+            if ($batchSize > 1 && $options['checkRules']) {
+                $batches = $this->saveBatches($entities, $batchSize);
+
+                foreach ($batches as $batch) {
+                    $result = $this->performSaveBatch($batch, $options);
+
+                    if ($result !== true) {
+                        return $result;
+                    }
+                }
+            } else {
+                foreach ($entities as $entity) {
+                    if (!$this->performSave($entity, $options)) {
+                        return $entity;
+                    }
+                }
+            }
+
+            if ($options['events']) {
+                $connection->afterCommit(function() use ($entities, $options): void {
+                    foreach ($entities as $entity) {
+                        $this->dispatchEvent('ORM.afterSaveCommit', ['entity' => $entity, 'options' => $options]);
+                    }
+                }, 100);
+            }
+
+            $connection->commit();
+            $rollback = false;
+        } finally {
+            if ($rollback) {
+                $connection->rollback();
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Builds conditions from primary key values.
+     *
+     * @param array<mixed> $primaryValues The primary key values.
+     * @param bool $alias Whether to alias the primary key fields.
+     * @return ConditionExpression The primary key conditions.
+     *
+     * @throws OrmException If primary key values are null or missing.
+     */
+    protected function primaryConditions(array $primaryValues, bool $alias = false): ConditionExpression
+    {
+        $primaryKeys = $this->getPrimaryKey();
+        $primaryValues = array_values($primaryValues);
+
+        if (
+            $primaryKeys === [] ||
+            count($primaryValues) !== count($primaryKeys) ||
+            array_any(
+                $primaryValues,
+                static fn(mixed $value): bool => $value === null || $value === '' || $value === []
+            )
+        ) {
+            throw new OrmException(sprintf(
+                'Primary key values for model `%s` must not be null or missing.',
+                $this->getAlias()
+            ));
+        }
+
+        if ($alias) {
+            $primaryKeys = array_map(
+                $this->aliasField(...),
+                $primaryKeys
+            );
+        }
+
+        return QueryGenerator::combineConditions($primaryKeys, $primaryValues);
+    }
+
+    /**
+     * Limits each group to the number of rows its rules can check together.
+     *
+     * @param list<TEntity> $entities The entities.
+     * @param positive-int $batchSize The requested batch size.
+     * @return Generator<int, non-empty-list<TEntity>> The batches in input order.
+     */
+    protected function saveBatches(array $entities, int $batchSize): Generator
+    {
+        $batches = array_chunk($entities, $batchSize);
+
+        foreach ($batches as $batch) {
+            $limit = $this->getRules()->batchSize($batch);
+
+            if ($limit >= count($batch)) {
+                yield $batch;
+            } else {
+                yield from array_chunk($batch, $limit);
+            }
+        }
+    }
+
+    /**
+     * Saves child entities for an entity.
+     *
+     * @param TEntity $entity The Entity.
+     * @param array<string, mixed> $options The save options.
+     * @return bool Whether the save was successful.
+     */
+    protected function saveChildren(Entity $entity, array $options): bool
+    {
+        foreach ($this->relationships as $relationship) {
+            if (!$relationship->isOwningSide()) {
+                continue;
+            }
+
+            if (!$relationship->saveRelated($entity, ...$options)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Captures the primary key before rules and callbacks can change the entity.
+     *
+     * @param TEntity $entity The Entity.
+     */
+    protected function saveConditions(Entity $entity): ConditionExpression|null
+    {
+        if ($entity->isNew()) {
+            return null;
+        }
+
+        return $this->getPrimaryKey()
+            |> $entity->extract(...)
+            |> $this->primaryConditions(...);
+    }
+
+    /**
+     * Saves parent entities for an entity.
+     *
+     * @param TEntity $entity The Entity.
+     * @param array<string, mixed> $options The save options.
+     * @return bool Whether the save was successful.
+     */
+    protected function saveParents(Entity $entity, array $options): bool
+    {
+        foreach ($this->relationships as $relationship) {
+            if ($relationship->isOwningSide()) {
+                continue;
+            }
+
+            if (!$relationship->saveRelated($entity, ...$options)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Saves an entity after its integrity rules have passed.
+     *
+     * @param TEntity $entity The Entity.
+     * @param ConditionExpression|null $conditions The original primary key conditions.
+     * @param array<mixed> $options The save options.
+     * @return bool Whether the save was successful.
+     */
+    protected function saveRecord(Entity $entity, ConditionExpression|null $conditions, array $options): bool
+    {
+        if ($options['events']) {
+            $result = $this->dispatchSaveEvent('ORM.beforeSave', $entity, $options);
+
+            if ($result !== null) {
+                return $result;
             }
         }
 
@@ -2397,170 +2714,7 @@ class Model implements EventListenerInterface
         }
 
         if ($options['events']) {
-            $event = $this->dispatchEvent('ORM.afterSave', ['entity' => $entity, 'options' => $options]);
-
-            if ($event->isPropagationStopped()) {
-                return (bool) $event->getResult();
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Saves multiple entities and returns any failed Entity.
-     *
-     * @param iterable<TEntity> $entities The entities.
-     * @param array<mixed> $options The save options.
-     * @return TEntity|true The failed Entity, or true on success.
-     */
-    protected function performSaveMany(array|Traversable $entities, array $options): Entity|true
-    {
-        if (!is_array($entities)) {
-            $entities = iterator_to_array($entities, false);
-        }
-
-        if ($entities === []) {
-            return true;
-        }
-
-        $this->checkEntities($entities);
-
-        $entities = array_filter(
-            $entities,
-            static fn(Entity $entity): bool => $entity->isNew() || $entity->isDirty()
-        ) |> array_values(...);
-
-        if ($entities === []) {
-            return true;
-        }
-
-        if (count($entities) === 1) {
-            if (!$this->save($entities[0], ...$options)) {
-                return $entities[0];
-            }
-
-            return true;
-        }
-
-        foreach ($entities as $entity) {
-            if ($entity->hasErrors()) {
-                return $entity;
-            }
-        }
-
-        if ($options['checkExists']) {
-            $this->checkExists($entities);
-        }
-
-        $connection = $this->getConnection();
-
-        $connection->begin();
-        $rollback = true;
-
-        try {
-            foreach ($entities as $entity) {
-                if (!$this->performSave($entity, $options)) {
-                    return $entity;
-                }
-            }
-
-            if ($options['events']) {
-                $connection->afterCommit(function() use ($entities, $options): void {
-                    foreach ($entities as $entity) {
-                        $this->dispatchEvent('ORM.afterSaveCommit', ['entity' => $entity, 'options' => $options]);
-                    }
-                }, 100);
-            }
-
-            $connection->commit();
-            $rollback = false;
-        } finally {
-            if ($rollback) {
-                $connection->rollback();
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Builds conditions from primary key values.
-     *
-     * @param array<mixed> $primaryValues The primary key values.
-     * @param bool $alias Whether to alias the primary key fields.
-     * @return ConditionExpression The primary key conditions.
-     *
-     * @throws OrmException If primary key values are null or missing.
-     */
-    protected function primaryConditions(array $primaryValues, bool $alias = false): ConditionExpression
-    {
-        $primaryKeys = $this->getPrimaryKey();
-        $primaryValues = array_values($primaryValues);
-
-        if (
-            $primaryKeys === [] ||
-            count($primaryValues) !== count($primaryKeys) ||
-            array_any(
-                $primaryValues,
-                static fn(mixed $value): bool => $value === null || $value === '' || $value === []
-            )
-        ) {
-            throw new OrmException(sprintf(
-                'Primary key values for model `%s` must not be null or missing.',
-                $this->getAlias()
-            ));
-        }
-
-        if ($alias) {
-            $primaryKeys = array_map(
-                $this->aliasField(...),
-                $primaryKeys
-            );
-        }
-
-        return QueryGenerator::combineConditions($primaryKeys, $primaryValues);
-    }
-
-    /**
-     * Saves child entities for an entity.
-     *
-     * @param TEntity $entity The Entity.
-     * @param array<string, mixed> $options The save options.
-     * @return bool Whether the save was successful.
-     */
-    protected function saveChildren(Entity $entity, array $options): bool
-    {
-        foreach ($this->relationships as $relationship) {
-            if (!$relationship->isOwningSide()) {
-                continue;
-            }
-
-            if (!$relationship->saveRelated($entity, ...$options)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Saves parent entities for an entity.
-     *
-     * @param TEntity $entity The Entity.
-     * @param array<string, mixed> $options The save options.
-     * @return bool Whether the save was successful.
-     */
-    protected function saveParents(Entity $entity, array $options): bool
-    {
-        foreach ($this->relationships as $relationship) {
-            if ($relationship->isOwningSide()) {
-                continue;
-            }
-
-            if (!$relationship->saveRelated($entity, ...$options)) {
-                return false;
-            }
+            return $this->dispatchSaveEvent('ORM.afterSave', $entity, $options) ?? true;
         }
 
         return true;

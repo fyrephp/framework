@@ -8,17 +8,14 @@ use Fyre\Core\Container;
 use Fyre\Core\Lang;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\StaticMacroTrait;
-use Fyre\DB\QueryGenerator;
-use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Queries\SelectQuery;
-use Fyre\ORM\Relationships\MorphTo;
+use Fyre\ORM\Rules\BatchRuleInterface;
+use Fyre\ORM\Rules\ExistsIn;
+use Fyre\ORM\Rules\IsUnique;
 
-use function array_all;
-use function array_any;
 use function array_intersect;
-use function array_map;
 use function implode;
-use function sprintf;
+use function min;
 
 /**
  * Provides reusable ORM rules for entity/model integrity checks.
@@ -34,7 +31,7 @@ class RuleSet
     use StaticMacroTrait;
 
     /**
-     * @var Closure[]
+     * @var (BatchRuleInterface|Closure)[]
      */
     protected array $rules = [];
 
@@ -47,7 +44,7 @@ class RuleSet
      * @param string[]|null $targetFields The target fields.
      * @param (Closure(SelectQuery): SelectQuery)|null $callback The query callback.
      * @param string|null $message The validation message.
-     * @return Closure The rule.
+     * @return ExistsIn The rule.
      */
     public static function existsIn(
         array $fields,
@@ -56,92 +53,8 @@ class RuleSet
         array|null $targetFields = null,
         Closure|null $callback = null,
         string|null $message = null
-    ): Closure {
-        return function(Entity $entity, Model $model, Lang $lang) use ($fields, $name, $allowNullableNulls, $targetFields, $callback, $message): bool {
-            if ($fields === []) {
-                return true;
-            }
-
-            $relationship = $model->getRelationship($name);
-            $checkFields = $fields;
-
-            if ($relationship instanceof MorphTo) {
-                $checkFields[] = $relationship->getTypeField();
-            }
-
-            if (!array_any($checkFields, $entity->isDirty(...))) {
-                return true;
-            }
-
-            $values = $entity->extract($fields);
-
-            if (!$relationship) {
-                throw new OrmException(sprintf(
-                    'Model `%s` does not have a relationship to `%s`.',
-                    $model->getAlias(),
-                    $name
-                ));
-            }
-
-            if ($relationship instanceof MorphTo) {
-                if ($allowNullableNulls !== false && $relationship->isDetached($entity)) {
-                    return true;
-                }
-
-                $target = $relationship->getReferenceTarget($entity);
-                $connectionType = Model::WRITE;
-
-                if ($target) {
-                    $targetFields ??= (array) $relationship->getBindingKeyFor($target);
-                }
-            } else {
-                if ($allowNullableNulls ?? array_all($values, static fn(mixed $value): bool => $value === null)) {
-                    $schema = $model->getSchema();
-
-                    foreach ($values as $field => $value) {
-                        if ($value === null && $schema->column($field)->isNullable()) {
-                            return true;
-                        }
-                    }
-                }
-
-                $target = $relationship->getTarget();
-                $connectionType = Model::READ;
-            }
-
-            if ($target) {
-                $targetFields = array_map(
-                    $target->aliasField(...),
-                    $targetFields ?? $target->getPrimaryKey()
-                );
-
-                $query = $target->find(
-                    fields: $targetFields,
-                    conditions: QueryGenerator::combineConditions($targetFields, $values),
-                    connectionType: $connectionType,
-                    events: false,
-                );
-
-                if ($callback) {
-                    $query = $callback($query);
-                }
-
-                if ($query->count()) {
-                    return true;
-                }
-            }
-
-            $message ??= $lang->get('RuleSet.existsIn', [
-                'fields' => implode(', ', $fields),
-                'alias' => $name,
-            ]) ?? 'invalid';
-
-            foreach ($fields as $field) {
-                $entity->setError($field, $message);
-            }
-
-            return false;
-        };
+    ): ExistsIn {
+        return new ExistsIn($fields, $name, $allowNullableNulls, $targetFields, $callback, $message);
     }
 
     /**
@@ -189,74 +102,15 @@ class RuleSet
      * @param bool $allowMultipleNulls Whether to allow multiple null values.
      * @param (Closure(SelectQuery): SelectQuery)|null $callback The query callback.
      * @param string|null $message The validation message.
-     * @return Closure The rule.
+     * @return IsUnique The rule.
      */
     public static function isUnique(
         array $fields,
         bool $allowMultipleNulls = true,
         Closure|null $callback = null,
         string|null $message = null
-    ): Closure {
-        return function(Entity $entity, Model $model, Lang $lang) use ($fields, $allowMultipleNulls, $callback, $message): bool {
-            if ($fields === []) {
-                return true;
-            }
-
-            $values = $entity->extract($fields);
-
-            if ($allowMultipleNulls) {
-                $schema = $model->getSchema();
-
-                foreach ($values as $field => $value) {
-                    if ($value === null && $schema->column($field)->isNullable()) {
-                        return true;
-                    }
-                }
-            }
-
-            $aliasedFields = array_map(
-                $model->aliasField(...),
-                $fields
-            );
-
-            $conditions = QueryGenerator::combineConditions($aliasedFields, $values);
-
-            if (!$entity->isNew()) {
-                $primaryKeys = $model->getPrimaryKey();
-                $primaryValues = $entity->extract($primaryKeys);
-
-                $primaryKeys = array_map(
-                    $model->aliasField(...),
-                    $primaryKeys
-                );
-
-                QueryGenerator::combineConditions($primaryKeys, $primaryValues) |> $conditions->not(...);
-            }
-
-            $query = $model->find(
-                fields: $aliasedFields,
-                conditions: $conditions,
-                events: false,
-            );
-
-            if ($callback) {
-                $query = $callback($query);
-            }
-
-            if (!$query->count()) {
-                return true;
-            }
-
-            $message ??= $lang->get('RuleSet.isUnique', [
-                'fields' => implode(', ', $fields),
-            ]) ?? 'invalid';
-
-            foreach ($fields as $field) {
-                $entity->setError($field, $message);
-            }
-
-            return false;
-        };
+    ): IsUnique {
+        return new IsUnique($fields, $allowMultipleNulls, $callback, $message);
     }
 
     /**
@@ -273,14 +127,36 @@ class RuleSet
     /**
      * Adds a rule.
      *
-     * @param Closure $rule The rule.
+     * @param BatchRuleInterface|Closure $rule The rule.
      * @return static The RuleSet instance.
      */
-    public function add(Closure $rule): static
+    public function add(BatchRuleInterface|Closure $rule): static
     {
         $this->rules[] = $rule;
 
         return $this;
+    }
+
+    /**
+     * Returns the smallest batch limit required by the registered rules.
+     *
+     * @internal
+     *
+     * @param Entity[] $entities The entities.
+     * @return positive-int The batch size.
+     */
+    public function batchSize(array $entities): int
+    {
+        $limit = null;
+
+        foreach ($this->rules as $rule) {
+            if ($rule instanceof BatchRuleInterface) {
+                $size = $rule->batchSize($entities);
+                $limit = $limit === null ? $size : min($limit, $size);
+            }
+        }
+
+        return $limit ?? 1;
     }
 
     /**
@@ -295,6 +171,7 @@ class RuleSet
     public function validate(Entity $entity): bool
     {
         $result = true;
+
         foreach ($this->rules as $rule) {
             if ($this->container->call($rule, ['entity' => $entity, 'model' => $this->model]) === false) {
                 $result = false;
@@ -302,5 +179,34 @@ class RuleSet
         }
 
         return $result;
+    }
+
+    /**
+     * Runs each rule across the batch in registration order.
+     *
+     * @internal
+     *
+     * @param array<int, Entity> $entities The entities.
+     * @return array<int, Entity> The failed entities, keyed by input position.
+     */
+    public function validateMany(array $entities): array
+    {
+        $failed = [];
+
+        foreach ($this->rules as $rule) {
+            if ($rule instanceof BatchRuleInterface) {
+                $failed += $rule->validateMany($entities, $this->model, $this->container->use(Lang::class));
+
+                continue;
+            }
+
+            foreach ($entities as $i => $entity) {
+                if ($this->container->call($rule, ['entity' => $entity, 'model' => $this->model]) === false) {
+                    $failed[$i] = $entity;
+                }
+            }
+        }
+
+        return $failed;
     }
 }

@@ -149,6 +149,27 @@ $users = $Users->newEntities([
 $Users->saveMany($users);
 ```
 
+#### Batching integrity checks
+
+For independent entities, pass `batchSize` to `saveMany()` or `saveManyOrFail()` to group [reference and uniqueness checks](rulesets.md#built-in-rules).
+
+```php
+use Fyre\ORM\RuleSet;
+
+$Posts->getRules()
+    ->add(RuleSet::existsIn(['author_id'], 'Authors'))
+    ->add(RuleSet::isUnique(['slug']));
+
+$posts = $Posts->newEntities($data);
+$Posts->saveManyOrFail($posts, batchSize: 250);
+```
+
+For 1,000 new posts with author IDs and slugs, this takes four author lookups and four uniqueness queries. Each post still gets its own insert. All batches share one transaction, so a failure in a later batch rolls back earlier writes.
+
+Within each group, `ORM.beforeRules` runs for the group, then each rule runs across the group in registration order. Successful checks are followed by `ORM.afterRules`. The ORM then saves each entity in input order, including its save events and related entities. The batch size applies only to the current collection. The ORM may use smaller groups to stay within query limits.
+
+Keep the default order if a rule or listener needs to see a previous entity's write, or if a save callback changes a key after validation. Omitting `batchSize`, passing `null` or passing `1` preserves that order. Values below `1` throw `InvalidArgumentException`.
+
 ### Throwing on failure
 
 `saveOrFail()` and `saveManyOrFail()` accept the same arguments as `save()` and `saveMany()`. They return `true` on success and throw `Fyre\ORM\Exceptions\PersistenceFailedException` when the corresponding method returns `false`.

@@ -74,7 +74,11 @@ class UsersModel extends Model
 
 ### Adding custom rules
 
-`RuleSet::add(Closure $rule): static` appends a rule closure to the set. A rule closure should return:
+`RuleSet::add(BatchRuleInterface|Closure $rule): static` accepts custom closures and rules that implement `Fyre\ORM\Rules\BatchRuleInterface`.
+
+`RuleSet::existsIn()` and `RuleSet::isUnique()` return invokable objects. Pass them directly to `add()` to enable grouped checks. If another API requires a `Closure`, use `$rule(...)` to create one for individual checks.
+
+A rule closure should return:
 
 - `true` to pass
 - `false` to fail (and typically attach errors to the entity)
@@ -169,9 +173,13 @@ Notes:
 
 - For updates, the current entity’s primary key is excluded from the uniqueness check.
 - If `$allowMultipleNulls` is `true`, any nullable `null` value in the checked fields makes the rule pass immediately.
-- The check is performed using an ORM `find()` query with events disabled (`events: false`).
+- The check uses the write connection with ORM events disabled so it can see earlier writes in the same transaction.
 
 Use `$callback` to further constrain the query, or `$message` to bypass language lookup for failures.
+
+When [saving a batch](saving.md#batching-integrity-checks) of new entities, the database checks stored rows and compares the supplied values within the batch. The first occurrence of a new value passes. Later duplicates fail in input order. Composite rules compare the full combination of fields. Keep a unique constraint on the database to protect against concurrent writes.
+
+The ORM saves a group in order if it includes updates, omits a checked field or uses a uniqueness query callback. This lets each check see earlier writes, including values supplied by database defaults.
 
 ### `RuleSet::existsIn()`
 
@@ -191,6 +199,10 @@ Notes:
 - You can provide `$targetFields` to match against non-primary fields, and a query callback to further constrain the lookup.
 
 Set `$allowNullableNulls` explicitly to override its schema-based default, or pass `$message` to bypass language lookup. A missing relationship throws an `OrmException`.
+
+Batched checks support integer, string, UUID and composite keys. The database compares each reference using the target columns and returns the matching input positions. This preserves column collation rules even when the stored and supplied strings differ in case. Unchanged fields and allowed null values still skip the check.
+
+Polymorphic targets and reference rules with a query callback use individual queries. Custom rules still run once per entity and can coexist with grouped lookups.
 
 ### `RuleSet::isClean()`
 

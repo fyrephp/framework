@@ -5,15 +5,104 @@ namespace Tests\TestCase\ORM\Shared;
 
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\StaticMacroTrait;
+use Fyre\DB\ConnectionManager;
+use Fyre\Event\Event;
 use Fyre\Form\Validator;
 use Fyre\ORM\Exceptions\OrmException;
+use Fyre\ORM\Exceptions\PersistenceFailedException;
+use Fyre\ORM\Model;
 use Fyre\ORM\Queries\SelectQuery;
 use Fyre\ORM\RuleSet;
+use Tests\Mock\Entities\Post;
 
+use function array_map;
 use function class_uses;
+use function range;
+use function str_contains;
+use function str_starts_with;
 
 trait RulesTestTrait
 {
+    public function testBatchRuleQueries(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $users = range(1, 100)
+            |> array_map(static fn(int $id): array => ['id' => $id], ?);
+
+        $Users->insertQuery()
+            ->values($users)
+            ->execute();
+
+        $posts = range(0, 999)
+            |> array_map(static fn(int $i): array => [
+                'user_id' => $i % 100 + 1,
+                'title' => 'Post '.$i,
+            ], ?)
+            |> $Posts->newEntities(...);
+
+        $Posts->getRules()
+            ->add(RuleSet::existsIn(['user_id'], 'Users'))
+            ->add(RuleSet::isUnique(['title']));
+
+        $queries = [
+            'references' => 0,
+            'unique' => 0,
+            'inserts' => 0,
+        ];
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$queries): void {
+            if (str_contains($sql, 'Users__id')) {
+                $queries['references']++;
+            } else if (str_contains($sql, 'Posts__title')) {
+                $queries['unique']++;
+            } else if (str_starts_with($sql, 'INSERT')) {
+                $queries['inserts']++;
+            }
+        });
+
+        $this->assertTrue(
+            $Posts->saveMany($posts, batchSize: 250)
+        );
+
+        $this->assertSame(4, $queries['references']);
+        $this->assertSame(4, $queries['unique']);
+        $this->assertSame(1000, $queries['inserts']);
+    }
+
+    public function testBatchRulesRunOncePerEntity(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $checks = 0;
+        $saves = 0;
+
+        $Posts->getRules()
+            ->add(RuleSet::isUnique(['title']))
+            ->add(static function() use (&$checks): bool {
+                $checks++;
+
+                return true;
+            });
+
+        $Posts->getEventManager()->on('ORM.afterSave', static function() use (&$saves): void {
+            $saves++;
+        });
+
+        $posts = $Posts->newEntities([
+            ['title' => 'First'],
+            ['title' => 'Second'],
+        ]);
+
+        $this->assertTrue(
+            $Posts->saveMany($posts, batchSize: 2)
+        );
+
+        $this->assertSame(2, $checks);
+        $this->assertSame(2, $saves);
+    }
+
     public function testDebug(): void
     {
         $this->assertContains(
@@ -50,6 +139,283 @@ trait RulesTestTrait
         $this->assertTrue(
             $Posts->save($post)
         );
+    }
+
+    public function testExistsInBatchCallback(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Users->insertQuery()
+            ->values([['id' => 1], ['id' => 2]])
+            ->execute();
+
+        $calls = 0;
+
+        $Posts->getRules()->add(RuleSet::existsIn(
+            ['user_id'],
+            'Users',
+            callback: static function(SelectQuery $query) use (&$calls): SelectQuery {
+                $calls++;
+
+                return $query->where(['id !=' => 2]);
+            }
+        ));
+
+        $posts = $Posts->newEntities([
+            ['user_id' => 1, 'title' => 'First'],
+            ['user_id' => 2, 'title' => 'Second'],
+        ]);
+
+        $this->assertFalse(
+            $Posts->saveMany($posts, batchSize: 2)
+        );
+
+        $this->assertSame(2, $calls);
+        $this->assertEmpty($posts[0]->getErrors());
+        $this->assertNotEmpty($posts[1]->getError('user_id'));
+    }
+
+    public function testExistsInBatchChangedReference(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Users->insertQuery()
+            ->values([['id' => 1]])
+            ->execute();
+
+        $Posts->getEventManager()->on('ORM.beforeRules', static function(Event $event, Post $entity): void {
+            $entity->set('user_id', 2);
+        });
+
+        $Posts->getRules()
+            ->add(static function(Post $entity): bool {
+                if ($entity->user_id === 2) {
+                    $entity->set('user_id', 1);
+                }
+
+                return true;
+            })
+            ->add(RuleSet::existsIn(['user_id'], 'Users'));
+
+        $posts = $Posts->newEntities([
+            ['user_id' => 3, 'title' => 'First'],
+            ['user_id' => 4, 'title' => 'Second'],
+        ]);
+
+        $this->assertTrue(
+            $Posts->saveMany($posts, batchSize: 2)
+        );
+
+        $this->assertSame(
+            2,
+            $Posts->find(conditions: ['user_id' => 1])->count()
+        );
+    }
+
+    public function testExistsInBatchComposite(): void
+    {
+        $Orders = $this->modelRegistry->use('Orders');
+        $OrderItems = $this->modelRegistry->use('OrderItems');
+
+        $Orders->insertQuery()
+            ->values([
+                ['tenant_id' => 1, 'id' => 42],
+                ['tenant_id' => 2, 'id' => 43],
+            ])
+            ->execute();
+
+        $OrderItems->getRules()
+            ->add(RuleSet::existsIn(['tenant_id', 'order_id'], 'Orders'));
+
+        $items = $OrderItems->newEntities([
+            ['tenant_id' => 1, 'order_id' => 42],
+            ['tenant_id' => 2, 'order_id' => 42],
+            ['tenant_id' => 2, 'order_id' => 43],
+        ]);
+
+        $this->assertFalse(
+            $OrderItems->saveMany($items, batchSize: 3)
+        );
+
+        $this->assertEmpty($items[0]->getErrors());
+        $this->assertNotEmpty($items[1]->getError('tenant_id'));
+        $this->assertNotEmpty($items[1]->getError('order_id'));
+        $this->assertEmpty($items[2]->getErrors());
+    }
+
+    public function testExistsInBatchFailure(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->getRules()
+            ->add(RuleSet::existsIn(['user_id'], 'Users', message: 'Unknown user.'))
+            ->add(static function(Post $entity): bool {
+                if ($entity->title === 'Invalid') {
+                    $entity->setError('title', 'Invalid title.');
+
+                    return false;
+                }
+
+                return true;
+            });
+
+        $posts = $Posts->newEntities([
+            ['user_id' => null, 'title' => 'First'],
+            ['user_id' => null, 'title' => 'Second'],
+            ['user_id' => 42, 'title' => 'Invalid'],
+            ['user_id' => 42, 'title' => 'Fourth'],
+        ]);
+
+        $caught = null;
+
+        try {
+            $Posts->saveManyOrFail($posts, batchSize: 2);
+        } catch (PersistenceFailedException $e) {
+            $caught = $e;
+        }
+
+        $this->assertInstanceOf(PersistenceFailedException::class, $caught);
+        $this->assertSame($posts[2], $caught->getEntity());
+
+        $this->assertArraysAreIdentical(
+            [
+                'user_id' => ['Unknown user.'],
+                'title' => ['Invalid title.'],
+            ],
+            $posts[2]->getErrors()
+        );
+
+        $this->assertSame(0, $Posts->find()->count());
+        $this->assertNull($posts[0]->id);
+        $this->assertTrue($posts[0]->isNew());
+        $this->assertTrue($posts[0]->isDirty());
+    }
+
+    public function testExistsInBatchParameterLimit(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->getRules()
+            ->add(RuleSet::existsIn(['user_id'], 'Users'));
+
+        $posts = range(1, 501)
+            |> array_map(static fn(int $id): array => [
+                'user_id' => $id,
+                'title' => 'Test',
+            ], ?)
+            |> $Posts->newEntities(...);
+
+        $lookups = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$lookups): void {
+            if (str_contains($sql, 'Users__id')) {
+                $lookups++;
+            }
+        });
+
+        $this->assertFalse(
+            $Posts->saveMany($posts, events: false, batchSize: 501)
+        );
+
+        $this->assertSame(2, $lookups);
+        $this->assertNotEmpty($posts[0]->getError('user_id'));
+        $this->assertNotEmpty($posts[500]->getError('user_id'));
+    }
+
+    public function testExistsInBatchStringComparison(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Users->insertQuery()
+            ->values([
+                ['name' => 'Alice'],
+                ['name' => "O'Brien"],
+            ])
+            ->execute();
+
+        $Posts->getRules()
+            ->add(RuleSet::existsIn(['title'], 'Users', targetFields: ['name']));
+
+        $posts = $Posts->newEntities([
+            ['title' => 'ALICE'],
+            ['title' => "O'Brien"],
+            ['title' => 'Missing'],
+        ]);
+
+        $matches = $Users->exists(['name' => 'ALICE']);
+        $lookups = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$lookups): void {
+            if (str_contains($sql, 'Users__name')) {
+                $lookups++;
+            }
+        });
+
+        $this->assertFalse(
+            $Posts->saveMany($posts, batchSize: 3)
+        );
+
+        $this->assertSame(1, $lookups);
+        $this->assertSame(!$matches, $posts[0]->hasErrors());
+        $this->assertEmpty($posts[1]->getErrors());
+        $this->assertNotEmpty($posts[2]->getError('title'));
+    }
+
+    public function testExistsInBatchUnchangedReference(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->getRules()
+            ->add(RuleSet::existsIn(['user_id'], 'Users'));
+
+        $posts = $Posts->newEntities([
+            ['user_id' => 10, 'title' => 'First'],
+            ['user_id' => 20, 'title' => 'Second'],
+        ]);
+
+        $Posts->saveManyOrFail($posts, checkRules: false, batchSize: 2);
+
+        $posts[0]->set('title', 'Updated');
+        $posts[1]->set('user_id', null);
+
+        $this->assertTrue(
+            $Posts->saveMany($posts, batchSize: 2)
+        );
+
+        $this->assertTrue(
+            $Posts->exists(['title' => 'Updated', 'user_id' => 10])
+        );
+
+        $this->assertTrue(
+            $Posts->exists(['title' => 'Second', 'user_id IS' => null])
+        );
+    }
+
+    public function testExistsInBatchWithUniqueRule(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->getRules()
+            ->add(RuleSet::existsIn(['user_id'], 'Users'))
+            ->add(RuleSet::isUnique(['title']));
+
+        $posts = $Posts->newEntities([
+            ['user_id' => null, 'title' => 'Duplicate'],
+            ['user_id' => 42, 'title' => 'Duplicate'],
+        ]);
+
+        $this->assertFalse(
+            $Posts->saveMany($posts, batchSize: 2)
+        );
+
+        $this->assertEmpty($posts[0]->getErrors());
+        $this->assertNotEmpty($posts[1]->getError('title'));
+        $this->assertNotEmpty($posts[1]->getError('user_id'));
+
+        $this->assertSame(0, $Posts->find()->count());
     }
 
     public function testExistsInCallback(): void
@@ -346,6 +712,244 @@ trait RulesTestTrait
             ],
             $item2->getErrors()
         );
+    }
+
+    public function testIsUniqueBatchAcrossBatches(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $Items->getRules()
+            ->add(RuleSet::isUnique(['name']));
+
+        $items = $Items->newEntities([
+            ['name' => 'First'],
+            ['name' => 'Second'],
+            ['name' => 'Third'],
+            ['name' => 'First'],
+        ]);
+
+        $this->assertFalse(
+            $Items->saveMany($items, batchSize: 2)
+        );
+
+        $this->assertEmpty($items[0]->getErrors());
+        $this->assertNotEmpty($items[3]->getError('name'));
+
+        $this->assertNull($items[0]->id);
+        $this->assertSame(0, $Items->find()->count());
+    }
+
+    public function testIsUniqueBatchCallback(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $Items->getRules()->add(RuleSet::isUnique(
+            ['name'],
+            callback: static fn(SelectQuery $query): SelectQuery => $query->where(['name !=' => 'Ignored'])
+        ));
+
+        $items = $Items->newEntities([
+            ['name' => 'Ignored'],
+            ['name' => 'Ignored'],
+            ['name' => 'Duplicate'],
+            ['name' => 'Duplicate'],
+        ]);
+
+        $this->assertFalse(
+            $Items->saveMany($items, batchSize: 4)
+        );
+
+        $this->assertEmpty($items[1]->getErrors());
+        $this->assertNotEmpty($items[3]->getError('name'));
+    }
+
+    public function testIsUniqueBatchComposite(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->getRules()
+            ->add(RuleSet::isUnique(['user_id', 'title'], message: 'Duplicate post.'));
+
+        $posts = $Posts->newEntities([
+            ['user_id' => 1, 'title' => 'Test'],
+            ['user_id' => 2, 'title' => 'Test'],
+            ['user_id' => 1, 'title' => 'Test'],
+        ]);
+
+        $this->assertFalse(
+            $Posts->saveMany($posts, batchSize: 3)
+        );
+
+        $this->assertEmpty($posts[0]->getErrors());
+        $this->assertEmpty($posts[1]->getErrors());
+
+        $this->assertArraysAreIdentical(
+            [
+                'user_id' => ['Duplicate post.'],
+                'title' => ['Duplicate post.'],
+            ],
+            $posts[2]->getErrors()
+        );
+    }
+
+    public function testIsUniqueBatchDatabaseComparison(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $Items->insertQuery()
+            ->values([['name' => 'Stored']])
+            ->execute();
+
+        $Items->getRules()
+            ->add(RuleSet::isUnique(['name']));
+
+        $items = $Items->newEntities([
+            ['name' => 'First'],
+            ['name' => 'FIRST'],
+            ['name' => 'STORED'],
+            ['name' => 'Stored'],
+        ]);
+
+        $matches = $Items->exists(['name' => 'STORED']);
+
+        $this->assertFalse(
+            $Items->saveMany($items, batchSize: 4)
+        );
+
+        $this->assertEmpty($items[0]->getErrors());
+        $this->assertSame($matches, $items[1]->hasErrors());
+        $this->assertSame($matches, $items[2]->hasErrors());
+        $this->assertNotEmpty($items[3]->getError('name'));
+    }
+
+    public function testIsUniqueBatchMissingField(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $Notes->getRules()
+            ->add(RuleSet::isUnique(['tenant_id']));
+
+        $notes = $Notes->newEntities([
+            ['tenant_id' => 2],
+            ['tenant_id' => 3],
+            ['name' => 'Default tenant'],
+            ['tenant_id' => 1],
+        ]);
+
+        $lookups = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$lookups): void {
+            if (str_contains($sql, 'Notes__tenant_id')) {
+                $lookups++;
+            }
+        });
+
+        $this->assertFalse(
+            $Notes->saveMany($notes, batchSize: 2)
+        );
+
+        $this->assertSame(3, $lookups);
+        $this->assertNotEmpty($notes[3]->getError('tenant_id'));
+        $this->assertSame(0, $Notes->find()->count());
+    }
+
+    public function testIsUniqueBatchNull(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->getRules()
+            ->add(RuleSet::isUnique(['user_id']))
+            ->add(RuleSet::isUnique(['content'], allowMultipleNulls: false));
+
+        $posts = $Posts->newEntities([
+            ['title' => 'First', 'user_id' => null, 'content' => null],
+            ['title' => 'Second', 'user_id' => null, 'content' => null],
+        ]);
+
+        $this->assertFalse(
+            $Posts->saveMany($posts, batchSize: 2)
+        );
+
+        $this->assertEmpty($posts[0]->getErrors());
+        $this->assertEmpty($posts[1]->getError('user_id'));
+        $this->assertNotEmpty($posts[1]->getError('content'));
+    }
+
+    public function testIsUniqueBatchSingleCandidate(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->insertQuery()
+            ->values([
+                ['title' => 'Stored', 'user_id' => 42],
+            ])
+            ->execute();
+
+        $Posts->getRules()
+            ->add(RuleSet::isUnique(['user_id']));
+
+        $posts = $Posts->newEntities([
+            ['title' => 'First', 'user_id' => null],
+            ['title' => 'Second', 'user_id' => 42],
+            ['title' => 'Third', 'user_id' => null],
+        ]);
+
+        $this->assertFalse(
+            $Posts->saveMany($posts, batchSize: 3)
+        );
+
+        $this->assertEmpty($posts[0]->getErrors());
+        $this->assertNotEmpty($posts[1]->getError('user_id'));
+        $this->assertEmpty($posts[2]->getErrors());
+    }
+
+    public function testIsUniqueBatchUpdates(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $Items->getRules()
+            ->add(RuleSet::isUnique(['name']));
+
+        $items = $Items->newEntities([
+            ['name' => 'First'],
+            ['name' => 'Second'],
+        ]);
+
+        $Items->saveManyOrFail($items);
+
+        $items[0]->set('name', 'Changed');
+        $items[1]->set('name', 'First');
+
+        $this->assertTrue(
+            $Items->saveMany($items, batchSize: 2)
+        );
+    }
+
+    public function testIsUniqueBatchUsesWriteConnection(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+        $reader = $this->container->use(ConnectionManager::class)->build($this->db->getConfig());
+        $Items->setConnection($reader, Model::READ);
+
+        $Items->getRules()
+            ->add(RuleSet::isUnique(['name']));
+
+        $items = $Items->newEntities([
+            ['name' => 'First'],
+            ['name' => 'Second'],
+            ['name' => 'First'],
+        ]);
+
+        try {
+            $this->assertFalse(
+                $Items->saveMany($items, batchSize: 2)
+            );
+
+            $this->assertNotEmpty($items[2]->getError('name'));
+            $this->assertNull($items[0]->id);
+        } finally {
+            $reader->disconnect();
+        }
     }
 
     public function testIsUniqueCallback(): void

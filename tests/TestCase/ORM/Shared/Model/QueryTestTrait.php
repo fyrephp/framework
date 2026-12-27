@@ -10,7 +10,9 @@ use Fyre\ORM\Entity;
 use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Exceptions\PersistenceFailedException;
 use Fyre\ORM\Model;
+use Fyre\ORM\RuleSet;
 use Generator;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Mock\Entities\Item;
@@ -1189,6 +1191,56 @@ trait QueryTestTrait
 
         $this->assertTrue(
             $Items->exists(['name' => 'New'])
+        );
+    }
+
+    public function testSaveManyBatchCancelled(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->getRules()
+            ->add(RuleSet::existsIn(['user_id'], 'Users'));
+
+        $posts = $Posts->newEntities([
+            ['title' => 'First'],
+            ['title' => 'failAfterRules'],
+        ]);
+
+        $this->assertFalse(
+            $Posts->saveMany($posts, batchSize: 2)
+        );
+
+        $this->assertSame(0, $Posts->find()->count());
+        $this->assertNull($posts[0]->id);
+    }
+
+    public function testSaveManyBatchSizeInvalid(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Batch size must be greater than zero.');
+
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->saveMany([], batchSize: 0);
+    }
+
+    public function testSaveManyBatchSizeOne(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->getRules()
+            ->add(RuleSet::existsIn(['user_id'], 'Users'))
+            ->add(static function(Post $entity) use ($Posts): bool {
+                return $entity->title === 'First' || $Posts->exists(['title' => 'First']);
+            });
+
+        $posts = $Posts->newEntities([
+            ['title' => 'First'],
+            ['title' => 'Second'],
+        ]);
+
+        $this->assertTrue(
+            $Posts->saveMany($posts, batchSize: 1)
         );
     }
 
