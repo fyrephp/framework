@@ -21,6 +21,7 @@ Build SQL queries from a `Connection` to read and write rows directly. Use the [
   - [Subqueries](#subqueries)
   - [Unions](#unions)
 - [Insert queries](#insert-queries)
+  - [Building a batch](#building-a-batch)
 - [Update queries](#update-queries)
 - [Delete queries](#delete-queries)
 - [Other write queries](#other-write-queries)
@@ -274,7 +275,7 @@ $job = $db->select()
 
 The lock clause precedes any epilog, regardless of call order. Use `forUpdate(enabled: false)` to clear the lock on a query before execution.
 
-MySQL, MariaDB and PostgreSQL support row locking. The query builder throws a `BadMethodCallException` if the connection lacks the requested lock mode.
+For `skipLocked: true`, use InnoDB on [MySQL 8.0.1+](https://dev.mysql.com/doc/relnotes/mysql/8.0/en/news-8-0-1.html) or [MariaDB 10.6+](https://mariadb.com/docs/release-notes/community-server/10.6/what-is-mariadb-106), or use [PostgreSQL 9.5+](https://www.postgresql.org/docs/9.5/release-9-5.html). SQLite rejects `forUpdate()` with a `BadMethodCallException`. The other drivers assume the server supports the requested mode, so an older server can fail at execution.
 
 ### Pagination
 
@@ -483,13 +484,19 @@ $current = $db->select('email')
     ->from(['Users' => 'users']);
 
 $archived = $db->select('email')
-    ->from(['UsersArchive' => 'users_archive']);
+    ->from(['UsersArchive' => 'users_archive'])
+    ->orderBy(['email' => 'ASC'])
+    ->limit(10);
 
 $rows = $current
     ->unionAll($archived)
+    ->orderBy(['email' => 'ASC'])
+    ->limit(25)
     ->execute()
     ->all();
 ```
+
+The limit on `$archived` contributes at most 10 archived addresses. The outer query sorts the combined rows and returns up to 25 addresses. Calling `limit()` on `$current` before `unionAll()` would still limit the combined result. To limit the first branch independently, use it as a [subquery](#subqueries) in `from()`.
 
 ## Insert queries
 
@@ -502,7 +509,7 @@ $db->insert()
     ->execute();
 ```
 
-On PostgreSQL, SQLite and MariaDB, use `returning()` with `insert()` or `insertFrom()` to read the inserted rows. Pass a column name or an array of column names, or omit the argument to return every column. PostgreSQL defaults to `RETURNING *` when no epilog is set.
+Use `returning()` with `insert()` or `insertFrom()` to read inserted rows on [PostgreSQL 8.2+](https://www.postgresql.org/docs/8.2/release-8-2.html), [SQLite 3.35+](https://www.sqlite.org/lang_returning.html) and [MariaDB 10.5+](https://mariadb.com/docs/server/reference/sql-statements/data-manipulation/inserting-loading-data/insertreturning). Pass a column name or an array of names, or omit the argument to return every column. PostgreSQL defaults to `RETURNING *` when neither `returning()` nor an epilog is set.
 
 ```php
 $user = $db->insert()
@@ -512,6 +519,25 @@ $user = $db->insert()
     ->execute()
     ->first();
 ```
+
+### Building a batch
+
+Repeated calls to `values()` on inserts and upserts, or `set()` on batch updates, accumulate rows until you execute the query. Numeric keys append rows. Reusing a string key replaces the entire row under that key.
+
+```php
+$db->insert()
+    ->into('users')
+    ->values([
+        'owner' => ['email' => 'first@example.com'],
+        'editor' => ['email' => 'editor@example.com'],
+    ])
+    ->values(['owner' => ['email' => 'owner@example.com']])
+    ->execute();
+```
+
+This inserts two users. The outer keys identify rows while building the query. Only the inner keys name database columns. Each insert or upsert row must supply the same columns.
+
+Pass `overwrite: true` to replace the entire batch. This preserves the supplied keys, including sparse numeric keys such as `5` and `9`. It also replaces the upsert's excluded update columns or the batch update's matching keys. Without `overwrite`, those lists accumulate across calls.
 
 ## Update queries
 
@@ -540,7 +566,7 @@ $db->delete()
     ->execute();
 ```
 
-On PostgreSQL and SQLite, call `returning('id')` before `execute()` to read the IDs of deleted rows. As with inserts, `returning()` throws a `BadMethodCallException` if the connection lacks support for that query type.
+On PostgreSQL 8.2+ and SQLite 3.35+, call `returning('id')` before `execute()` to read the IDs of deleted rows. Fyre supports `returning()` on MariaDB only for inserts. If the driver lacks support for the query type, the builder throws a `BadMethodCallException`. Check the server version separately when deploying to an older database.
 
 Additional delete clauses are connection-dependent:
 
@@ -559,14 +585,14 @@ These queries are also created by `Connection` and are useful for bulk operation
 Use `upsert($conflictKeys)` to insert rows or update them when the specified key conflicts.
 
 - On PostgreSQL and SQLite, `conflictKeys` is used to build the `ON CONFLICT (...)` target.
-- On MySQL, `conflictKeys` is ignored for SQL generation because MySQL uses `ON DUPLICATE KEY UPDATE`.
+- On MySQL and MariaDB, any primary or unique key can trigger `ON DUPLICATE KEY UPDATE`. The builder uses `conflictKeys` to exclude columns from the update.
 
-`UpsertQuery::values()` takes an optional `$excludeUpdateKeys` list of columns to skip in the “update-on-conflict” portion (for example, primary keys or immutable fields). `conflictKeys` are always excluded from the update set, even if you do not include them explicitly in `$excludeUpdateKeys`.
+`UpsertQuery::values()` accepts an optional `$excludeUpdateKeys` list of additional columns to preserve on conflict. All drivers exclude `conflictKeys` automatically. In this example, an existing user keeps both the original ID and creation date.
 
 ```php
 $db->upsert('id')
     ->into('users')
-    ->values([$row], 'id')
+    ->values([$row], 'created')
     ->execute();
 ```
 

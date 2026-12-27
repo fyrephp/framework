@@ -12,6 +12,7 @@ Rule sets are for model and database integrity, not for validating raw user inpu
   - [Building rules in a model](#building-rules-in-a-model)
   - [Adding custom rules](#adding-custom-rules)
   - [Using container-injected dependencies](#using-container-injected-dependencies)
+  - [Writing a batch rule](#writing-a-batch-rule)
 - [Built-in rules](#built-in-rules)
   - [`RuleSet::isUnique()`](#rulesetisunique)
   - [`RuleSet::existsIn()`](#rulesetexistsin)
@@ -76,7 +77,9 @@ class UsersModel extends Model
 
 `RuleSet::add(BatchRuleInterface|Closure $rule): static` accepts custom closures and rules that implement `Fyre\ORM\Rules\BatchRuleInterface`.
 
-`RuleSet::existsIn()` and `RuleSet::isUnique()` return invokable objects. Pass them directly to `add()` to enable grouped checks. If another API requires a `Closure`, use `$rule(...)` to create one for individual checks.
+Existing custom closures still work. During a [batched save](saving.md#batching-checks-and-writes), the ORM runs each closure once per entity before moving to the next rule. Keep the default save order if the closure needs to see earlier writes.
+
+When upgrading from 3.0, you can keep calls such as `$rules->add(RuleSet::isUnique(['email']))`. Both `isUnique()` and `existsIn()` now return invokable objects. Pass the object directly to `add()` so the ORM can group its checks. If a helper accepts or returns only `Closure`, use `$rule(...)` to obtain a closure for individual checks.
 
 A rule closure should return:
 
@@ -157,6 +160,68 @@ class UsersModel extends Model
 }
 ```
 
+### Writing a batch rule
+
+Implement `BatchRuleInterface` when one lookup can check several entities. For example, this rule checks that each post's integer `author_id` belongs to an author who can publish. It assumes the authors and posts share a database connection.
+
+```php
+namespace App\Rules;
+
+use Fyre\Core\Lang;
+use Fyre\ORM\Entity;
+use Fyre\ORM\Model;
+use Fyre\ORM\Rules\BatchRuleInterface;
+use Override;
+
+class CanPublish implements BatchRuleInterface
+{
+    #[Override]
+    public function __invoke(Entity $entity, Model $model, Lang $lang): bool
+    {
+        return $this->validateMany([$entity], $model, $lang) === [];
+    }
+
+    #[Override]
+    public function batchSize(array $entities): int
+    {
+        return 100;
+    }
+
+    #[Override]
+    public function validateMany(array $entities, Model $model, Lang $lang): array
+    {
+        $ids = array_map(static fn(Entity $post): int => $post->get('author_id'), $entities);
+
+        $authors = $model->getConnection()
+            ->select('id')
+            ->from('authors')
+            ->where(['id IN' => $ids, 'can_publish' => true])
+            ->execute()
+            ->all()
+            |> array_column(?, null, 'id');
+
+        $failed = [];
+
+        foreach ($entities as $i => $post) {
+            if (isset($authors[$ids[$i]])) {
+                continue;
+            }
+
+            $post->setError('author_id', 'This author cannot publish.');
+            $failed[$i] = $post;
+        }
+
+        return $failed;
+    }
+}
+```
+
+Register the rule with `$rules->add(new CanPublish())` in `buildRules()` after importing `App\Rules\CanPublish`.
+
+- `batchSize()` returns a positive maximum for the proposed group. The smallest limit across all rules and the requested save size wins. Return `1` when the entities must be saved in order.
+- `__invoke()` checks a single entity, including a group of one. Return `false` on failure.
+- `validateMany()` checks the group. Set errors on rejected entities and return them under their original input keys. Return `[]` on success. The ORM uses these keys to identify the first failed entity.
+
 ## Built-in rules
 
 ### `RuleSet::isUnique()`
@@ -203,7 +268,15 @@ Set `$allowNullableNulls` explicitly to override its schema-based default, or pa
 
 Batched checks support integer, string, UUID and composite keys. The database compares each reference using the target columns and returns the matching input positions. This preserves column collation rules even when the stored and supplied strings differ in case. Unchanged fields and allowed null values still skip the check.
 
-Polymorphic targets and reference rules with a query callback use individual queries. Custom rules still run once per entity and can coexist with grouped lookups.
+The ORM checks each reference individually when the rule has a query callback or the relationship is polymorphic. Otherwise, references containing only scalar values or `null` can share a query. Each remaining reference gets its own lookup.
+
+For a [polymorphic relationship](relationships.md#polymorphic-relationships), pass the foreign key columns to the rule and let the relationship supply its type field.
+
+```php
+$rules->add(RuleSet::existsIn(['subject_id'], 'Subject'));
+```
+
+Changing only `subject_type` from `post` to `video` checks the same ID against the video model. The lookup uses the mapped model's write connection and binding key by default. For a nullable relationship, clearing the type and its nullable key fields detaches the reference unless the rule requires a parent with `allowNullableNulls: false`.
 
 ### `RuleSet::isClean()`
 
@@ -222,7 +295,7 @@ Notes:
 
 Pass `$message` when you do not want to use the configured language value.
 
-All three built-in rules pass immediately when their field list is empty. `existsIn()` and `isClean()` also pass immediately when none of their fields changed.
+All three built-in rules pass immediately when their field list is empty. `existsIn()` skips unchanged references, including the type field for polymorphic relationships.
 
 ## Error messages and language keys
 

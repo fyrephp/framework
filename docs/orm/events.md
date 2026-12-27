@@ -13,6 +13,7 @@ ORM events let you run code when a model finds, parses, saves, or deletes record
   - [Parsing events](#parsing-events)
   - [Save events](#save-events)
   - [Delete events](#delete-events)
+- [Batch event order](#batch-event-order)
 - [Behavior notes](#behavior-notes)
 - [Related](#related)
 
@@ -131,6 +132,15 @@ All events below pass `Fyre\Event\Event` first, followed by the additional argum
   - Arguments: `Fyre\ORM\Entity $entity`, `array $options`
 - `ORM.afterDeleteCommit` — fired after the delete transaction commits.
   - Arguments: `Fyre\ORM\Entity $entity`, `array $options`
+
+## Batch event order
+
+By default, `saveMany()` and `deleteMany()` process one entity at a time. When the ORM groups entities with `batchSize`, each phase runs in input order across the group before the next phase starts. Listeners still receive one entity per call.
+
+- **[Batched saves](saving.md#batching-checks-and-writes)** run `beforeRules` for the group, check the rules and run `afterRules` only if every entity passes. With `checkRules: false`, the ORM skips those phases. It then runs `beforeSave`, saves parents, writes the rows and saves children. `afterSave` starts only once all those saves succeed.
+- **[Batched deletes](deleting.md#batching-independent-deletes)** run `beforeDelete` for the group, cascade as requested and delete the rows. A missing row or failed cascade prevents `afterDelete` for the whole group.
+
+A failure rolls back writes across all groups. Callbacks that already ran can still have effects outside the database. Use `ORM.afterSaveCommit` or `ORM.afterDeleteCommit` for work that should run only after the outer transaction commits.
 
 ## Behavior notes
 

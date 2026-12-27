@@ -142,6 +142,12 @@ If the container already holds a shared instance, the callback runs immediately.
 
 `instance()` and `replaceInstance()` also run the callbacks when you supply a different instance. A direct `build()` bypasses callbacks for the class being built.
 
+If a callback resolves a scoped service through the container while configuring a singleton, `clearScoped()` also clears that singleton. This applies even when you register the callback after the singleton has been created.
+
+Replacing an instance clears its cached dependents. The replacement keeps the dependencies its own callbacks resolve. For example, if only the original singleton used a scoped request, clearing that request leaves the replacement in place.
+
+If a callback throws, the exception propagates. A fresh resolution is left uncached, and a failed replacement leaves the original instance and its dependency tracking in place. Changes a callback already made to an object are not rolled back.
+
 ## Managing container state
 
 | Method | Effect |

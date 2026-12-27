@@ -165,7 +165,9 @@ $posts = $Posts->newEntities($data);
 $Posts->saveManyOrFail($posts, batchSize: 250);
 ```
 
-For 1,000 new posts with supplied IDs, author IDs and slugs, this example uses four author lookups, four uniqueness checks and four inserts, plus the primary key lookups when `checkExists` is enabled.
+`batchSize` limits the number of entities processed together. A group can require several SQL statements. For example, suppose `$data` contains 1,000 new posts, each with just `id`, `author_id` and `slug`. With distinct IDs and slugs and valid authors, the four groups require four author lookups and four uniqueness checks. Enabling `checkExists` adds primary key lookups.
+
+MySQL, MariaDB and PostgreSQL can insert each group in one statement. On SQLite, the ORM budgets 256 bound parameters per write. At three parameters per row, each group of 250 takes three inserts (85, 85 and 80 rows), for 12 inserts in total. Splitting a statement leaves the [event order for the group](events.md#batch-event-order) unchanged.
 
 - **Inserts** can share a statement when every primary key value is supplied, including application-generated UUIDs.
 - **Auto-increment IDs** can also be batched when each row supplies a distinct, non-null value for a stable unique index. The index can combine integer and variable-length text columns. For example, a unique index on `slug` lets the ORM match each generated ID to its post. Without a suitable index, the ORM inserts rows individually.

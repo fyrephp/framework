@@ -6,18 +6,20 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 ### Breaking Changes
 
-- Subclasses overriding `Container::resolveDependencies()` must accept a `ReflectionFunctionAbstract` as the first argument instead of an array of parameters.
 - [Upgrade existing migration history tables](docs/database/migrations.md#upgrading-migration-history) before running `db:status`, using `--dry-run` or reading history from PHP. A regular `db:migrate` upgrades the table automatically.
-- `MigrationRunner` subclasses overriding migration operations, discovery or history access must accept the new optional `$plugin` argument. The protected `findMigrations()` method now receives the namespaces to scan.
-- Supplying an optional string or numeric command option without a value now stops execution, so a missing `--plugin` value cannot accidentally run application migrations.
-- Subclasses of `Lang` or `TemplateLocator` that override `addPath()`, `getPaths()` or `removePath()` must accept the new optional `$namespace` argument. `TemplateLocator::addPath()` also accepts `$prepend` before `$namespace`.
-- Custom relationship subclasses that override key setters or redeclare key properties must accept `array|string`. Existing single-column relationships still return strings.
+- [Signed routes](docs/routing/url-generation.md#signed-urls) change the position of `$bindingCallbacks` in route registrations, attributes and constructors, and `$redirect` in `Router::connect()`. Pass these arguments by name.
+- If you pass custom options positionally to `saveMany()`, `deleteMany()` or their `OrFail` variants, insert `null` before those options to leave `batchSize` unset.
+- [`RuleSet::isUnique()` and `RuleSet::existsIn()`](docs/orm/rulesets.md#adding-custom-rules) now return invokable objects. Use `$rule(...)` where a `Closure` is required. Calls to `$rules->add()` need no changes.
+- Supplying a string or numeric command option without a value now stops execution, even when the option itself is optional.
 - [URI ports](docs/http/uri.md#reading-and-updating-components) must be between 1 and 65535. Use `withPort(null)` to remove a port.
-- Route attributes and router registration methods now accept `$signed` immediately after `$as`. Update positional calls that pass `$redirect` or `$bindingCallbacks` to use named arguments or insert `null` after `$as`.
-- Route constructors now accept `$alias` and `$signed` before `$bindingCallbacks`. Use `bindingCallbacks:` when passing callbacks directly to a route constructor.
 
 ### Added
 
+- Group [saves](docs/orm/saving.md#batching-checks-and-writes) and [deletes](docs/orm/deleting.md#batching-independent-deletes) with `batchSize`. Set a separate [relationship batch size](docs/orm/relationships.md#common-relationship-options) for related writes.
+- Check references and uniqueness across a save group and implement [custom batch rules](docs/orm/rulesets.md#writing-a-batch-rule) with `BatchRuleInterface`.
+- Load relationships in [chunks while streaming](docs/orm/finding.md#buffering-vs-streaming) with `disableBuffering(chunkSize: 500)`.
+- Lock selected rows with [`forUpdate()`](docs/database/queries.md#row-locking) and read inserted or deleted rows with [`returning()`](docs/database/queries.md#insert-queries) on supported databases.
+- Include parent listeners in `EventManager::has()` with `includeParents: true`.
 - Load, filter and save [polymorphic relationships](docs/orm/relationships.md#polymorphic-relationships) with explicit type maps, composite keys and shared junction tables.
 - Traverse parent and child hierarchies with [`TreeTrait`](docs/orm/traits.md#treetrait) and reject cycles when saving a new parent.
 - Run [plugin migrations](docs/database/migrations.md#plugin-migrations) independently with `--plugin` or include them with `--all`.
@@ -39,8 +41,16 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 - Add [file storage](docs/storage/index.md) with named handlers, local storage, PSR-7 streams and `UploadedFile::storeTo()`.
 - Add [`Path::isValidLocalPath()`](docs/utilities/paths.md#inspect-and-format) to check local path configuration.
 
+### Changed
+
+- [SQLite queries](docs/database/queries.md#binding-and-expressions) now use numbered placeholders and one-based binding keys by default. Pass a `ValueBinder` to `sql()` if you need named placeholders.
+- [`RuleSet::isUnique()`](docs/orm/rulesets.md#rulesetisunique) skips the lookup on updates when none of the checked fields changed. Rules with a query callback still check unchanged fields.
+- [Query logs](docs/database/connections.md#example-configuration) preserve SQL placeholders and pass `sql` and `params` separately in the logger context. Update log parsers that expect interpolated SQL.
+
 ### Fixed
 
+- Compile [batch writes](docs/database/queries.md#building-a-batch) with string or sparse numeric row keys.
+- Discard stale [scoped dependencies](docs/core/container.md#configure-resolved-services) when replacing a shared service.
 - Generate valid SQLite queries for `union()`, `unionAll()`, `except()` and `intersect()`.
 - Reject invalid HTTP reason phrases, request targets and URI-derived `Host` headers, including values supplied by third-party PSR-7 implementations.
 - Report invalid incoming hosts and ports as `BadRequestException` when creating a server request from PHP globals.
