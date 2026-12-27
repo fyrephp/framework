@@ -3085,62 +3085,63 @@ class Model implements EventListenerInterface
         $generator = $this->getConnection()->generator();
         $primaryKeys = $this->getPrimaryKey() |> array_flip(...);
         $batch = [];
-        $indexes = [];
+        $batchShape = null;
         $limit = 0;
-        $batchKeys = [];
+        $seen = [];
 
         foreach ($records as $record) {
             $data = $record['data'];
-            $insert = $record['key'] === null;
-            $key = $record['key'] ?? array_intersect_key($data, $primaryKeys);
+            $match = $record['key'] ?? array_intersect_key($data, $primaryKeys);
 
-            if (count($key) !== count($primaryKeys) || in_array(null, $key, true)) {
-                $key = [];
+            // Inserts with generated IDs need a complete unique key to match the returned rows.
+            if (count($match) !== count($primaryKeys) || in_array(null, $match, true)) {
+                $match = [];
                 $uniqueKeys ??= $this->uniqueInsertKeys();
 
                 foreach ($uniqueKeys as $fields) {
                     $values = array_intersect_key($data, $fields);
 
                     if (count($values) === count($fields) && !in_array(null, $values, true)) {
-                        $key = $values;
-                        $record['match'] = $key;
+                        $match = $values;
+                        $record['match'] = $values;
+
                         break;
                     }
                 }
             }
 
-            $index = static::indexKey($key);
+            $shape = [
+                'insert' => $record['key'] === null,
+                'columns' => array_keys($data),
+                'match' => array_keys($match),
+            ];
 
-            if ($batch !== []) {
-                $inserting = $batch[0]['key'] === null;
+            $matchIndex = static::indexKey($match);
 
-                if (
-                    $insert !== $inserting ||
-                    array_keys($batch[0]['data']) !== array_keys($data) ||
-                    array_keys($key) !== $batchKeys ||
-                    isset($indexes[$index]) ||
-                    count($batch) >= $limit
-                ) {
-                    yield $batch;
+            if ($batch !== [] && (
+                $shape !== $batchShape ||
+                isset($seen[$matchIndex]) ||
+                count($batch) >= $limit
+            )) {
+                yield $batch;
 
-                    $batch = [];
-                    $indexes = [];
-                }
+                $batch = [];
+                $seen = [];
             }
 
-            if ($key === []) {
+            if ($match === []) {
                 yield [$record];
 
                 continue;
             }
 
             if ($batch === []) {
-                $batchKeys = array_keys($key);
+                $batchShape = $shape;
                 $limit = $generator->getWriteBatchSize($data, $record['key']);
             }
 
             $batch[] = $record;
-            $indexes[$index] = true;
+            $seen[$matchIndex] = true;
         }
 
         if ($batch !== []) {

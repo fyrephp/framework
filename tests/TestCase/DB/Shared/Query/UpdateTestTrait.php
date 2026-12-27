@@ -171,9 +171,9 @@ trait UpdateTestTrait
 
         $this->assertArraysAreIdentical(
             [
-                1, 'First', 3, 2, 'Second',
-                1, 5,
-                1, 3, 2,
+                1, 'First', 3, 2, 'Second', // CASE for name
+                1, 5, // CASE for score
+                1, 3, 2, // WHERE keys
             ],
             $binder->bindings() |> array_values(...)
         );

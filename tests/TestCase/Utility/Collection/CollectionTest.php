@@ -114,7 +114,7 @@ final class CollectionTest extends TestCase
 
     public function testIterableCustomIterator(): void
     {
-        $collection = new class ([1, 2]) extends Collection
+        $collection = new class ([]) extends Collection
         {
             #[Override]
             public function getIterator(): Generator
@@ -130,9 +130,20 @@ final class CollectionTest extends TestCase
             }
         };
 
-        $this->assertSame(
-            7,
-            $collection->sumOf()
+        $this->assertFalse($collection->isEmpty());
+        $this->assertCount(2, $collection);
+
+        $this->assertSame(3, $collection->first());
+        $this->assertSame(4, $collection->last());
+        $this->assertContains($collection->randomValue(), [3, 4]);
+
+        $this->assertTrue($collection->includes(3));
+        $this->assertSame(1, $collection->indexOf(4));
+        $this->assertSame(7, $collection->sumOf());
+
+        $this->assertArraysAreIdentical(
+            [3, 4],
+            $collection->toList()
         );
 
         $this->assertArraysAreIdentical(

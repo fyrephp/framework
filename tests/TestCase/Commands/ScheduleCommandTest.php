@@ -56,17 +56,16 @@ final class ScheduleCommandTest extends TestCase
         );
 
         rewind($this->output);
-        $output = stream_get_contents($this->output);
 
-        $this->assertIsString($output);
-
-        $this->assertStringContainsString('missing', $output);
-        $this->assertStringContainsString('UTC', $output);
-        $this->assertStringContainsString('2026-05-15 12:15 +00:00', $output);
-
-        $this->assertStringContainsString('reports', $output);
-        $this->assertStringContainsString('Australia/Brisbane', $output);
-        $this->assertStringContainsString('2026-05-16 22:00 +10:00', $output);
+        $this->assertSame(
+            '+---------+--------------------+-------------------------+'.PHP_EOL.
+            '| Task    | Time zone          | Next run                |'.PHP_EOL.
+            '+---------+--------------------+-------------------------+'.PHP_EOL.
+            '| missing | UTC                | 2026-05-15 12:15 +00:00 |'.PHP_EOL.
+            '| reports | Australia/Brisbane | 2026-05-16 22:00 +10:00 |'.PHP_EOL.
+            '+---------+--------------------+-------------------------+'.PHP_EOL,
+            stream_get_contents($this->output)
+        );
 
         $this->assertSame(
             [],

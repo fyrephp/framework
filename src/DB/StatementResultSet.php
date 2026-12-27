@@ -6,6 +6,7 @@ namespace Fyre\DB;
 use Override;
 use PDO;
 use PDOStatement;
+use ReflectionMethod;
 
 use function array_keys;
 use function count;
@@ -45,6 +46,11 @@ abstract class StatementResultSet extends ResultSet
     public function all(): array
     {
         if ($this->freed || $this->bufferLength !== 0) {
+            return parent::all();
+        }
+
+        // A custom reader must also process rows fetched before iteration starts.
+        if (new ReflectionMethod($this, 'read')->class !== self::class) {
             return parent::all();
         }
 

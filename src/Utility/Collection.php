@@ -318,11 +318,13 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     #[Override]
     public function count(): int
     {
-        if ($this->source instanceof Closure) {
-            return $this->getIterator() |> iterator_count(...);
+        $items = $this->getItems();
+
+        if (is_array($items)) {
+            return count($items);
         }
 
-        return count($this->source);
+        return iterator_count($items);
     }
 
     /**
@@ -512,11 +514,13 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function first(): mixed
     {
-        if (is_array($this->source)) {
-            return array_first($this->source);
+        $items = $this->getItems();
+
+        if (is_array($items)) {
+            return array_first($items);
         }
 
-        foreach ($this as $item) {
+        foreach ($items as $item) {
             return $item;
         }
 
@@ -654,13 +658,15 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function indexOf(mixed $value): int|string|null
     {
-        if (is_array($this->source)) {
-            $key = array_search($value, $this->source, true);
+        $items = $this->getItems();
+
+        if (is_array($items)) {
+            $key = array_search($value, $items, true);
 
             return $key === false ? null : $key;
         }
 
-        foreach ($this as $key => $item) {
+        foreach ($items as $key => $item) {
             if ($item === $value) {
                 return $key;
             }
@@ -676,11 +682,13 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function isEmpty(): bool
     {
-        if (is_array($this->source)) {
-            return $this->source === [];
+        $items = $this->getItems();
+
+        if (is_array($items)) {
+            return $items === [];
         }
 
-        foreach ($this as $_) {
+        foreach ($items as $_) {
             return false;
         }
 
@@ -1379,11 +1387,13 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function toArray(): array
     {
-        if (!($this->source instanceof Closure)) {
-            return $this->source;
+        $items = $this->getItems();
+
+        if (is_array($items)) {
+            return $items;
         }
 
-        return $this->getIterator() |> iterator_to_array(...);
+        return iterator_to_array($items);
     }
 
     /**
@@ -1403,11 +1413,13 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function toList(): array
     {
-        if (is_array($this->source)) {
-            return array_values($this->source);
+        $items = $this->getItems();
+
+        if (is_array($items)) {
+            return array_values($items);
         }
 
-        return $this->getIterator() |> iterator_to_array(?, false);
+        return iterator_to_array($items, false);
     }
 
     /**

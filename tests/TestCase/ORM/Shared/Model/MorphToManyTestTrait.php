@@ -47,9 +47,15 @@ trait MorphToManyTestTrait
                 $inserts
             );
 
-            foreach ($item->get('tags') as $tag) {
+            $tags = $item->get('tags');
+
+            foreach ($tags as $tag) {
                 $link = $tag->get('_joinData');
-                $stored = $Taggings->get($link->get('id'));
+                $stored = $link->get('id') |> $Taggings->get(...);
+
+                $this->assertNotNull(
+                    $stored
+                );
 
                 $this->assertSame(
                     $item->id,
@@ -74,7 +80,9 @@ trait MorphToManyTestTrait
             $Taggings->find()->count()
         );
 
-        foreach ($item->get('tags') as $tag) {
+        $tags = $item->get('tags');
+
+        foreach ($tags as $tag) {
             $this->assertNull(
                 $tag->get('_joinData')
             );

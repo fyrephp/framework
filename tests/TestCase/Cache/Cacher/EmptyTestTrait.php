@@ -20,7 +20,7 @@ trait EmptyTestTrait
         );
 
         $this->assertFalse(
-            $this->cacher->has('test')
+            $this->cacher->has('test1')
         );
 
         $this->assertFalse(

@@ -9,7 +9,6 @@ use Fyre\Core\Traits\DebugTrait;
 use stdClass;
 
 use function array_key_exists;
-use function array_map;
 use function array_unique;
 use function array_values;
 use function bin2hex;
@@ -181,12 +180,17 @@ class TaggedCacher
      */
     protected function currentTagVersions(): array
     {
-        $keys = array_map(static::tagKey(...), $this->tags);
+        $keys = [];
+
+        foreach ($this->tags as $tag) {
+            $keys[$tag] = static::tagKey($tag);
+        }
+
         $values = $this->cacher->getMultiple($keys, '0') |> iterator_to_array(...);
         $versions = [];
 
-        foreach ($this->tags as $i => $tag) {
-            $versions[$tag] = (string) $values[$keys[$i]];
+        foreach ($keys as $tag => $key) {
+            $versions[$tag] = (string) $values[$key];
         }
 
         return $versions;

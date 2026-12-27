@@ -25,6 +25,8 @@ use WeakMap;
 use function array_all;
 use function array_any;
 use function array_column;
+use function array_diff_key;
+use function array_filter;
 use function array_find_key;
 use function array_key_exists;
 use function array_key_last;
@@ -38,7 +40,6 @@ use function array_slice;
 use function array_values;
 use function assert;
 use function class_exists;
-use function count;
 use function explode;
 use function get_debug_type;
 use function implode;
@@ -53,6 +54,8 @@ use function is_string;
 use function method_exists;
 use function sprintf;
 use function str_contains;
+
+use const ARRAY_FILTER_USE_KEY;
 
 /**
  * Provides a dependency injection container.
@@ -609,9 +612,6 @@ class Container implements ContainerInterface
     /**
      * Resolves dependencies for a function or method.
      *
-     * Named and positional arguments take precedence over contextual attributes. Unmatched named
-     * arguments are matched by type in provided order before autowiring. Any remaining arguments are appended positionally.
-     *
      * @param ReflectionFunctionAbstract $reflection The function or method.
      * @param array<mixed> $arguments The provided arguments.
      * @return mixed[] The resolved dependencies (in invocation order).
@@ -650,10 +650,10 @@ class Container implements ContainerInterface
             $directKeys = array_keys($parameters);
         }
 
-        $dependencies = [];
-
         if (isset($directKeys) && $directKeys === array_keys($arguments)) {
             // Copy by value as in the full resolver. array_values() would preserve references.
+            $dependencies = [];
+
             foreach ($arguments as $argument) {
                 $dependencies[] = $argument;
             }
@@ -663,6 +663,29 @@ class Container implements ContainerInterface
 
         $parameters ??= $reflection->getParameters() |> array_column(?, null, 'name');
 
+        if (isset($closure) && !isset($directKeys) && array_diff_key($parameters, $arguments) === []) {
+            // Reflection parameters retain the closure. Only cache the argument order.
+            $named = array_filter($arguments, is_string(...), ARRAY_FILTER_USE_KEY);
+            $this->closureArgumentKeys[$closure] = array_keys($parameters + $named);
+        }
+
+        return $this->resolveParameters($parameters, $arguments);
+    }
+
+    /**
+     * Resolves parameters in declaration order.
+     *
+     * Named and positional arguments take precedence over contextual attributes. Unmatched
+     * arguments are matched by type before autowiring, with any remaining values appended.
+     *
+     * @param array<string, ReflectionParameter> $parameters The parameters indexed by name.
+     * @param array<mixed> $arguments The provided arguments.
+     * @return mixed[] The resolved arguments.
+     *
+     * @throws ContainerException If a dependency cannot be resolved.
+     */
+    protected function resolveParameters(array $parameters, array $arguments): array
+    {
         $positionalArguments = [];
         $unmatchedArguments = [];
 
@@ -671,22 +694,14 @@ class Container implements ContainerInterface
                 $positionalArguments[] = $argument;
             } else if (!isset($parameters[$key])) {
                 $unmatchedArguments[$key] = $argument;
-            } else {
-                continue;
             }
-
-            unset($arguments[$key]);
         }
 
-        if (isset($closure) && count($parameters) === count($arguments)) {
-            // Reflection parameters retain the closure. Only cache the argument order.
-            $this->closureArgumentKeys[$closure] ??= array_keys($parameters + $unmatchedArguments);
-        }
+        $dependencies = [];
 
         foreach ($parameters as $paramName => $parameter) {
             if (array_key_exists($paramName, $arguments)) {
                 $dependencies[] = $arguments[$paramName];
-                unset($arguments[$paramName]);
 
                 continue;
             }
@@ -773,9 +788,7 @@ class Container implements ContainerInterface
             }
         }
 
-        $arguments = array_merge($positionalArguments, array_values($unmatchedArguments));
-
-        return array_merge($dependencies, $arguments);
+        return array_merge($dependencies, $positionalArguments, array_values($unmatchedArguments));
     }
 
     /**

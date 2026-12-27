@@ -1266,18 +1266,7 @@ abstract class QueryGenerator
 
         $quotedKeys = [];
         foreach ($keys as $key) {
-            $quotedKeys[] = new IdentifierExpression($key) |> $this->parseExpression(?, $binder, false);
-        }
-
-        $allValues = [];
-        foreach ($data as $i => $values) {
-            $keyValues = [];
-
-            foreach ($keys as $key) {
-                $keyValues[] = $values[$key] ?? null;
-            }
-
-            $allValues[$i] = $keyValues;
+            $quotedKeys[$key] = new IdentifierExpression($key) |> $this->parseExpression(?, $binder, false);
         }
 
         $updateData = [];
@@ -1289,7 +1278,7 @@ abstract class QueryGenerator
             // PostgreSQL needs a typed CASE branch when every result is a placeholder.
             $useElse = $binder !== null;
 
-            foreach ($data as $i => $values) {
+            foreach ($data as $values) {
                 if (!array_key_exists($column, $values)) {
                     $useElse = true;
 
@@ -1297,11 +1286,13 @@ abstract class QueryGenerator
                 }
 
                 $conditions = [];
-                foreach ($quotedKeys as $index => $key) {
-                    $value = $allValues[$i][$index];
+
+                foreach ($quotedKeys as $key => $quotedKey) {
+                    $value = $values[$key] ?? null;
+
                     $conditions[] = $value === null ?
-                        $key.' IS NULL' :
-                        $key.' = '.$this->parseExpression($value, $binder);
+                        $quotedKey.' IS NULL' :
+                        $quotedKey.' = '.$this->parseExpression($value, $binder);
                 }
 
                 $sql .= ' WHEN '.implode(' AND ', $conditions).' THEN ';
@@ -1323,6 +1314,17 @@ abstract class QueryGenerator
         $query .= $this->buildTables($tables);
         $query .= ' SET ';
         $query .= implode(', ', $updateData);
+
+        $allValues = [];
+        foreach ($data as $values) {
+            $keyValues = [];
+
+            foreach ($keys as $key) {
+                $keyValues[] = $values[$key] ?? null;
+            }
+
+            $allValues[] = $keyValues;
+        }
 
         $conditions = static::normalizeConditions($keys, $allValues);
         $query .= $this->buildWhere($conditions, $binder);

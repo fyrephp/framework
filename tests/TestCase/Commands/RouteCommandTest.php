@@ -17,6 +17,7 @@ use Override;
 use PHPUnit\Framework\TestCase;
 use Tests\Mock\Controllers\HomeController;
 
+use function preg_replace;
 use function rewind;
 use function stream_get_contents;
 
@@ -48,17 +49,15 @@ final class RouteCommandTest extends TestCase
         );
 
         rewind($this->output);
-        $output = stream_get_contents($this->output);
 
-        $this->assertIsString($output);
-
-        $this->assertStringContainsString('/api/items/{id}', $output);
-        $this->assertStringContainsString('api.show', $output);
-        $this->assertStringContainsString('HomeController::show', $output);
-        $this->assertStringContainsString('auth, bindings', $output);
-
-        $this->assertStringContainsString('Signed', $output);
-        $this->assertStringContainsString('Yes', $output);
+        $this->assertSame(
+            '+---------+-----------------+----------+---------------------------------------------+----------------+--------+'.PHP_EOL.
+            '| Methods | Path            | Alias    | Destination                                 | Middleware     | Signed |'.PHP_EOL.
+            '+---------+-----------------+----------+---------------------------------------------+----------------+--------+'.PHP_EOL.
+            '| GET     | /api/items/{id} | api.show | Tests\Mock\Controllers\HomeController::show | auth, bindings | Yes    |'.PHP_EOL.
+            '+---------+-----------------+----------+---------------------------------------------+----------------+--------+'.PHP_EOL,
+            stream_get_contents($this->output)
+        );
     }
 
     public function testListDiscoveredRoutes(): void
@@ -75,9 +74,17 @@ final class RouteCommandTest extends TestCase
 
         $this->assertIsString($output);
 
-        $this->assertStringContainsString('comments.get', $output);
-        $this->assertStringContainsString('comments.delete', $output);
-        $this->assertStringContainsString('DELETE', $output);
+        $output = preg_replace('/ +/', ' ', $output) ?? '';
+
+        $this->assertStringContainsString(
+            '| GET | /comments/get/{comment} | comments.get | Tests\Mock\Controllers\Locate\CommentsController::get | - | No |',
+            $output
+        );
+
+        $this->assertStringContainsString(
+            '| DELETE | /comments/delete/{comment} | comments.delete | Tests\Mock\Controllers\Locate\CommentsController::delete | - | No |',
+            $output
+        );
     }
 
     public function testListEmpty(): void
@@ -105,16 +112,14 @@ final class RouteCommandTest extends TestCase
         );
 
         rewind($this->output);
-        $output = stream_get_contents($this->output);
 
-        $this->assertIsString($output);
-
-        $this->assertStringContainsString('/legacy', $output);
-        $this->assertStringContainsString('Redirect to /new', $output);
-
-        $this->assertStringContainsString(
-            'CONNECT|DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT|TRACE',
-            $output
+        $this->assertSame(
+            '+------------------------------------------------------+---------+-------+------------------+------------+--------+'.PHP_EOL.
+            '| Methods                                              | Path    | Alias | Destination      | Middleware | Signed |'.PHP_EOL.
+            '+------------------------------------------------------+---------+-------+------------------+------------+--------+'.PHP_EOL.
+            '| CONNECT|DELETE|GET|HEAD|OPTIONS|PATCH|POST|PUT|TRACE | /legacy | -     | Redirect to /new | -          | No     |'.PHP_EOL.
+            '+------------------------------------------------------+---------+-------+------------------+------------+--------+'.PHP_EOL,
+            stream_get_contents($this->output)
         );
     }
 
@@ -128,13 +133,15 @@ final class RouteCommandTest extends TestCase
         );
 
         rewind($this->output);
-        $output = stream_get_contents($this->output);
 
-        $this->assertIsString($output);
-
-        $this->assertStringContainsString('comments.get', $output);
-        $this->assertStringContainsString('CommentsController::get', $output);
-        $this->assertStringNotContainsString('comments.delete', $output);
+        $this->assertSame(
+            '+---------+-------------------------+--------------+-------------------------------------------------------+------------+--------+'.PHP_EOL.
+            '| Methods | Path                    | Alias        | Destination                                           | Middleware | Signed |'.PHP_EOL.
+            '+---------+-------------------------+--------------+-------------------------------------------------------+------------+--------+'.PHP_EOL.
+            '| GET     | /comments/get/{comment} | comments.get | Tests\Mock\Controllers\Locate\CommentsController::get | -          | No     |'.PHP_EOL.
+            '+---------+-------------------------+--------------+-------------------------------------------------------+------------+--------+'.PHP_EOL,
+            stream_get_contents($this->output)
+        );
     }
 
     public function testMatchDoesNotDispatch(): void
@@ -156,14 +163,15 @@ final class RouteCommandTest extends TestCase
         );
 
         rewind($this->output);
-        $output = stream_get_contents($this->output);
 
-        $this->assertIsString($output);
-
-        $this->assertStringContainsString('items.show', $output);
-        $this->assertStringContainsString('Closure', $output);
-        $this->assertStringContainsString('unregistered', $output);
-        $this->assertStringContainsString('Yes', $output);
+        $this->assertSame(
+            '+---------+-------------+------------+-------------+--------------+--------+'.PHP_EOL.
+            '| Methods | Path        | Alias      | Destination | Middleware   | Signed |'.PHP_EOL.
+            '+---------+-------------+------------+-------------+--------------+--------+'.PHP_EOL.
+            '| GET     | /items/{id} | items.show | Closure     | unregistered | Yes    |'.PHP_EOL.
+            '+---------+-------------+------------+-------------+--------------+--------+'.PHP_EOL,
+            stream_get_contents($this->output)
+        );
     }
 
     public function testMatchMethodNotAllowed(): void

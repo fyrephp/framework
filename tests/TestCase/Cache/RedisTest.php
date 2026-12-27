@@ -8,9 +8,6 @@ use Fyre\Cache\CacheManager;
 use Fyre\Cache\Cacher;
 use Fyre\Cache\Exceptions\CacheException;
 use Fyre\Cache\Handlers\Redis\RedisCacher;
-use Fyre\Commands\CacheClearCommand;
-use Fyre\Console\Command;
-use Fyre\Console\Console;
 use Fyre\Core\Container;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -58,33 +55,8 @@ final class RedisTest extends TestCase
         ];
     }
 
-    public function testClearCommandFlushesDatabase(): void
-    {
-        $this->cacheManager->setConfig('default', [
-            ...$this->cacher->getConfig(),
-            'prefix' => '',
-            'flushDatabase' => true,
-        ]);
-
-        $this->cacher->set('test', 'value');
-
-        $io = $this->createMock(Console::class);
-        $io->expects($this->never())->method('confirm');
-
-        $command = new CacheClearCommand($io, $this->cacheManager);
-
-        $this->assertSame(
-            Command::CODE_SUCCESS,
-            $command->run()
-        );
-
-        $this->assertFalse(
-            $this->cacher->has('test')
-        );
-    }
-
     #[DataProvider('clearPrefixProvider')]
-    public function testClearCommandTreatsPrefixLiterally(string $prefix): void
+    public function testClearTreatsPrefixLiterally(string $prefix): void
     {
         $this->cacheManager->setConfig('other', [
             ...$this->cacher->getConfig(),
@@ -96,14 +68,8 @@ final class RedisTest extends TestCase
         $other->set('test', 'remove');
         $this->cacher->set('test', 'keep');
 
-        $io = $this->createMock(Console::class);
-        $io->expects($this->never())->method('confirm');
-
-        $command = new CacheClearCommand($io, $this->cacheManager);
-
-        $this->assertSame(
-            Command::CODE_SUCCESS,
-            $command->run('other')
+        $this->assertTrue(
+            $other->clear()
         );
 
         $this->assertFalse(
@@ -127,7 +93,15 @@ final class RedisTest extends TestCase
             'flushDatabase' => true,
         ]);
 
-        $this->assertTrue($cache->clear());
+        $this->cacher->set('test', 'value');
+
+        $this->assertTrue(
+            $cache->clear()
+        );
+
+        $this->assertFalse(
+            $this->cacher->has('test')
+        );
     }
 
     public function testClearWithoutPrefixRequiresBooleanOptIn(): void

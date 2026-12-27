@@ -7,9 +7,6 @@ use Fyre\Cache\CacheManager;
 use Fyre\Cache\Cacher;
 use Fyre\Cache\Exceptions\CacheException;
 use Fyre\Cache\Handlers\Memcached\MemcachedCacher;
-use Fyre\Commands\CacheClearCommand;
-use Fyre\Console\Command;
-use Fyre\Console\Console;
 use Fyre\Core\Container;
 use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -57,56 +54,6 @@ final class MemcachedTest extends TestCase
             'zero prefix with flush enabled' => [['prefix' => '0', 'flushServer' => true]],
             'non-boolean flush option' => [['flushServer' => 'false']],
         ];
-    }
-
-    public function testClearCommandFlushesServer(): void
-    {
-        $this->cacheManager->setConfig('default', $this->cacher->getConfig());
-
-        $this->cacher->set('test', 'remove');
-
-        $io = $this->createMock(Console::class);
-        $io->expects($this->never())->method('confirm');
-
-        $command = new CacheClearCommand($io, $this->cacheManager);
-
-        $this->assertSame(
-            Command::CODE_SUCCESS,
-            $command->run()
-        );
-
-        $this->assertFalse(
-            $this->cacher->has('test')
-        );
-    }
-
-    public function testClearCommandRespectsRestrictions(): void
-    {
-        $this->cacheManager->setConfig('default', [
-            ...$this->cacher->getConfig(),
-            'flushServer' => false,
-        ]);
-
-        $this->cacher->set('test', 'keep');
-
-        $io = $this->createMock(Console::class);
-        $io->expects($this->never())->method('confirm');
-
-        $io->expects($this->once())
-            ->method('error')
-            ->with('Memcached cache clear requires an empty prefix and flushServer enabled.');
-
-        $command = new CacheClearCommand($io, $this->cacheManager);
-
-        $this->assertSame(
-            Command::CODE_ERROR,
-            $command->run()
-        );
-
-        $this->assertSame(
-            'keep',
-            $this->cacher->get('test')
-        );
     }
 
     /**

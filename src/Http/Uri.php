@@ -140,7 +140,7 @@ class Uri implements Stringable, UriInterface
     {
         $this->uri = new Rfc3986Uri($uri);
 
-        static::validatePort($this->uri->getPort());
+        $this->uri->getPort() |> static::validatePort(...);
     }
 
     /**
@@ -330,7 +330,7 @@ class Uri implements Stringable, UriInterface
         $temp = clone $this;
 
         $temp->uri = $temp->uri->resolve($uri);
-        static::validatePort($temp->uri->getPort());
+        $temp->uri->getPort() |> static::validatePort(...);
 
         $temp->queryParams = null;
         $temp->segments = null;

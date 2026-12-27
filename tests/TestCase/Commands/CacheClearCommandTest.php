@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tests\TestCase\Commands;
 
 use Fyre\Cache\CacheManager;
+use Fyre\Cache\Exceptions\CacheException;
 use Fyre\Cache\Handlers\Array\ArrayCacher;
 use Fyre\Console\Command;
 use Fyre\Console\CommandRunner;
@@ -47,6 +48,13 @@ final class CacheClearCommandTest extends TestCase
             $this->commandRunner->run('cache:clear', ['config' => 'other'])
         );
 
+        rewind($this->output);
+
+        $this->assertSame(
+            "\033[0;32mCache entries cleared.\033[0m".PHP_EOL,
+            stream_get_contents($this->output)
+        );
+
         $this->assertSame(
             'keep',
             $default->get('key')
@@ -79,6 +87,33 @@ final class CacheClearCommandTest extends TestCase
 
         $this->assertFalse(
             $manager->isEnabled()
+        );
+    }
+
+    public function testClearException(): void
+    {
+        $handler = $this->createMock(ArrayCacher::class);
+        $handler->expects($this->once())
+            ->method('clear')
+            ->willThrowException(new CacheException('Clearing is restricted.'));
+
+        $manager = $this->createStub(CacheManager::class);
+        $manager->method('hasConfig')->willReturn(true);
+        $manager->method('isEnabled')->willReturn(true);
+        $manager->method('use')->willReturn($handler);
+
+        $this->container->instance(CacheManager::class, $manager);
+
+        $this->assertSame(
+            Command::CODE_ERROR,
+            $this->commandRunner->run('cache:clear')
+        );
+
+        rewind($this->error);
+
+        $this->assertSame(
+            "\033[0;31mClearing is restricted.\033[0m".PHP_EOL,
+            stream_get_contents($this->error)
         );
     }
 

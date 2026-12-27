@@ -97,9 +97,10 @@ abstract class Negotiate
         }
 
         $accepted = static::parseHeader($accepted);
+        $supported = array_unique($supported);
         $values = [];
 
-        foreach (array_unique($supported) as $value) {
+        foreach ($supported as $value) {
             array_push($values, ...static::parseHeader($value));
         }
 
