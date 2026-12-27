@@ -28,27 +28,21 @@ use Throwable;
 
 use function array_filter;
 use function array_is_list;
-use function array_key_exists;
-use function array_key_first;
 use function array_map;
 use function array_replace_recursive;
 use function array_reverse;
 use function explode;
-use function filter_var;
 use function implode;
 use function is_bool;
 use function is_int;
 use function is_resource;
 use function min;
 use function preg_match;
-use function preg_replace_callback;
 use function sprintf;
 use function str_contains;
 use function str_replace;
 use function trim;
 use function usort;
-
-use const FILTER_VALIDATE_FLOAT;
 
 /**
  * Provides a base database connection wrapper around PDO.
@@ -386,11 +380,12 @@ abstract class Connection
                     throw new MissingConnectionException();
                 }
 
-                $this->dispatchEvent('Db.query', ['sql' => $sql, 'params' => $params]);
+                $context = ['sql' => $sql, 'params' => $params];
+                $this->dispatchEvent('Db.query', $context);
 
                 if ($this->logQueries) {
-                    $message = $this->formatQueryForLog($sql, $params);
-                    $this->logManager->handle('debug', $message, scope: 'queries');
+                    $message = $params === [] ? '{sql}' : '{sql} | {params}';
+                    $this->logManager->handle('debug', $message, $context, scope: 'queries');
                 }
 
                 return $this->pdo->prepare($sql) ?: throw new DbException('Failed to prepare the statement.');
@@ -672,10 +667,11 @@ abstract class Connection
                     throw new MissingConnectionException();
                 }
 
-                $this->dispatchEvent('Db.query', ['sql' => $sql]);
+                $context = ['sql' => $sql];
+                $this->dispatchEvent('Db.query', $context);
 
                 if ($this->logQueries) {
-                    $this->logManager->handle('debug', $sql, scope: 'queries');
+                    $this->logManager->handle('debug', '{sql}', $context, scope: 'queries');
                 }
 
                 return $this->pdo->query($sql) ?: throw new DbException('Failed to execute the query.');
@@ -871,54 +867,6 @@ abstract class Connection
         }
 
         return (string) $this->version;
-    }
-
-    /**
-     * Substitutes bound values for logging without reprocessing inserted text.
-     *
-     * @param string $sql The SQL query.
-     * @param array<int|string, mixed> $params The bound parameters.
-     * @return string The formatted query.
-     */
-    protected function formatQueryForLog(string $sql, array $params): string
-    {
-        if ($params === []) {
-            return $sql;
-        }
-
-        $pattern = match (true) {
-            array_is_list($params) => '/\?/',
-            is_int(array_key_first($params)) => '/\?(\d+)/',
-            default => '/(?<!:):(\w+)/',
-        };
-
-        $index = 0;
-
-        return preg_replace_callback($pattern, function(array $match) use ($params, &$index): string {
-            $key = $match[1] ?? $index++;
-
-            if (!array_key_exists($key, $params)) {
-                return $match[0];
-            }
-
-            $value = $params[$key];
-
-            if ($value === null) {
-                return 'NULL';
-            }
-
-            if (is_bool($value)) {
-                return $value ? 'TRUE' : 'FALSE';
-            }
-
-            $value = (string) $value;
-
-            if (filter_var($value, FILTER_VALIDATE_FLOAT) !== false) {
-                return $value;
-            }
-
-            return $this->quote($value);
-        }, $sql) ?? $sql;
     }
 
     /**

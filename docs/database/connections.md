@@ -45,8 +45,6 @@ These options apply to every handler:
 | `className` | `class-string<Fyre\DB\Connection>` | none | connection class to build |
 | `log` | `bool` | `false` | log queries at `debug` level with the `queries` scope |
 
-When query logging is enabled, configure a logger that accepts the `debug` level and `queries` scope; see [Logging](../logging/index.md).
-
 Other options depend on the selected handler.
 
 ### Example configuration
@@ -72,7 +70,7 @@ return [
 ];
 ```
 
-Example: enabling query logging for a connection
+To enable query logging, set `log` to `true` and configure a [logger](../logging/index.md) that accepts the `debug` level and `queries` scope. Bound values can include sensitive data, so enable logging only where it is safe to record them.
 
 ```php
 use Fyre\DB\Handlers\Mysql\MysqlConnection;
@@ -99,6 +97,14 @@ return [
     ],
 ];
 ```
+
+The built-in loggers preserve SQL placeholders and append bound parameters as JSON. Queries without parameters log only the SQL.
+
+```text
+[DEBUG] SELECT * FROM users WHERE id = :id | {"id":42}
+```
+
+If a parameter such as a stream cannot be encoded as JSON, the logger writes `[unhandled type array]` in place of the parameter list.
 
 ## Built-in connection handlers
 

@@ -205,10 +205,10 @@ final class ConnectionTest extends TestCase
             $this->db->disableQueryLogging()
         );
 
-        $sql = 'SELECT "test"."id", "test"."name" FROM "test" WHERE "test"."name" = \'test\'';
+        $expected = 'SELECT "test"."id", "test"."name" FROM "test" WHERE "test"."name" = :p0 | {"p0":"test"}';
 
         $this->assertMatchesRegularExpression(
-            '/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[DEBUG\] '.preg_quote($sql, '/').'\R\z/',
+            '/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[DEBUG\] '.preg_quote($expected, '/').'\R\z/',
             file_get_contents('log/queries-cli.log') ?: ''
         );
     }

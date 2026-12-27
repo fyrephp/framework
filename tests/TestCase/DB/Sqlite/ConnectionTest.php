@@ -31,17 +31,22 @@ final class ConnectionTest extends TestCase
             'named' => [
                 'SELECT :p1, :p10, :p1',
                 ['p1' => 'literal :p10', 'p10' => '$1'],
-                "SELECT 'literal :p10', '$1', 'literal :p10'",
+                'SELECT :p1, :p10, :p1 | {"p1":"literal :p10","p10":"$1"}',
             ],
             'numbered' => [
                 'SELECT ?10, ?1, ?10',
                 [1 => 'literal ?10', 10 => '$1'],
-                "SELECT '$1', 'literal ?10', '$1'",
+                'SELECT ?10, ?1, ?10 | {"1":"literal ?10","10":"$1"}',
             ],
             'positional' => [
-                'SELECT ?, ?, ?',
-                ['literal ?', '$1', null],
-                "SELECT 'literal ?', '$1', NULL",
+                "SELECT '?', ?, ?, ?",
+                ['{get_vars}', '001', null],
+                'SELECT \'?\', ?, ?, ? | ["{get_vars}","001",null]',
+            ],
+            'unbound' => [
+                'SELECT 1',
+                [],
+                'SELECT 1',
             ],
         ];
     }
@@ -197,10 +202,10 @@ final class ConnectionTest extends TestCase
             $this->db->disableQueryLogging()
         );
 
-        $sql = 'SELECT "test"."id", "test"."name" FROM "test" WHERE "test"."name" = \'test\'';
+        $expected = 'SELECT "test"."id", "test"."name" FROM "test" WHERE "test"."name" = ?1 | {"1":"test"}';
 
         $this->assertMatchesRegularExpression(
-            '/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[DEBUG\] '.preg_quote($sql, '/').'\R\z/',
+            '/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[DEBUG\] '.preg_quote($expected, '/').'\R\z/',
             file_get_contents('log/queries-cli.log') ?: ''
         );
     }
@@ -212,7 +217,9 @@ final class ConnectionTest extends TestCase
     public function testQueryLoggingParameters(string $sql, array $params, string $expected): void
     {
         $this->db->enableQueryLogging();
+
         $this->db->execute($sql, $params);
+
         $this->db->disableQueryLogging();
 
         $this->assertMatchesRegularExpression(
@@ -223,14 +230,16 @@ final class ConnectionTest extends TestCase
 
     public function testRawQueryLogging(): void
     {
+        $sql = "SELECT '{get_vars}'";
+
         $this->db->enableQueryLogging();
 
-        $this->db->rawQuery('SELECT 1');
+        $this->db->rawQuery($sql);
 
         $this->db->disableQueryLogging();
 
         $this->assertMatchesRegularExpression(
-            '/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[DEBUG\] SELECT 1\R\z/',
+            '/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[DEBUG\] '.preg_quote($sql, '/').'\R\z/',
             file_get_contents('log/queries-cli.log') ?: ''
         );
     }
@@ -310,6 +319,7 @@ final class ConnectionTest extends TestCase
             $binder->bindings()
         )->first();
 
+        $this->assertIsArray($row);
         $this->assertArraysAreIdentical(
             [
                 'code' => '007',
