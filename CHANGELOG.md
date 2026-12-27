@@ -45,6 +45,7 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 
 - [SQLite queries](docs/database/queries.md#binding-and-expressions) now use numbered placeholders and one-based binding keys by default. Pass a `ValueBinder` to `sql()` if you need named placeholders.
 - [`RuleSet::isUnique()`](docs/orm/rulesets.md#rulesetisunique) skips the lookup on updates when none of the checked fields changed. Rules with a query callback still check unchanged fields.
+- [`RuleSet::existsIn()`](docs/orm/rulesets.md#rulesetexistsin) uses the binding key when checking a `belongsTo` relationship's foreign key fields in their configured order. Explicit `targetFields` still take precedence.
 - [Query logs](docs/database/connections.md#example-configuration) preserve SQL placeholders and pass `sql` and `params` separately in the logger context. Update log parsers that expect interpolated SQL.
 
 ### Fixed
@@ -57,6 +58,7 @@ This file records user-visible changes to FyreFramework. Internal refactors, tes
 - Preserve the query string `0` and use `/` for empty paths when generating request targets.
 - Include direct relationship tables in fixture setup and cleanup when `$associated` is explicitly set to `null`.
 - Reject invalid local paths in file cache, logging and session configuration.
+- Return `false` from `FileCacher::clear()` when a matching file cannot be removed.
 - Avoid reporting a directory creation failure when another process creates the directory first.
 - Throw `RuntimeException` when validating uploads without the Fileinfo extension.
 - Treat file and Redis cache prefixes literally when clearing entries, including `0` and Redis wildcard characters. Require `flushDatabase` to be boolean `true` for an unprefixed Redis flush.

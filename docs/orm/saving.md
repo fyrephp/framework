@@ -171,7 +171,7 @@ MySQL, MariaDB and PostgreSQL can insert each group in one statement. On SQLite,
 
 - **Inserts** can share a statement when every primary key value is supplied, including application-generated UUIDs.
 - **Auto-increment IDs** can also be batched when each row supplies a distinct, non-null value for a stable unique index. The index can combine integer and variable-length text columns. For example, a unique index on `slug` lets the ORM match each generated ID to its post. Without a suitable index, the ORM inserts rows individually.
-- **Updates** can share a statement when they change the same columns on distinct primary keys. Composite keys are supported. A uniqueness rule that requires ordered validation also keeps the writes individual.
+- **Updates** can share a statement when they change the same columns on distinct integer primary keys, including composite keys. Every key column and supplied value must be an integer. Otherwise the ORM updates rows individually because the database may treat different values as equal. A uniqueness rule that requires ordered validation also keeps the writes individual.
 - **Grouping** applies to consecutive rows. A different set of columns, a repeated key or a switch between inserting and updating starts a new statement. Omitted columns keep their database defaults. The ORM can split statements further to stay within parameter limits.
 
 If you override `updateAll()` or `updateQuery()`, the ORM calls your implementation for each updated entity, even when the rows could otherwise share a statement.

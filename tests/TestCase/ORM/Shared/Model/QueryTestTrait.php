@@ -2064,6 +2064,27 @@ trait QueryTestTrait
         );
     }
 
+    public function testSaveManyBatchStringKeys(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $Items->insertQuery()
+            ->values([['id' => 1, 'name' => 'Existing']])
+            ->execute();
+
+        $items = $Items->newEntities([
+            ['id' => '01', 'name' => 'First'],
+            ['id' => 1, 'name' => 'Last'],
+        ], parse: false, new: false);
+
+        $Items->saveManyOrFail($items, batchSize: 2);
+
+        $this->assertSame(
+            'Last',
+            $Items->get(1)?->name
+        );
+    }
+
     public function testSaveManyBatchUpdateColumns(): void
     {
         $Posts = $this->modelRegistry->use('Posts');

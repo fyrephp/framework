@@ -10,6 +10,7 @@ use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Model;
 use Fyre\ORM\Queries\SelectQuery;
 use Fyre\ORM\Relationship;
+use Fyre\ORM\Relationships\BelongsTo;
 use Fyre\ORM\Relationships\MorphTo;
 use Override;
 
@@ -183,9 +184,17 @@ class ExistsIn implements BatchRuleInterface
     protected function lookup(Relationship $relationship): CandidateQuery
     {
         $target = $relationship->getTarget();
-        $fields = $this->targetFields ?? $target->getPrimaryKey();
+        $fields = $this->targetFields;
 
-        return new CandidateQuery($target, $fields);
+        if (
+            $fields === null &&
+            $relationship instanceof BelongsTo &&
+            $this->fields === (array) $relationship->getForeignKey()
+        ) {
+            $fields = (array) $relationship->getBindingKey();
+        }
+
+        return new CandidateQuery($target, $fields ?? $target->getPrimaryKey());
     }
 
     /**

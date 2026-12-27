@@ -167,7 +167,7 @@ Call `$cache->clear()` on the handler to delete entries and keep its configurati
 
 The command runs without prompting. Check the handler settings first, especially when applications share storage.
 
-- File caches remove files with the configured prefix. An empty prefix removes all files in the cache directory.
+- File caches remove files with the configured prefix. An empty prefix removes all files in the cache directory. If a file cannot be removed, the handler continues clearing the remaining files and returns `false`. The command reports failure.
 - Redis treats the prefix literally, including characters such as `*`. An empty prefix requires `flushDatabase` set to `true` and clears the entire selected database.
 - Memcached requires an empty prefix and `flushServer` set to `true`. The flush affects the entire server.
 - Array caches live in the current process. A console command cannot clear entries held by another process.

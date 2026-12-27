@@ -159,6 +159,40 @@ trait RulesTestTrait
         );
     }
 
+    public function testExistsInBatchBindingKey(): void
+    {
+        $Orders = $this->modelRegistry->use('Orders');
+        $OrderItems = $this->modelRegistry->use('OrderItems');
+
+        $Orders->insertQuery()
+            ->values([['tenant_id' => 1, 'id' => 42]])
+            ->execute();
+
+        $OrderItems->Orders
+            ->setForeignKey(['order_id', 'tenant_id'])
+            ->setBindingKey(['id', 'tenant_id']);
+
+        $OrderItems->getRules()
+            ->add(RuleSet::existsIn(['order_id', 'tenant_id'], 'Orders'));
+
+        $items = $OrderItems->newEntities([
+            ['order_id' => 42, 'tenant_id' => 1],
+            ['order_id' => 1, 'tenant_id' => 42],
+        ]);
+
+        $this->assertFalse(
+            $OrderItems->saveMany($items, batchSize: 2)
+        );
+
+        $this->assertEmpty(
+            $items[0]->getErrors()
+        );
+
+        $this->assertNotEmpty(
+            $items[1]->getError('order_id')
+        );
+    }
+
     public function testExistsInBatchCallback(): void
     {
         $Users = $this->modelRegistry->use('Users');
@@ -505,6 +539,29 @@ trait RulesTestTrait
         $this->assertSame(
             0,
             $Posts->find()->count()
+        );
+    }
+
+    public function testExistsInBindingKey(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Users->insertQuery()
+            ->values([['name' => 'Alice']])
+            ->execute();
+
+        $Posts->Users
+            ->setForeignKey('title')
+            ->setBindingKey('name');
+
+        $Posts->getRules()
+            ->add(RuleSet::existsIn(['title'], 'Users'));
+
+        $post = $Posts->newEntity(['title' => 'Alice']);
+
+        $this->assertTrue(
+            $Posts->save($post)
         );
     }
 

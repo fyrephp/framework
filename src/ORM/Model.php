@@ -51,6 +51,7 @@ use function array_any;
 use function array_chunk;
 use function array_column;
 use function array_diff_assoc;
+use function array_diff_key;
 use function array_filter;
 use function array_find;
 use function array_first;
@@ -2716,14 +2717,17 @@ class Model implements EventListenerInterface
             }
 
             $data = $this->getSchema()->columnNames()
-                |> $entity->extractDirty(...)
-                |> $this->toDatabaseSchema(...);
+                |> $entity->extractDirty(...);
+
+            if ($key !== null) {
+                $data = array_diff_key($data, $key);
+            }
 
             if ($key === null || $data !== []) {
                 $records[] = [
                     'entity' => $entity,
                     'key' => $key,
-                    'data' => $data,
+                    'data' => $this->toDatabaseSchema($data),
                 ];
             }
         }
@@ -3075,6 +3079,12 @@ class Model implements EventListenerInterface
         $generator = $this->getConnection()->generator();
         $primaryKeys = $this->getPrimaryKey() |> array_flip(...);
 
+        // A CASE update uses the first matching key, even if PHP considers the keys distinct.
+        $updateKeys = array_column($records, 'key') |> array_filter(...);
+        $batchUpdates = $this->batchUpdates &&
+            count($updateKeys) > 1 &&
+            $this->hasIntegerKeys($updateKeys);
+
         $batch = [];
         $batchShape = null;
         $limit = 0;
@@ -3120,7 +3130,7 @@ class Model implements EventListenerInterface
                 $seen = [];
             }
 
-            if ($match === [] || (!$this->batchUpdates && $record['key'] !== null)) {
+            if ($match === [] || (!$batchUpdates && $record['key'] !== null)) {
                 yield [$record];
 
                 continue;

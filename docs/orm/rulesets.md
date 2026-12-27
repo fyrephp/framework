@@ -262,7 +262,8 @@ Notes:
 - The relationship name must exist on the model (`$model->getRelationship($name)` must resolve).
 - By default (`$allowNullableNulls === null`), the rule can pass immediately when **all** values are `null` and at least one of the involved columns is nullable.
 - The check is performed against the target model using an ORM `find()` query with events disabled (`events: false`).
-- You can provide `$targetFields` to match against non-primary fields, and a query callback to further constrain the lookup.
+- For a `belongsTo` relationship, pass the foreign key fields in their configured order to check the corresponding binding key. For example, if `['tenant_id', 'order_code']` references `['tenant_id', 'code']`, the rule checks both columns in that order. Other fixed-target lookups default to the target model's primary key.
+- Supply `$targetFields` to override the target columns or a query callback to further constrain the lookup.
 
 Set `$allowNullableNulls` explicitly to override its schema-based default, or pass `$message` to bypass language lookup. A missing relationship throws an `OrmException`.
 

@@ -109,6 +109,7 @@ class FileCacher extends Cacher
     {
         $iterator = new DirectoryIterator($this->path);
         $prefix = (string) $this->config['prefix'];
+        $success = true;
 
         foreach ($iterator as $item) {
             $name = $item->getBasename();
@@ -118,10 +119,15 @@ class FileCacher extends Cacher
             }
 
             $filePath = $item->getPathname();
-            @unlink($filePath);
+
+            if (@unlink($filePath)) {
+                continue;
+            }
+
+            $success = $success && !file_exists($filePath);
         }
 
-        return true;
+        return $success;
     }
 
     /**

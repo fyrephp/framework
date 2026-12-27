@@ -23,12 +23,17 @@ use Tests\TestCase\Cache\Cacher\RememberTestTrait;
 use Tests\TestCase\Cache\Cacher\TagsTestTrait;
 use Throwable;
 
+use function bin2hex;
+use function chmod;
 use function file_put_contents;
+use function is_writable;
 use function mkdir;
 use function pcntl_fork;
 use function pcntl_waitpid;
+use function random_bytes;
 use function rmdir;
 use function serialize;
+use function sys_get_temp_dir;
 use function usleep;
 
 final class FileTest extends TestCase
@@ -55,6 +60,37 @@ final class FileTest extends TestCase
                 'className' => FileCacher::class,
             ])
         );
+    }
+
+    public function testClearReadOnlyDirectory(): void
+    {
+        $suffix = random_bytes(8) |> bin2hex(...);
+        $path = sys_get_temp_dir().'/fyre-cache-'.$suffix;
+
+        $cache = $this->cacheManager->build([
+            'className' => FileCacher::class,
+            'path' => $path,
+        ]);
+
+        try {
+            $cache->set('test', 'value');
+
+            if (!chmod($path, 0500) || is_writable($path)) {
+                $this->markTestSkipped('This test requires a read-only directory.');
+            }
+
+            $this->assertFalse(
+                $cache->clear()
+            );
+
+            $this->assertTrue(
+                $cache->has('test')
+            );
+        } finally {
+            chmod($path, 0700);
+            $cache->clear();
+            rmdir($path);
+        }
     }
 
     public function testClearWithZeroPrefix(): void
