@@ -372,9 +372,10 @@ class DateTime extends AbstractDateTime
      */
     public function withTimeZone(string $timeZone): static
     {
-        $temp = new static(null, $timeZone, $this->locale);
+        $temp = clone $this;
 
         $this->getTime() |> $temp->calendar->setTime(...);
+        static::parseTimeZone($timeZone) |> $temp->calendar->setTimeZone(...);
 
         return $temp;
     }

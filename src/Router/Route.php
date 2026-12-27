@@ -17,7 +17,6 @@ use ReflectionParameter;
 use function array_first;
 use function count;
 use function explode;
-use function getservbyname;
 use function is_int;
 use function is_string;
 use function preg_match;
@@ -341,7 +340,7 @@ abstract class Route
 
         if (
             $this->port !== null &&
-            $this->port !== ($uri->getPort() ?? getservbyname($uri->getScheme(), 'tcp'))
+            $this->port !== ($uri->getPort() ?? Uri::getDefaultPort($uri->getScheme()))
         ) {
             return null;
         }

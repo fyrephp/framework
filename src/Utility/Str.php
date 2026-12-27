@@ -523,16 +523,15 @@ abstract class Str
             return $string;
         }
 
-        $offset = 0;
-        $length = strlen($search);
+        $parts = explode($search, $string);
+        $replacements = array_values($replacements);
+        $result = array_shift($parts);
 
-        while (($position = strpos($string, $search, $offset)) !== false) {
-            $replace = array_shift($replacements) ?? '';
-            $string = substr_replace($string, $replace, $position, $length);
-            $offset = $position + strlen($replace);
+        foreach ($parts as $index => $part) {
+            $result .= ($replacements[$index] ?? '').$part;
         }
 
-        return $string;
+        return $result;
     }
 
     /**

@@ -14,12 +14,14 @@ trait ReplaceArrayTestTrait
     public static function replaceArrayProvider(): array
     {
         return [
+            'adjacent matches' => ['???', '?', [2 => '?', 5 => 'abc'], '?abc'],
             'empty search' => ['This is a test string', '', ['new'], 'This is a test string'],
             'excess replacements' => ['This is a test string', 'test', ['new', 'different'], 'This is a new string'],
             'match' => ['This is a test string', 'test', ['new'], 'This is a new string'],
             'missing replacements' => ['This is a test test string', 'test', ['new'], 'This is a new  string'],
             'multiple matches' => ['This is a test test string', 'test', ['new', 'different'], 'This is a new different string'],
             'without match' => ['This is a test string', 'invalid', ['new'], 'This is a test string'],
+            'zero search' => ['101', '0', ['new'], '101'],
         ];
     }
 

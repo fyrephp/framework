@@ -85,6 +85,13 @@ final class UriTest extends TestCase
         );
     }
 
+    public function testGetDefaultPort(): void
+    {
+        $this->assertSame(80, Uri::getDefaultPort('http'));
+        $this->assertSame(443, Uri::getDefaultPort('HTTPS'));
+        $this->assertNull(Uri::getDefaultPort('fyre-unknown'));
+    }
+
     public function testMacro(): void
     {
         $this->assertContains(

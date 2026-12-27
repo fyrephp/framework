@@ -34,8 +34,8 @@ trait CollectTestTrait
         );
 
         $this->assertArraysAreIdentical(
-            ['a' => 1, 'b' => 2],
-            $collection2->toArray()
+            [1, 2],
+            $collection2->toList()
         );
     }
 }

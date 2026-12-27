@@ -474,7 +474,7 @@ abstract class Arr
                 return false;
             }
 
-            $array = & $array[$key];
+            $array = $array[$key];
         }
 
         return true;

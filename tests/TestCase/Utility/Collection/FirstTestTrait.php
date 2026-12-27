@@ -15,6 +15,13 @@ trait FirstTestTrait
         );
     }
 
+    public function testFirstArray(): void
+    {
+        $collection = new Collection(['a' => 1, 'b' => 2]);
+
+        $this->assertSame(1, $collection->first());
+    }
+
     public function testFirstEmpty(): void
     {
         $this->assertNull(

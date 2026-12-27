@@ -70,6 +70,23 @@ class Uri implements Stringable, UriInterface
     }
 
     /**
+     * Returns the default TCP port for a URI scheme.
+     *
+     * @param string $scheme The URI scheme.
+     * @return int|null The default port, or null if unknown.
+     */
+    public static function getDefaultPort(string $scheme): int|null
+    {
+        $scheme = strtolower($scheme);
+
+        return match ($scheme) {
+            'http' => 80,
+            'https' => 443,
+            default => getservbyname($scheme, 'tcp') ?: null,
+        };
+    }
+
+    /**
      * Normalizes a host for exact comparison.
      *
      * @param string $host The host name or IP address.
@@ -160,7 +177,7 @@ class Uri implements Stringable, UriInterface
 
         $result .= $host;
 
-        if ($port !== null && $port !== getservbyname($scheme, 'tcp')) {
+        if ($port !== null && $port !== static::getDefaultPort($scheme)) {
             $result .= ':'.$port;
         }
 

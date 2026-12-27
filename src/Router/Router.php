@@ -34,7 +34,6 @@ use function array_merge;
 use function array_pop;
 use function array_unique;
 use function assert;
-use function getservbyname;
 use function hash_equals;
 use function hash_hmac;
 use function implode;
@@ -953,7 +952,7 @@ class Router
                 $host !== $requestUri->getHost() ||
                 (
                     $port !== null &&
-                    $port !== ($requestUri->getPort() ?? getservbyname($requestUri->getScheme(), 'tcp'))
+                    $port !== ($requestUri->getPort() ?? Uri::getDefaultPort($requestUri->getScheme()))
                 );
         } else {
             $full ??= true;

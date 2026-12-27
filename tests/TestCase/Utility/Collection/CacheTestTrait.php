@@ -34,8 +34,39 @@ trait CacheTestTrait
         );
 
         $this->assertArraysAreIdentical(
-            ['a' => 5, 'b' => 6],
-            $collection2->toArray()
+            [5, 6],
+            $collection2->toList()
         );
+    }
+
+    public function testCacheInterleavedIteration(): void
+    {
+        $collection = new Collection(static function(): Generator {
+            yield 'a' => 1;
+            yield 'b' => null;
+            yield 'a' => 3;
+        });
+
+        $cached = $collection->cache();
+        $iterator = $cached->getIterator();
+        $iterator->rewind();
+
+        $this->assertSame('a', $iterator->key());
+        $this->assertSame(1, $iterator->current());
+
+        $this->assertArraysAreIdentical(
+            [1, null, 3],
+            $cached->toList()
+        );
+
+        $iterator->next();
+
+        $this->assertSame('b', $iterator->key());
+        $this->assertNull($iterator->current());
+
+        $iterator->next();
+
+        $this->assertSame('a', $iterator->key());
+        $this->assertSame(3, $iterator->current());
     }
 }

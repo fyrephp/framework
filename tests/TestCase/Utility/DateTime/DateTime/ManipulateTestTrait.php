@@ -93,4 +93,16 @@ trait ManipulateTestTrait
         $this->assertSame('2026-02-18', $february->format('yyyy-MM-dd'));
         $this->assertSame('2026-02-01', $first->format('yyyy-MM-dd'));
     }
+
+    public function testManipulateTimeZoneAfterAdjustment(): void
+    {
+        $date = new DateTime('2026-01-01 19:00:00.123', 'UTC')
+            ->withDayOfYear(49);
+
+        $local = $date->withTimeZone('Australia/Brisbane');
+
+        $this->assertSame('2026-02-18 19:00:00.123', $date->format('yyyy-MM-dd HH:mm:ss.SSS'));
+        $this->assertSame('2026-02-19 05:00:00.123', $local->format('yyyy-MM-dd HH:mm:ss.SSS'));
+        $this->assertSame($date->getTime(), $local->getTime());
+    }
 }

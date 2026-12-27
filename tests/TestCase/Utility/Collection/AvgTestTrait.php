@@ -50,6 +50,13 @@ trait AvgTestTrait
         );
     }
 
+    public function testAvgIgnoresNull(): void
+    {
+        $collection = new Collection([0, null, 3]);
+
+        $this->assertSame(1.5, $collection->avg());
+    }
+
     /**
      * @param array<array<string, mixed>> $values
      */

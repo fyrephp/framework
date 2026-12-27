@@ -20,4 +20,11 @@ trait HasDotTestTrait
             Arr::hasDot(['a' => 1, 'b' => ['c' => 2]], 'b.d')
         );
     }
+
+    public function testHasDotNull(): void
+    {
+        $this->assertTrue(
+            Arr::hasDot(['a' => ['b' => null]], 'a.b')
+        );
+    }
 }
