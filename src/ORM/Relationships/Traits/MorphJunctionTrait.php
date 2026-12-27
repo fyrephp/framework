@@ -21,6 +21,8 @@ use function is_string;
 /**
  * Shares junction loading and persistence between both morph directions.
  *
+ * @internal
+ *
  * @template TTarget of Model
  * @template TJunction of Model
  *

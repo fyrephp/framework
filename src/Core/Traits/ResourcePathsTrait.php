@@ -17,6 +17,8 @@ use function sprintf;
 
 /**
  * Manages application and named resource paths.
+ *
+ * @internal
  */
 trait ResourcePathsTrait
 {

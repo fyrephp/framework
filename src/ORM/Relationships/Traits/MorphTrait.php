@@ -19,6 +19,8 @@ use function is_string;
 /**
  * Shares the inverse reference used by MorphOne and MorphMany.
  *
+ * @internal
+ *
  * @phpstan-require-extends Relationship
  */
 trait MorphTrait

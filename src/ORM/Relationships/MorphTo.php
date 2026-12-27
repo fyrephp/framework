@@ -303,6 +303,8 @@ class MorphTo extends Relationship
     /**
      * Returns the nullable columns cleared when a reference is removed.
      *
+     * @internal
+     *
      * @return string[] The nullable columns.
      */
     #[Override]
@@ -357,6 +359,8 @@ class MorphTo extends Relationship
 
     /**
      * Resolves a complete stored reference without consulting the loaded parent.
+     *
+     * @internal
      *
      * @param Entity $entity The referencing entity.
      * @return Model|null The referenced model, or null for missing keys.
@@ -472,6 +476,8 @@ class MorphTo extends Relationship
     /**
      * Checks whether a direct key edit has invalidated the loaded parent.
      *
+     * @internal
+     *
      * @param Entity $entity The referencing entity.
      * @return bool Whether the stored keys take precedence over the parent.
      */
@@ -499,6 +505,8 @@ class MorphTo extends Relationship
 
     /**
      * Checks whether the optional reference is fully cleared.
+     *
+     * @internal
      *
      * @param Entity $entity The referencing entity.
      * @return bool Whether all nullable reference fields are null.

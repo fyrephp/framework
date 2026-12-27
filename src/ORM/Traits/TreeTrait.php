@@ -209,6 +209,8 @@ trait TreeTrait
     /**
      * Checks that the saved parent chain reaches a root before the transaction commits.
      *
+     * @internal
+     *
      * @param Event $event The Event.
      * @param TEntity $entity The entity.
      */

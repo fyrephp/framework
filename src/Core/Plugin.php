@@ -31,6 +31,8 @@ abstract class Plugin
     /**
      * Validates a plugin name.
      *
+     * @internal
+     *
      * @param string $name The plugin name.
      *
      * @throws InvalidArgumentException If the plugin name is invalid.

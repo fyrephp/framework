@@ -223,6 +223,8 @@ class Model implements EventListenerInterface
     /**
      * Merges options for a single relationship or morph type.
      *
+     * @internal
+     *
      * @param array<mixed> $options The existing options.
      * @param array<mixed> $data The additional options.
      * @param string $containKey The key for nested relationships.
@@ -254,12 +256,17 @@ class Model implements EventListenerInterface
      * @param array<mixed>|string $contain The contain data.
      * @param Model $model The Model.
      * @param string $containKey The key for the contains.
+     * @param int $depth Unused depth parameter retained for named argument compatibility.
      * @return array<string, mixed> The normalized contain data.
      *
      * @throws OrmException If a relationship is not valid.
      */
-    public static function normalizeContain(array|string $contain, Model $model, string $containKey = 'contain'): array
-    {
+    public static function normalizeContain(
+        array|string $contain,
+        Model $model,
+        string $containKey = 'contain',
+        int $depth = 0
+    ): array {
         return [
             $containKey => static::normalizePaths($contain, $model, $containKey),
         ];

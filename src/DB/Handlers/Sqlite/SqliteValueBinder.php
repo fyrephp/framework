@@ -8,6 +8,8 @@ use Override;
 
 /**
  * Uses SQLite's numbered placeholders to bind values by position.
+ *
+ * @internal
  */
 class SqliteValueBinder extends ValueBinder
 {

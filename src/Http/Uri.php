@@ -120,6 +120,8 @@ class Uri implements Stringable, UriInterface
     /**
      * Validates a URI port.
      *
+     * @internal
+     *
      * @param int|null $port The port, or null if omitted.
      *
      * @throws InvalidArgumentException If the port is out of range.

@@ -6,6 +6,7 @@ namespace Tests\TestCase\ORM\Shared\Model;
 use Fyre\DB\Expressions\ConditionExpression;
 use Fyre\DB\Query;
 use Fyre\ORM\Exceptions\OrmException;
+use Fyre\ORM\Model;
 use Tests\Mock\Entities\Comment;
 use Tests\Mock\Entities\Post;
 use Tests\Mock\Entities\Tag;
@@ -550,6 +551,16 @@ trait ContainTestTrait
         $this->assertSame(
             1,
             $user->posts[0]->tags[0]->id
+        );
+    }
+
+    public function testNormalizeContainNamedDepth(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+
+        $this->assertArraysAreIdentical(
+            Model::normalizeContain('Posts.Tags', $Users),
+            Model::normalizeContain('Posts.Tags', $Users, depth: 1)
         );
     }
 }

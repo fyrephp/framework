@@ -47,6 +47,8 @@ abstract class Factory
     /**
      * Expands factory instances in a row, preserving the concrete type of morph parents.
      *
+     * @internal
+     *
      * @template TKey of array-key
      *
      * @param array<TKey, mixed>|Factory $data The input data.
