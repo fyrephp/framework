@@ -95,6 +95,16 @@ trait UniqueTestTrait
         );
     }
 
+    public function testUniqueLooseMixedAfterIntegers(): void
+    {
+        $collection = new Collection([2, 0, 2, -1, '02', false, 0.0, '-1', '3', 3, 4]);
+
+        $this->assertArraysAreIdentical(
+            [0 => 2, 1 => 0, 3 => -1, 8 => '3', 10 => 4],
+            $collection->unique()->toArray()
+        );
+    }
+
     /**
      * @param array<array<string, mixed>> $values
      * @param array<mixed> $expected

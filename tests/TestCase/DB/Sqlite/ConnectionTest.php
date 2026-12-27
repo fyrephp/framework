@@ -33,6 +33,11 @@ final class ConnectionTest extends TestCase
                 ['p1' => 'literal :p10', 'p10' => '$1'],
                 "SELECT 'literal :p10', '$1', 'literal :p10'",
             ],
+            'numbered' => [
+                'SELECT ?10, ?1, ?10',
+                [1 => 'literal ?10', 10 => '$1'],
+                "SELECT '$1', 'literal ?10', '$1'",
+            ],
             'positional' => [
                 'SELECT ?, ?, ?',
                 ['literal ?', '$1', null],
@@ -287,6 +292,30 @@ final class ConnectionTest extends TestCase
             [
                 'id' => 1,
                 'name' => 'Test 2',
+            ],
+            $row
+        );
+    }
+
+    public function testValueBinder(): void
+    {
+        $binder = $this->db->valueBinder();
+
+        $this->assertSame('?1', $binder->bind(42));
+        $this->assertSame('?2', $binder->bind('007'));
+        $this->assertSame('?3', $binder->bind(null));
+
+        $row = $this->db->execute(
+            'SELECT ?2 AS code, ?1 AS id, ?3 AS name, ?1 AS parent_id',
+            $binder->bindings()
+        )->first();
+
+        $this->assertArraysAreIdentical(
+            [
+                'code' => '007',
+                'id' => 42,
+                'name' => null,
+                'parent_id' => 42,
             ],
             $row
         );

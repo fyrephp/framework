@@ -77,11 +77,11 @@ All query types provide `execute()`, `sql()`, `getConnection()`, and expression 
 
 ### Binding and expressions
 
-Queries compile values into placeholders like `:p0`, and the binder stores the corresponding values for execution.
+Queries compile values into placeholders, and the binder stores the corresponding values for execution.
 
-- `Query::execute()` creates a binder automatically.
-- `ValueBinder::bindings()` returns the values keyed by placeholder name (without the leading `:`), suitable for `Connection::execute()`.
-- `Connection::execute($sql, $params)` supports both positional parameters (a list) and named parameters (an associative array keyed by placeholder name without `:`).
+- `Query::execute()` uses `$db->valueBinder()` unless you supply a binder. SQLite uses numbered placeholders (`?1`, `?2`). Other drivers use named placeholders (`:p0`, `:p1`).
+- `ValueBinder::bindings()` returns values keyed by one-based position for SQLite or by name without the leading `:` for named placeholders.
+- `Connection::execute($sql, $params)` accepts these bindings directly. For SQL with plain `?` placeholders, pass a zero-based list.
 
 The compiler also recognizes a few special value types:
 
@@ -98,7 +98,7 @@ The selected type depends on the concrete value class:
 | `Fyre\Utility\DateTime\DateTime` | `datetime` |
 | `Fyre\Utility\DateTime\Time` | `time` |
 
-For example, date and time values in a condition are converted before they are stored in the binder:
+The following example uses an explicit named binder on any driver. The query converts date and time values before storing them in the binder.
 
 ```php
 use Fyre\DB\ValueBinder;

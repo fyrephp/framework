@@ -8,7 +8,6 @@ use Fyre\DB\Expressions\ConditionExpression;
 use Fyre\DB\Expressions\LiteralExpression;
 use Fyre\DB\Query;
 use Fyre\DB\Schema\Table;
-use Fyre\DB\ValueBinder;
 use Override;
 
 use function array_map;
@@ -284,10 +283,11 @@ class MysqlTable extends Table
     #[Override]
     protected function readIndexes(): array
     {
-        $binder = new ValueBinder();
-        $p0 = $binder->bind('PRIMARY');
+        $connection = $this->schema->getConnection();
+        $binder = $connection->valueBinder();
+        $placeholder = $binder->bind('PRIMARY');
 
-        $results = $this->schema->getConnection()
+        $results = $connection
             ->select([
                 'name' => 'Statistics.INDEX_NAME',
                 'column_name' => 'Statistics.COLUMN_NAME',
@@ -302,7 +302,7 @@ class MysqlTable extends Table
                 'Statistics.TABLE_NAME' => $this->name,
             ])
             ->orderBy([
-                '(Statistics.INDEX_NAME = '.$p0.') DESC',
+                '(Statistics.INDEX_NAME = '.$placeholder.') DESC',
                 'Statistics.NON_UNIQUE' => 'ASC',
                 'Statistics.INDEX_NAME' => 'ASC',
                 'Statistics.SEQ_IN_INDEX' => 'ASC',

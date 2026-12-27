@@ -8,6 +8,7 @@ use Fyre\Core\Traits\MacroTrait;
 use Fyre\Core\Traits\StaticMacroTrait;
 use Fyre\Utility\Collection;
 use Generator;
+use Override;
 use PHPUnit\Framework\TestCase;
 
 use function array_diff;
@@ -107,6 +108,24 @@ final class CollectionTest extends TestCase
         $this->assertArraysAreIdentical(
             ['a' => 1, 'b' => ['c' => 2]],
             $test
+        );
+    }
+
+    public function testIterableCustomIterator(): void
+    {
+        $collection = new class ([1, 2]) extends Collection
+        {
+            #[Override]
+            public function getIterator(): Generator
+            {
+                yield 3;
+                yield 4;
+            }
+        };
+
+        $this->assertSame(
+            7,
+            $collection->sumOf()
         );
     }
 

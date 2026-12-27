@@ -22,4 +22,19 @@ trait PluckDotTestTrait
             Arr::pluckDot([['b' => ['d' => 1]], ['b' => 0]], 'b.d')
         );
     }
+
+    public function testPluckDotNestedValues(): void
+    {
+        $rows = [
+            'first' => ['items' => [['id' => 0]]],
+            'second' => ['items' => []],
+            'third' => ['items' => null],
+            'fourth' => ['items' => [['id' => 4]]],
+        ];
+
+        $this->assertArraysAreIdentical(
+            [0, null, null, 4],
+            Arr::pluckDot($rows, 'items.0.id')
+        );
+    }
 }

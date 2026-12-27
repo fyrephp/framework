@@ -10,14 +10,14 @@ use Override;
 use function count;
 
 /**
- * Generates named placeholders and stores bound values for prepared statements.
+ * Generates placeholders and stores bound values for prepared statements.
  */
 class ValueBinder implements Countable
 {
     use DebugTrait;
 
     /**
-     * @var array<string, mixed>
+     * @var array<int|string, mixed>
      */
     protected array $bindings = [];
 
@@ -39,7 +39,7 @@ class ValueBinder implements Countable
     /**
      * Returns the bound values.
      *
-     * @return array<string, mixed> The bound values keyed by placeholder name (without the leading `:`).
+     * @return array<int|string, mixed> The bound values keyed by parameter name or position.
      */
     public function bindings(): array
     {

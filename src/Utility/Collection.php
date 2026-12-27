@@ -21,6 +21,7 @@ use Traversable;
 
 use function array_first;
 use function array_key_exists;
+use function array_keys;
 use function array_last;
 use function array_map;
 use function array_pop;
@@ -178,11 +179,12 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function avg(array|Closure|string|null $valuePath = null): float|null
     {
+        $items = $this->getItems();
         $valueCallback = static::valueExtractor($valuePath);
         $sum = 0;
         $count = 0;
 
-        foreach ($this as $key => $item) {
+        foreach ($items as $key => $item) {
             $value = $valueCallback($item, $key);
 
             if ($value !== null) {
@@ -248,9 +250,10 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
         }
 
         return new static(function() use ($size, $preserveKeys): Generator {
+            $items = $this->getItems();
             $results = [];
 
-            foreach ($this as $key => $item) {
+            foreach ($items as $key => $item) {
                 if ($preserveKeys) {
                     $results[$key] = $item;
                 } else {
@@ -292,7 +295,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
         $valueCallback = static::valueExtractor($valuePath);
 
         return new static(function() use ($keyCallback, $valueCallback): Generator {
-            foreach ($this as $key => $item) {
+            $items = $this->getItems();
+
+            foreach ($items as $key => $item) {
                 $value = $valueCallback($item, $key);
                 $key = $keyCallback($item, $key);
 
@@ -331,9 +336,10 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
         $keyCallback = static::valueExtractor($keyPath);
 
         return new static(function() use ($keyCallback): Generator {
+            $items = $this->getItems();
             $results = [];
 
-            foreach ($this as $key => $item) {
+            foreach ($items as $key => $item) {
                 $key = $keyCallback($item, $key);
 
                 $results[$key] ??= 0;
@@ -375,7 +381,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function each(Closure $callback): static
     {
-        foreach ($this as $key => $item) {
+        $items = $this->getItems();
+
+        foreach ($items as $key => $item) {
             $callback($item, $key);
         }
 
@@ -390,7 +398,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function every(Closure $callback): bool
     {
-        foreach ($this as $key => $item) {
+        $items = $this->getItems();
+
+        foreach ($items as $key => $item) {
             if (!$callback($item, $key)) {
                 return false;
             }
@@ -408,8 +418,11 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function except(array $keys): static
     {
         return new static(function() use ($keys): Generator {
-            foreach ($this as $key => $item) {
-                if (in_array($key, $keys, true)) {
+            $items = $this->getItems();
+            $lookup = Arr::keyLookup($keys);
+
+            foreach ($items as $key => $item) {
+                if (isset($lookup[gettype($key)][$key])) {
                     continue;
                 }
 
@@ -433,7 +446,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
         $valueCallback = static::valueExtractor($valuePath);
 
         return new static(function() use ($valueCallback): Generator {
-            foreach ($this as $key => $item) {
+            $items = $this->getItems();
+
+            foreach ($items as $key => $item) {
                 yield $valueCallback($item, $key);
             }
         });
@@ -448,7 +463,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function filter(Closure $callback): static
     {
         return new static(function() use ($callback): Generator {
-            foreach ($this as $key => $item) {
+            $items = $this->getItems();
+
+            foreach ($items as $key => $item) {
                 if (!$callback($item, $key)) {
                     continue;
                 }
@@ -466,7 +483,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function find(Closure $callback): mixed
     {
-        foreach ($this as $key => $item) {
+        $items = $this->getItems();
+
+        foreach ($items as $key => $item) {
             if ($callback($item, $key)) {
                 return $item;
             }
@@ -533,7 +552,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function flip(): static
     {
         return new static(function(): Generator {
-            foreach ($this as $key => $item) {
+            $items = $this->getItems();
+
+            foreach ($items as $key => $item) {
                 yield $item => $key;
             }
         });
@@ -575,9 +596,10 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
         $keyCallback = static::valueExtractor($keyPath);
 
         return new static(function() use ($keyCallback): Generator {
+            $items = $this->getItems();
             $results = [];
 
-            foreach ($this as $key => $item) {
+            foreach ($items as $key => $item) {
                 $key = $keyCallback($item, $key);
 
                 $results[$key] ??= [];
@@ -610,7 +632,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
         $keyCallback = static::valueExtractor($keyPath);
 
         return new static(function() use ($keyCallback): Generator {
-            foreach ($this as $key => $item) {
+            $items = $this->getItems();
+
+            foreach ($items as $key => $item) {
                 $key = $keyCallback($item, $key);
 
                 if (is_object($key) && $key instanceof Stringable) {
@@ -728,7 +752,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function keys(): static
     {
         return new static(function(): Generator {
-            foreach ($this as $key => $item) {
+            $items = $this->getItems();
+
+            foreach ($items as $key => $item) {
                 yield $key;
             }
         });
@@ -811,7 +837,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function map(Closure $callback): static
     {
         return new static(function() use ($callback): Generator {
-            foreach ($this as $key => $item) {
+            $items = $this->getItems();
+
+            foreach ($items as $key => $item) {
                 yield $key => $callback($item, $key);
             }
         });
@@ -825,10 +853,11 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function max(array|Closure|string|null $valuePath = null): mixed
     {
+        $items = $this->getItems();
         $valueCallback = static::valueExtractor($valuePath);
         $max = null;
 
-        foreach ($this as $key => $item) {
+        foreach ($items as $key => $item) {
             $value = $valueCallback($item, $key);
 
             if ($max === null || $value > $max) {
@@ -883,7 +912,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function merge(array|Traversable ...$arrays): static
     {
         return new static(function() use ($arrays): Generator {
-            foreach ($this as $item) {
+            $items = $this->getItems();
+
+            foreach ($items as $item) {
                 yield $item;
             }
 
@@ -903,10 +934,11 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function min(array|Closure|string|null $valuePath = null): mixed
     {
+        $items = $this->getItems();
         $valueCallback = static::valueExtractor($valuePath);
         $min = null;
 
-        foreach ($this as $key => $item) {
+        foreach ($items as $key => $item) {
             $value = $valueCallback($item, $key);
 
             if ($min === null || $value < $min) {
@@ -976,8 +1008,11 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function only(array $keys): static
     {
         return new static(function() use ($keys): Generator {
-            foreach ($this as $key => $item) {
-                if (!in_array($key, $keys, true)) {
+            $items = $this->getItems();
+            $lookup = Arr::keyLookup($keys);
+
+            foreach ($items as $key => $item) {
+                if (!isset($lookup[gettype($key)][$key])) {
                     continue;
                 }
 
@@ -1050,8 +1085,10 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function reduce(Closure $callback, mixed $initial = null): mixed
     {
+        $items = $this->getItems();
         $acc = $initial;
-        foreach ($this as $key => $item) {
+
+        foreach ($items as $key => $item) {
             $acc = $callback($acc, $item, $key);
         }
 
@@ -1124,9 +1161,10 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function skipUntil(Closure $callback): static
     {
         return new static(function() use ($callback): Generator {
+            $items = $this->getItems();
             $started = false;
 
-            foreach ($this as $key => $item) {
+            foreach ($items as $key => $item) {
                 if (!$started && $callback($item, $key)) {
                     $started = true;
                 }
@@ -1236,10 +1274,11 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function sumOf(array|Closure|string|null $valuePath = null): mixed
     {
+        $items = $this->getItems();
         $valueCallback = static::valueExtractor($valuePath);
         $sum = 0;
 
-        foreach ($this as $key => $item) {
+        foreach ($items as $key => $item) {
             $sum += $valueCallback($item, $key);
         }
 
@@ -1278,7 +1317,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function takeUntil(Closure $callback): static
     {
         return new static(function() use ($callback): Generator {
-            foreach ($this as $key => $item) {
+            $items = $this->getItems();
+
+            foreach ($items as $key => $item) {
                 if ($callback($item, $key)) {
                     break;
                 }
@@ -1349,13 +1390,18 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
         $valueCallback = static::valueExtractor($valuePath);
 
         return new static(function() use ($valueCallback, $strict): Generator {
+            $items = $this->getItems();
             $seen = [];
             $values = [];
 
-            foreach ($this as $key => $item) {
+            foreach ($items as $key => $item) {
                 $value = $valueCallback($item, $key);
 
-                if ($strict && (is_int($value) || is_string($value))) {
+                $indexable = $strict ?
+                    is_int($value) || is_string($value) :
+                    $values === [] && is_int($value);
+
+                if ($indexable) {
                     // PHP converts numeric string array keys to integers.
                     $type = gettype($value);
 
@@ -1365,6 +1411,12 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
 
                     $seen[$type][$value] = true;
                 } else {
+                    // Loose comparisons must include earlier integers once types are mixed.
+                    if (!$strict && isset($seen['integer'])) {
+                        $values = array_keys($seen['integer']);
+                        $seen = [];
+                    }
+
                     if (in_array($value, $values, $strict)) {
                         continue;
                     }
@@ -1385,7 +1437,9 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function values(): static
     {
         return new static(function(): Generator {
-            foreach ($this as $item) {
+            $items = $this->getItems();
+
+            foreach ($items as $item) {
                 yield $item;
             }
         });
@@ -1427,6 +1481,20 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
                 yield $values;
             }
         });
+    }
+
+    /**
+     * Returns the source array for direct iteration or the collection for lazy and custom iterators.
+     *
+     * @return iterable<TKey, TValue> The collection items.
+     */
+    protected function getItems(): iterable
+    {
+        if (static::class === self::class && is_array($this->source)) {
+            return $this->source;
+        }
+
+        return $this;
     }
 
     /**

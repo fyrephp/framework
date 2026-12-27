@@ -187,7 +187,7 @@ class CandidateQuery
             return [$position => true];
         }
 
-        $binder = new ValueBinder();
+        $binder = $this->connection->valueBinder();
         $candidates = $this->candidates($values, $binder);
 
         $query = $this->connection->select('candidates.position');

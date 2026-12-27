@@ -7,7 +7,6 @@ use Fyre\Core\Container;
 use Fyre\DB\Expressions\LiteralExpression;
 use Fyre\DB\Schema\Schema;
 use Fyre\DB\Schema\Table;
-use Fyre\DB\ValueBinder;
 use Override;
 
 use function array_column;
@@ -81,10 +80,9 @@ class SqliteTable extends Table
     #[Override]
     protected function readColumns(): array
     {
-        $binder = new ValueBinder();
-        $p0 = $binder->bind($this->name);
-
         $connection = $this->schema->getConnection();
+        $binder = $connection->valueBinder();
+        $placeholder = $binder->bind($this->name);
 
         $results = $connection->select([
             'Columns.name',
@@ -94,7 +92,7 @@ class SqliteTable extends Table
             'Columns.pk',
         ])
             ->from([
-                'Columns' => 'PRAGMA_TABLE_INFO('.$p0.')',
+                'Columns' => 'PRAGMA_TABLE_INFO('.$placeholder.')',
             ])
             ->execute($binder)
             ->all();
@@ -188,10 +186,9 @@ class SqliteTable extends Table
     #[Override]
     protected function readForeignKeys(): array
     {
-        $binder = new ValueBinder();
-        $p0 = $binder->bind($this->name);
-
         $connection = $this->schema->getConnection();
+        $binder = $connection->valueBinder();
+        $placeholder = $binder->bind($this->name);
 
         $results = $connection
             ->select([
@@ -203,7 +200,7 @@ class SqliteTable extends Table
                 'ForeignKeys.on_delete',
             ])
             ->from([
-                'ForeignKeys' => 'PRAGMA_FOREIGN_KEY_LIST('.$p0.')',
+                'ForeignKeys' => 'PRAGMA_FOREIGN_KEY_LIST('.$placeholder.')',
             ])
             ->orderBy([
                 'ForeignKeys.seq' => 'ASC',
@@ -253,10 +250,9 @@ class SqliteTable extends Table
     #[Override]
     protected function readIndexes(): array
     {
-        $binder = new ValueBinder();
-        $p0 = $binder->bind($this->name);
-
         $connection = $this->schema->getConnection();
+        $binder = $connection->valueBinder();
+        $placeholder = $binder->bind($this->name);
 
         $indexes = [];
 
@@ -264,7 +260,7 @@ class SqliteTable extends Table
             'Columns.name',
         ])
             ->from([
-                'Columns' => 'PRAGMA_TABLE_INFO('.$p0.')',
+                'Columns' => 'PRAGMA_TABLE_INFO('.$placeholder.')',
             ])
             ->where([
                 'Columns.pk',
@@ -283,8 +279,8 @@ class SqliteTable extends Table
             ];
         }
 
-        $binder = new ValueBinder();
-        $p0 = $binder->bind($this->name);
+        $binder = $connection->valueBinder();
+        $placeholder = $binder->bind($this->name);
 
         $results = $connection
             ->select([
@@ -292,7 +288,7 @@ class SqliteTable extends Table
                 'Indexes."unique"',
             ])
             ->from([
-                'Indexes' => 'PRAGMA_INDEX_LIST('.$p0.')',
+                'Indexes' => 'PRAGMA_INDEX_LIST('.$placeholder.')',
             ])
             ->where([
                 'Indexes.origin !=' => 'pk',
@@ -306,15 +302,15 @@ class SqliteTable extends Table
         foreach ($results as $result) {
             $indexName = $result['name'];
 
-            $binder = new ValueBinder();
-            $p0 = $binder->bind($indexName);
+            $binder = $connection->valueBinder();
+            $placeholder = $binder->bind($indexName);
 
             $columns = $connection
                 ->select([
                     'name',
                 ])
                 ->from([
-                    'PRAGMA_INDEX_INFO('.$p0.')',
+                    'PRAGMA_INDEX_INFO('.$placeholder.')',
                 ])
                 ->execute($binder)
                 ->all();

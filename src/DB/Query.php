@@ -99,7 +99,7 @@ abstract class Query implements Stringable
     public function execute(ValueBinder|null $binder = null, bool $retrySafe = false): ResultSet
     {
         if ($this->useBinder) {
-            $binder ??= new ValueBinder();
+            $binder ??= $this->connection->valueBinder();
         }
 
         $query = $this->sql($binder);

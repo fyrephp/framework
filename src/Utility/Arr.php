@@ -39,6 +39,7 @@ use function array_unshift;
 use function array_values;
 use function count;
 use function explode;
+use function gettype;
 use function implode;
 use function in_array;
 use function is_array;
@@ -245,9 +246,11 @@ abstract class Arr
      */
     public static function except(array $array, array $keys): array
     {
+        $lookup = static::keyLookup($keys);
+
         return array_filter(
             $array,
-            static fn(mixed $key): bool => !in_array($key, $keys, true),
+            static fn(int|string $key): bool => !isset($lookup[gettype($key)][$key]),
             ARRAY_FILTER_USE_KEY
         );
     }
@@ -579,6 +582,25 @@ abstract class Arr
     }
 
     /**
+     * Indexes keys by type so numeric strings remain distinct from integers.
+     *
+     * @internal
+     *
+     * @param array<array-key> $keys The keys to index.
+     * @return array<string, array<array-key, true>> The indexed keys.
+     */
+    public static function keyLookup(array $keys): array
+    {
+        $lookup = [];
+
+        foreach ($keys as $key) {
+            $lookup[gettype($key)][$key] = true;
+        }
+
+        return $lookup;
+    }
+
+    /**
      * Gets all keys of an array.
      *
      * @template TKey of array-key
@@ -683,7 +705,13 @@ abstract class Arr
      */
     public static function only(array $array, array $keys): array
     {
-        return array_filter($array, in_array(?, $keys, true), ARRAY_FILTER_USE_KEY);
+        $lookup = static::keyLookup($keys);
+
+        return array_filter(
+            $array,
+            static fn(int|string $key): bool => isset($lookup[gettype($key)][$key]),
+            ARRAY_FILTER_USE_KEY
+        );
     }
 
     /**
@@ -708,10 +736,20 @@ abstract class Arr
      */
     public static function pluckDot(array $arrays, string $key): array
     {
+        $path = explode('.', $key);
         $result = [];
 
-        foreach ($arrays as $array) {
-            $result[] = static::getDot($array, $key);
+        foreach ($arrays as $value) {
+            foreach ($path as $segment) {
+                if (!is_array($value) || !isset($value[$segment])) {
+                    $value = null;
+                    break;
+                }
+
+                $value = $value[$segment];
+            }
+
+            $result[] = $value;
         }
 
         return $result;

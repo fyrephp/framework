@@ -10,7 +10,9 @@ use Fyre\DB\Query;
 use Fyre\DB\ValueBinder;
 use Override;
 
+use function array_is_list;
 use function array_merge;
+use function array_push;
 
 /**
  * Builds INSERT queries.
@@ -57,6 +59,8 @@ class InsertQuery extends Query
     {
         if ($overwrite) {
             $this->values = $values;
+        } else if ($this->values !== [] && array_is_list($this->values) && array_is_list($values)) {
+            array_push($this->values, ...$values);
         } else {
             $this->values = array_merge($this->values, $values);
         }

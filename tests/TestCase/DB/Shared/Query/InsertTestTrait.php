@@ -136,6 +136,43 @@ trait InsertTestTrait
         );
     }
 
+    public function testInsertBatchIncremental(): void
+    {
+        $query = $this->db->insert()
+            ->into('test')
+            ->values([['name' => 'Original']])
+            ->values([['name' => 'First']], overwrite: true)
+            ->values([['name' => 'Second'], ['name' => 'Third']]);
+
+        $this->assertArraysAreIdentical(
+            [
+                ['name' => 'First'],
+                ['name' => 'Second'],
+                ['name' => 'Third'],
+            ],
+            $query->getValues()
+        );
+    }
+
+    public function testInsertBatchKeys(): void
+    {
+        $query = $this->db->insert()
+            ->into('test')
+            ->values([5 => ['name' => 'First']], overwrite: true)
+            ->values([['name' => 'Second']])
+            ->values(['last' => ['name' => 'Original']])
+            ->values(['last' => ['name' => 'Third']]);
+
+        $this->assertArraysAreIdentical(
+            [
+                ['name' => 'First'],
+                ['name' => 'Second'],
+                'last' => ['name' => 'Third'],
+            ],
+            $query->getValues()
+        );
+    }
+
     public function testInsertId(): void
     {
         $this->db->insert()

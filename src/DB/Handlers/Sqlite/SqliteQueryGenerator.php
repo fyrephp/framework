@@ -32,7 +32,7 @@ class SqliteQueryGenerator extends QueryGenerator
     #[Override]
     protected const WRAP_UNION_QUERIES = false;
 
-    // Smaller statements reduce the cost of binding named parameters in SQLite.
+    // Smaller statements reduce SQLite's preparation and binding costs.
     #[Override]
     protected const WRITE_PARAMETER_LIMIT = 256;
 

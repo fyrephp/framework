@@ -29,6 +29,7 @@ use Throwable;
 use function array_filter;
 use function array_is_list;
 use function array_key_exists;
+use function array_key_first;
 use function array_map;
 use function array_replace_recursive;
 use function array_reverse;
@@ -843,6 +844,16 @@ abstract class Connection
     }
 
     /**
+     * Creates a value binder for the connection.
+     *
+     * @return ValueBinder The new ValueBinder.
+     */
+    public function valueBinder(): ValueBinder
+    {
+        return new ValueBinder();
+    }
+
+    /**
      * Returns the server version.
      *
      * @return string The server version.
@@ -875,7 +886,12 @@ abstract class Connection
             return $sql;
         }
 
-        $pattern = array_is_list($params) ? '/\?/' : '/(?<!:):(\w+)/';
+        $pattern = match (true) {
+            array_is_list($params) => '/\?/',
+            is_int(array_key_first($params)) => '/\?(\d+)/',
+            default => '/(?<!:):(\w+)/',
+        };
+
         $index = 0;
 
         return preg_replace_callback($pattern, function(array $match) use ($params, &$index): string {

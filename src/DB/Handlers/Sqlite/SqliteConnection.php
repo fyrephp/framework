@@ -8,6 +8,7 @@ use Fyre\DB\Connection;
 use Fyre\DB\DbFeature;
 use Fyre\DB\Exceptions\DbException;
 use Fyre\DB\QueryGenerator;
+use Fyre\DB\ValueBinder;
 use Override;
 use Pdo\Sqlite;
 use PDOException;
@@ -197,6 +198,15 @@ class SqliteConnection extends Connection
             ->execute();
 
         return $this;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function valueBinder(): ValueBinder
+    {
+        return new SqliteValueBinder();
     }
 
     /**
