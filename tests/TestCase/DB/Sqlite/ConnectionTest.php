@@ -7,6 +7,7 @@ use BadMethodCallException;
 use Fyre\DB\Exceptions\DbException;
 use Fyre\DB\Handlers\Sqlite\SqliteConnection;
 use Fyre\Event\Event;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Tests\TestCase\DB\Shared\ConnectionRetryTestTrait;
 use Tests\TestCase\DB\Shared\LockTestTrait;
@@ -20,6 +21,25 @@ final class ConnectionTest extends TestCase
     use LockTestTrait;
     use QuoteIdentifierTestTrait;
     use SqliteConnectionTrait;
+
+    /**
+     * @return array<string, array{string, array<int|string, mixed>, string}>
+     */
+    public static function queryLoggingProvider(): array
+    {
+        return [
+            'named' => [
+                'SELECT :p1, :p10, :p1',
+                ['p1' => 'literal :p10', 'p10' => '$1'],
+                "SELECT 'literal :p10', '$1', 'literal :p10'",
+            ],
+            'positional' => [
+                'SELECT ?, ?, ?',
+                ['literal ?', '$1', null],
+                "SELECT 'literal ?', '$1', NULL",
+            ],
+        ];
+    }
 
     public function testCharset(): void
     {
@@ -176,6 +196,22 @@ final class ConnectionTest extends TestCase
 
         $this->assertMatchesRegularExpression(
             '/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[DEBUG\] '.preg_quote($sql, '/').'\R\z/',
+            file_get_contents('log/queries-cli.log') ?: ''
+        );
+    }
+
+    /**
+     * @param array<int|string, mixed> $params
+     */
+    #[DataProvider('queryLoggingProvider')]
+    public function testQueryLoggingParameters(string $sql, array $params, string $expected): void
+    {
+        $this->db->enableQueryLogging();
+        $this->db->execute($sql, $params);
+        $this->db->disableQueryLogging();
+
+        $this->assertMatchesRegularExpression(
+            '/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \[DEBUG\] '.preg_quote($expected, '/').'\R\z/',
             file_get_contents('log/queries-cli.log') ?: ''
         );
     }

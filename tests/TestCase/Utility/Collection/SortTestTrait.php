@@ -47,4 +47,20 @@ trait SortTestTrait
             $collection->sort(Collection::SORT_NUMERIC)->values()->toArray()
         );
     }
+
+    public function testSortPreservesKeysAndEqualValues(): void
+    {
+        $items = ['a' => 2, 'b' => 1, 'c' => 2];
+        $collection = new Collection($items);
+
+        $this->assertArraysAreIdentical(
+            ['b' => 1, 'a' => 2, 'c' => 2],
+            $collection->sort(Collection::SORT_NUMERIC)->toArray()
+        );
+
+        $this->assertArraysAreIdentical(
+            $items,
+            $collection->toArray()
+        );
+    }
 }

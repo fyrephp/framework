@@ -28,7 +28,7 @@ use Throwable;
 
 use function array_filter;
 use function array_is_list;
-use function array_keys;
+use function array_key_exists;
 use function array_map;
 use function array_replace_recursive;
 use function array_reverse;
@@ -38,12 +38,11 @@ use function implode;
 use function is_bool;
 use function is_int;
 use function is_resource;
-use function is_string;
 use function min;
 use function preg_match;
-use function preg_quote;
-use function preg_replace;
+use function preg_replace_callback;
 use function sprintf;
+use function str_contains;
 use function str_replace;
 use function trim;
 use function usort;
@@ -389,43 +388,8 @@ abstract class Connection
                 $this->dispatchEvent('Db.query', ['sql' => $sql, 'params' => $params]);
 
                 if ($this->logQueries) {
-                    $logMessage = $sql;
-
-                    if ($params !== []) {
-                        $logParams = array_map(function(mixed $value): string {
-                            if ($value === null) {
-                                return 'NULL';
-                            }
-
-                            if ($value === false) {
-                                return 'FALSE';
-                            }
-
-                            if ($value === true) {
-                                return 'TRUE';
-                            }
-
-                            $value = (string) $value;
-
-                            if (filter_var($value, FILTER_VALIDATE_FLOAT) !== false) {
-                                return $value;
-                            }
-
-                            return $this->quote($value);
-                        }, $params);
-
-                        $logKeys = array_map(
-                            static fn(int|string $key): string => is_string($key) ?
-                                '/:'.preg_quote($key, '/').'\b/' :
-                                '/[?]/',
-                            array_keys($params)
-                        );
-
-                        $limit = array_is_list($params) ? 1 : -1;
-                        $logMessage = preg_replace($logKeys, $logParams, $logMessage, $limit) ?? $sql;
-                    }
-
-                    $this->logManager->handle('debug', $logMessage, scope: 'queries');
+                    $message = $this->formatQueryForLog($sql, $params);
+                    $this->logManager->handle('debug', $message, scope: 'queries');
                 }
 
                 return $this->pdo->prepare($sql) ?: throw new DbException('Failed to prepare the statement.');
@@ -639,14 +603,19 @@ abstract class Connection
 
         // identifier
         if (preg_match('/\A[a-z_]\w*(?:\.[a-z_]\w*)*(?:\.\*)?\z/i', $identifier)) {
-            return explode('.', $identifier)
-                |> array_map(
-                    fn(string $part): string => $part === '*' ?
-                        $part :
-                        $this->quoteIdentifierPart($part),
-                    ?
-                )
-                |> implode('.', ?);
+            if (!str_contains($identifier, '.')) {
+                return $this->quoteIdentifierPart($identifier);
+            }
+
+            $parts = explode('.', $identifier);
+
+            foreach ($parts as $index => $part) {
+                if ($part !== '*') {
+                    $parts[$index] = $this->quoteIdentifierPart($part);
+                }
+            }
+
+            return implode('.', $parts);
         }
 
         // function(...)
@@ -891,6 +860,49 @@ abstract class Connection
         }
 
         return (string) $this->version;
+    }
+
+    /**
+     * Substitutes bound values for logging without reprocessing inserted text.
+     *
+     * @param string $sql The SQL query.
+     * @param array<int|string, mixed> $params The bound parameters.
+     * @return string The formatted query.
+     */
+    protected function formatQueryForLog(string $sql, array $params): string
+    {
+        if ($params === []) {
+            return $sql;
+        }
+
+        $pattern = array_is_list($params) ? '/\?/' : '/(?<!:):(\w+)/';
+        $index = 0;
+
+        return preg_replace_callback($pattern, function(array $match) use ($params, &$index): string {
+            $key = $match[1] ?? $index++;
+
+            if (!array_key_exists($key, $params)) {
+                return $match[0];
+            }
+
+            $value = $params[$key];
+
+            if ($value === null) {
+                return 'NULL';
+            }
+
+            if (is_bool($value)) {
+                return $value ? 'TRUE' : 'FALSE';
+            }
+
+            $value = (string) $value;
+
+            if (filter_var($value, FILTER_VALIDATE_FLOAT) !== false) {
+                return $value;
+            }
+
+            return $this->quote($value);
+        }, $sql) ?? $sql;
     }
 
     /**

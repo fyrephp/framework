@@ -877,17 +877,17 @@ abstract class QueryGenerator
             }
         }
 
-        $values = array_map(
-            function(array $values) use ($binder, $columns): string {
-                $valuesSql = array_map(
-                    fn(string $column): string => $this->parseExpression($values[$column], $binder),
-                    $columns
-                ) |> implode(', ', ?);
+        $rows = [];
 
-                return '('.$valuesSql.')';
-            },
-            $values
-        );
+        foreach ($values as $row) {
+            $parts = [];
+
+            foreach ($columns as $column) {
+                $parts[] = $this->parseExpression($row[$column], $binder);
+            }
+
+            $rows[] = '('.implode(', ', $parts).')';
+        }
 
         $query = 'INSERT';
         $query .= static::buildHints($hints);
@@ -899,7 +899,7 @@ abstract class QueryGenerator
         );
         $query .= ' ('.implode(', ', $columns).')';
         $query .= ' VALUES ';
-        $query .= implode(', ', $values);
+        $query .= implode(', ', $rows);
 
         return $query;
     }

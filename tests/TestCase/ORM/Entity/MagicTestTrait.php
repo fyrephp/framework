@@ -328,6 +328,29 @@ trait MagicTestTrait
         );
     }
 
+    public function testToArrayNestedObjects(): void
+    {
+        $child = new Entity([
+            'uri' => new Uri('https://example.com'),
+            'secret' => 'hidden',
+        ]);
+        $child->setHidden(['secret']);
+
+        $parent = new Entity([
+            'children' => ['first' => $child, 'second' => null],
+        ]);
+
+        $this->assertArraysAreIdentical(
+            [
+                'children' => [
+                    'first' => ['uri' => 'https://example.com'],
+                    'second' => null,
+                ],
+            ],
+            $parent->toArray(true)
+        );
+    }
+
     public function testToArrayNestedValues(): void
     {
         $entity = new Entity([

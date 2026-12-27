@@ -14,7 +14,6 @@ use Stringable;
 
 use function array_combine;
 use function array_diff;
-use function array_diff_key;
 use function array_fill_keys;
 use function array_filter;
 use function array_first;
@@ -453,10 +452,21 @@ class Entity implements ArrayAccess, JsonSerializable, Stringable
      */
     public function getErrors(): array
     {
-        return array_diff_key($this->fields, $this->errors)
-            |> array_map(static::readError(...), ?)
-            |> array_filter(?, static fn(array $errors): bool => $errors !== [])
-            |> array_merge($this->errors, ?);
+        $nested = [];
+
+        foreach ($this->fields as $field => $value) {
+            if (isset($this->errors[$field])) {
+                continue;
+            }
+
+            $errors = static::readError($value);
+
+            if ($errors !== []) {
+                $nested[$field] = $errors;
+            }
+        }
+
+        return array_merge($this->errors, $nested);
     }
 
     /**
@@ -986,44 +996,28 @@ class Entity implements ArrayAccess, JsonSerializable, Stringable
     public function toArray(bool $convertObjects = false): array
     {
         $fields = $this->getVisible();
+        $data = [];
 
-        $values = array_map(
-            function(string $field) use ($convertObjects): mixed {
-                $value = $this->get($field);
+        foreach ($fields as $field) {
+            $value = $this->get((string) $field);
 
-                if ($value instanceof Entity) {
-                    return $value->toArray($convertObjects);
-                }
+            if ($value instanceof Entity) {
+                $value = $value->toArray($convertObjects);
+            } else if ($convertObjects && $value instanceof JsonSerializable) {
+                $value = $value->jsonSerialize();
+            } else if ($convertObjects && $value instanceof Stringable) {
+                $value = (string) $value;
+            } else if (is_array($value)) {
+                $value = array_map(
+                    static fn(mixed $item): mixed => $item instanceof Entity ? $item->toArray($convertObjects) : $item,
+                    $value
+                );
+            }
 
-                if ($convertObjects) {
-                    if ($value instanceof JsonSerializable) {
-                        return $value->jsonSerialize();
-                    }
+            $data[$field] = $value;
+        }
 
-                    if ($value instanceof Stringable) {
-                        return (string) $value;
-                    }
-                }
-
-                if (is_array($value)) {
-                    return array_map(
-                        static function(mixed $val) use ($convertObjects): mixed {
-                            if ($val instanceof Entity) {
-                                return $val->toArray($convertObjects);
-                            }
-
-                            return $val;
-                        },
-                        $value
-                    );
-                }
-
-                return $value;
-            },
-            $fields
-        );
-
-        return array_combine($fields, $values);
+        return $data;
     }
 
     /**

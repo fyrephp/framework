@@ -1185,13 +1185,17 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
         int $sort = self::SORT_NATURAL,
         SortDirection $direction = SortDirection::Ascending
     ): static {
-        $valueCallback = static::valueExtractor($valuePath);
-
-        $results = [];
         $items = $this->toArray();
 
-        foreach ($items as $key => $item) {
-            $results[$key] = $valueCallback($item, $key);
+        if ($valuePath === null) {
+            $results = $items;
+        } else {
+            $valueCallback = static::valueExtractor($valuePath);
+            $results = [];
+
+            foreach ($items as $key => $item) {
+                $results[$key] = $valueCallback($item, $key);
+            }
         }
 
         if ($direction === SortDirection::Descending) {
@@ -1200,8 +1204,10 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
             asort($results, $sort);
         }
 
-        foreach ($results as $key => $value) {
-            $results[$key] = $items[$key];
+        if ($valuePath !== null) {
+            foreach ($results as $key => $value) {
+                $results[$key] = $items[$key];
+            }
         }
 
         return new static($results);

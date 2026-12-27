@@ -163,6 +163,26 @@ trait ErrorTestTrait
         );
     }
 
+    public function testGetErrorsDirectAndNested(): void
+    {
+        $child = new Entity();
+        $child->setError('name', 'required');
+
+        $parent = new Entity([
+            'child' => $child,
+            'children' => [$child],
+        ]);
+        $parent->setError('children', 'invalid');
+
+        $this->assertArraysAreIdentical(
+            [
+                'children' => ['invalid'],
+                'child' => ['name' => ['required']],
+            ],
+            $parent->getErrors()
+        );
+    }
+
     public function testGetErrorsNested(): void
     {
         $child = new Entity();
