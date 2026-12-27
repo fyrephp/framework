@@ -776,6 +776,12 @@ abstract class Relationship
         array|Closure|ConditionExpression|string|null $conditions = null,
         mixed ...$options
     ): bool {
+        $relationship = $this->getUnlinkRelationship();
+
+        if ($relationship !== $this) {
+            return $relationship->unlinkAll($entities, $cascade, $events, $conditions, ...$options);
+        }
+
         $relations = $this->findRelated($entities, ...$options, conditions: $conditions);
 
         return $relations->isEmpty() || $this->unlinkRelated($relations, $cascade, $events, ...$options);
@@ -802,6 +808,12 @@ abstract class Relationship
             }
 
             return null;
+        }
+
+        $relationship = $this->getUnlinkRelationship();
+
+        if ($relationship !== $this) {
+            return $relationship->unlinkBatch($entities, $cascade, $events, ...$options);
         }
 
         $relations = $this->findRelated($entities, ...$options);
@@ -1082,6 +1094,16 @@ abstract class Relationship
     protected function getTargetConstraints(string $alias): ConditionExpression|null
     {
         return null;
+    }
+
+    /**
+     * Returns the relationship that stores the links to remove.
+     *
+     * @return Relationship The relationship to unlink.
+     */
+    protected function getUnlinkRelationship(): Relationship
+    {
+        return $this;
     }
 
     /**

@@ -12,6 +12,7 @@ use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Exceptions\PersistenceFailedException;
 use Fyre\ORM\Model;
 use Fyre\ORM\Relationships\HasMany;
+use Fyre\ORM\Relationships\ManyToMany;
 use Fyre\ORM\RuleSet;
 use Fyre\Utility\Inflector;
 use Generator;
@@ -38,6 +39,17 @@ trait QueryTestTrait
         return [
             'ordered' => [null],
             'batched' => [2],
+        ];
+    }
+
+    /**
+     * @return array<string, array{class-string<HasMany|ManyToMany>}>
+     */
+    public static function deleteManyBatchCascadeProvider(): array
+    {
+        return [
+            'has many' => [HasMany::class],
+            'many to many' => [ManyToMany::class],
         ];
     }
 
@@ -428,7 +440,11 @@ trait QueryTestTrait
         );
     }
 
-    public function testDeleteManyBatchCascadeUsesUnlinkAll(): void
+    /**
+     * @param class-string<HasMany|ManyToMany> $className
+     */
+    #[DataProvider('deleteManyBatchCascadeProvider')]
+    public function testDeleteManyBatchCascadeUsesUnlinkAll(string $className): void
     {
         $Parents = $this->modelRegistry->use('CascadeParents');
         $parents = $Parents->newEntities([['id' => 1], ['id' => 2], ['id' => 3]]);
@@ -441,13 +457,19 @@ trait QueryTestTrait
             }
         });
 
-        $children = $this->getMockBuilder(HasMany::class)
-            ->setConstructorArgs([
-                $this->modelRegistry,
-                $this->container->use(Inflector::class),
-                'CascadeChildren',
-                ['source' => $Parents],
-            ])
+        $arguments = [
+            $this->modelRegistry,
+            $this->container->use(Inflector::class),
+            'CascadeChildren',
+            ['source' => $Parents],
+        ];
+
+        if ($className === ManyToMany::class) {
+            $arguments = [$this->container, ...$arguments];
+        }
+
+        $children = $this->getMockBuilder($className)
+            ->setConstructorArgs($arguments)
             ->onlyMethods(['unlinkAll'])
             ->getMock();
 

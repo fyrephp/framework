@@ -15,7 +15,6 @@ use Fyre\Utility\Collection;
 use Fyre\Utility\Inflector;
 use InvalidArgumentException;
 use Override;
-use ReflectionMethod;
 use Traversable;
 
 use function array_filter;
@@ -662,33 +661,6 @@ class ManyToMany extends Relationship
     }
 
     /**
-     * {@inheritDoc}
-     */
-    #[Override]
-    public function unlinkAll(
-        array|Traversable $entities,
-        bool $cascade = true,
-        bool $events = true,
-        array|Closure|ConditionExpression|string|null $conditions = null,
-        mixed ...$options
-    ): bool {
-        return $this->getSourceRelationship()->unlinkAll($entities, $cascade, $events, $conditions, ...$options);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    #[Override]
-    public function unlinkBatch(array $entities, bool $cascade = true, bool $events = true, mixed ...$options): Entity|null
-    {
-        if (new ReflectionMethod($this, 'unlinkAll')->class !== self::class) {
-            return parent::unlinkBatch($entities, $cascade, $events, ...$options);
-        }
-
-        return $this->getSourceRelationship()->unlinkBatch($entities, $cascade, $events, ...$options);
-    }
-
-    /**
      * Joins the target before applying limits so only matching junction rows count.
      *
      * @param array<mixed>|string|null $contain The nested relationships.
@@ -703,6 +675,15 @@ class ManyToMany extends Relationship
                 'type' => 'INNER',
             ],
         ];
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    protected function getUnlinkRelationship(): HasMany
+    {
+        return $this->getSourceRelationship();
     }
 
     /**

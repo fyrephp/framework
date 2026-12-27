@@ -44,7 +44,6 @@ use Generator;
 use InvalidArgumentException;
 use ReflectionAttribute;
 use ReflectionClass;
-use ReflectionMethod;
 use Traversable;
 
 use function array_all;
@@ -119,6 +118,10 @@ class Model implements EventListenerInterface
     protected string|null $autoIncrementKey = null;
 
     protected bool $autoIncrementKeyResolved = false;
+
+    protected bool $batchDeletes;
+
+    protected bool $batchUpdates;
 
     protected string $classAlias;
 
@@ -379,6 +382,12 @@ class Model implements EventListenerInterface
         $this->eventManager->addListener($this);
 
         $reflection = new ReflectionClass(static::class);
+
+        // Batched statements must not bypass custom write methods.
+        $this->batchDeletes = $reflection->getMethod('deleteAll')->class === self::class;
+        $this->batchUpdates = $reflection->getMethod('updateAll')->class === self::class &&
+            $reflection->getMethod('updateQuery')->class === self::class;
+
         $attributes = $reflection->getAttributes(ModelAttribute::class, ReflectionAttribute::IS_INSTANCEOF);
 
         foreach ($attributes as $attribute) {
@@ -2583,17 +2592,12 @@ class Model implements EventListenerInterface
             return true;
         }
 
-        $batchSize ??= 1;
-
-        // A batched DELETE ... RETURNING would bypass a custom deleteAll().
-        if ($batchSize > 1 && new ReflectionMethod($this, 'deleteAll')->class !== self::class) {
-            $batchSize = 1;
-        }
-
-        if ($batchSize > 1) {
+        if ($this->batchDeletes && $batchSize > 1) {
             $batchSize = $this->getPrimaryKey()
                 |> static::keyBatchSize(...)
                 |> min($batchSize, ?);
+        } else {
+            $batchSize = 1;
         }
 
         $connection = $this->getConnection();
@@ -3062,8 +3066,6 @@ class Model implements EventListenerInterface
     {
         $generator = $this->getConnection()->generator();
         $primaryKeys = $this->getPrimaryKey() |> array_flip(...);
-        $batchUpdates = new ReflectionMethod($this, 'updateAll')->class === self::class &&
-            new ReflectionMethod($this, 'updateQuery')->class === self::class;
 
         $batch = [];
         $batchShape = null;
@@ -3110,7 +3112,7 @@ class Model implements EventListenerInterface
                 $seen = [];
             }
 
-            if ($match === [] || (!$batchUpdates && $record['key'] !== null)) {
+            if ($match === [] || (!$this->batchUpdates && $record['key'] !== null)) {
                 yield [$record];
 
                 continue;
