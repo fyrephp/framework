@@ -1148,30 +1148,14 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
         return new static(function() use ($length): Generator {
             $items = $this->getItems();
 
-            if (is_array($items)) {
-                foreach ($items as $key => $item) {
-                    if ($length !== 0) {
-                        $length--;
+            foreach ($items as $key => $item) {
+                if ($length !== 0) {
+                    $length--;
 
-                        continue;
-                    }
-
-                    yield $key => $item;
+                    continue;
                 }
 
-                return;
-            }
-
-            $iterator = $this->getIterator();
-            $iterator->rewind();
-
-            while ($iterator->valid() && $length--) {
-                $iterator->next();
-            }
-
-            while ($iterator->valid()) {
-                yield $iterator->key() => $iterator->current();
-                $iterator->next();
+                yield $key => $item;
             }
         });
     }
@@ -1321,29 +1305,19 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
             return new static(array_slice($this->toArray(), $length, null, true));
         }
 
+        if ($length === 0) {
+            return static::empty();
+        }
+
         return new static(function() use ($length): Generator {
             $items = $this->getItems();
 
-            if (is_array($items)) {
-                foreach ($items as $key => $item) {
-                    if ($length === 0) {
-                        break;
-                    }
+            foreach ($items as $key => $item) {
+                yield $key => $item;
 
-                    $length--;
-
-                    yield $key => $item;
+                if (--$length === 0) {
+                    break;
                 }
-
-                return;
-            }
-
-            $iterator = $this->getIterator();
-            $iterator->rewind();
-
-            while ($iterator->valid() && $length--) {
-                yield $iterator->key() => $iterator->current();
-                $iterator->next();
             }
         });
     }

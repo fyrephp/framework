@@ -71,6 +71,8 @@ Within each group, the ORM runs `beforeDelete` in input order and deletes the ro
 
 All groups share one transaction. A cancellation stops dispatch immediately. A failure rolls back earlier writes, but callbacks from completed groups have already run. `afterDeleteCommit` waits for the outer transaction to commit.
 
+If you override `deleteAll()`, the ORM deletes one entity at a time within the same transaction. If a custom `unlinkAll()` rejects a group of parents, `deleteManyOrFail()` reports the first parent submitted to that relationship.
+
 PostgreSQL and SQLite 3.35+ can return deleted integer keys, including composite keys. MySQL and MariaDB lock the matching rows before deleting them together. PostgreSQL also uses a locking read for other key types. If the ORM cannot reliably match rows to inputs, it deletes them individually. A repeated key fails on its second occurrence. `deleteManyOrFail()` identifies the first failed entity in input order.
 
 The ORM may reduce the group size to stay within parameter limits. For relationships bound to the parent's integer primary key, including composite keys, it loads the related rows once per relationship per group. It unlinks children in parent order before deleting the parents. Other binding keys use individual lookups. A child failure identifies the parent whose unlink failed.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tests\TestCase\ORM\Shared;
 
 use Fyre\ORM\Factory;
+use Override;
 use Tests\Mock\Factories\PostsFactory;
 use Tests\Mock\Factories\UsersFactory;
 use Tests\Mock\Fixtures\NotesFixture;
@@ -74,6 +75,37 @@ trait FixtureTestTrait
         $this->assertSame(
             'Example post',
             $note->get('subject')->get('title')
+        );
+    }
+
+    public function testMorphToTypeCallback(): void
+    {
+        $posts = $this->container->build(PostsFactory::class);
+
+        $fixture = new class ($this->modelRegistry, $posts) extends NotesFixture
+        {
+            #[Override]
+            protected string $classAlias = 'Notes';
+
+            #[Override]
+            public function associated(): array
+            {
+                return [
+                    'Subject' => ['type' => static fn(array $data): string => 'post'],
+                ];
+            }
+        };
+
+        $this->assertSame(
+            ['notes', 'items', 'posts'],
+            $fixture->getTables()
+        );
+
+        $fixture->run();
+
+        $this->assertSame(
+            'post',
+            $fixture->getModel()->find()->firstOrFail()->get('subject_type')
         );
     }
 

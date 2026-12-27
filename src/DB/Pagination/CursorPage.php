@@ -135,7 +135,7 @@ class CursorPage extends AbstractPage
      */
     public function hasNext(): bool
     {
-        $this->items();
+        $this->load();
 
         return $this->hasNext ?? false;
     }
@@ -147,7 +147,7 @@ class CursorPage extends AbstractPage
      */
     public function hasPrevious(): bool
     {
-        $this->items();
+        $this->load();
 
         return $this->hasPrevious ?? false;
     }

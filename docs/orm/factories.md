@@ -150,6 +150,8 @@ the parent entity through the model. In a nested collection, each row can use a 
 parent factory. For a path such as `Subject.Owner`, the factory infers each type from the
 parent factory at that level. An explicit type must agree with the parent factory.
 
+A `type` callback receives the row with the parent factory expanded into an array. The callback can inspect the same fields whether you pass a factory or its data.
+
 For ordinary input passed directly to `newEntity()`, specify the type in `associated`.
 
 You can reuse a factory in sibling rows, such as `'posts' => [$post, $post]`. If a definition

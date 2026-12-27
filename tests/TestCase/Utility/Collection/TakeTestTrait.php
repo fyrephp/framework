@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tests\TestCase\Utility\Collection;
 
 use Fyre\Utility\Collection;
+use Generator;
 
 trait TakeTestTrait
 {
@@ -25,6 +26,31 @@ trait TakeTestTrait
             ['a' => 1, 5 => null],
             $collection->take(2)->toArray()
         );
+    }
+
+    public function testTakeLazy(): void
+    {
+        $read = 0;
+
+        $collection = new Collection(static function() use (&$read): Generator {
+            while (true) {
+                yield ++$read;
+            }
+        });
+
+        $this->assertSame(
+            [],
+            $collection->take(0)->toArray()
+        );
+
+        $this->assertSame(0, $read);
+
+        $this->assertSame(
+            [1, 2],
+            $collection->take(2)->toArray()
+        );
+
+        $this->assertSame(2, $read);
     }
 
     public function testTakeNegative(): void

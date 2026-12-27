@@ -15,6 +15,7 @@ use Fyre\Utility\Collection;
 use Fyre\Utility\Inflector;
 use InvalidArgumentException;
 use Override;
+use ReflectionMethod;
 use Traversable;
 
 use function array_filter;
@@ -669,11 +670,22 @@ class ManyToMany extends Relationship
         bool $cascade = true,
         bool $events = true,
         array|Closure|ConditionExpression|string|null $conditions = null,
-        Closure|null $onFailure = null,
         mixed ...$options
     ): bool {
-        return $this->getSourceRelationship()
-            ->unlinkAll($entities, $cascade, $events, $conditions, $onFailure, ...$options);
+        return $this->getSourceRelationship()->unlinkAll($entities, $cascade, $events, $conditions, ...$options);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function unlinkBatch(array $entities, bool $cascade = true, bool $events = true, mixed ...$options): Entity|null
+    {
+        if (new ReflectionMethod($this, 'unlinkAll')->class !== self::class) {
+            return parent::unlinkBatch($entities, $cascade, $events, ...$options);
+        }
+
+        return $this->getSourceRelationship()->unlinkBatch($entities, $cascade, $events, ...$options);
     }
 
     /**

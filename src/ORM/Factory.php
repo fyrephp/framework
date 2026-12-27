@@ -356,21 +356,26 @@ abstract class Factory
             $properties[$relationship->getProperty()] = $relationship;
         }
 
+        $morphs = [];
+
         foreach ($fields as $key => $value) {
             $relationship = $properties[$key] ?? null;
-            $alias = $relationship?->getName();
-            $options = $alias === null ? [] : ($associated[$alias] ?? []);
-            $nested = $options['associated'] ?? [];
 
-            if (!isset($options['type']) && $nested === [] && !static::containsFactory($value)) {
+            if (!$relationship) {
+                if ($value instanceof Factory) {
+                    $data[$key] = $value->data();
+                } else if (static::containsFactory($value)) {
+                    $data[$key] = static::resolveFields($value, null, null);
+                }
+
                 continue;
             }
 
-            if (!$relationship) {
-                $data[$key] = $value instanceof Factory ?
-                    $value->data() :
-                    static::resolveFields($value, null, null);
+            $alias = $relationship->getName();
+            $options = $associated[$alias] ?? [];
+            $nested = $options['associated'] ?? [];
 
+            if (!isset($options['type']) && $nested === [] && !static::containsFactory($value)) {
                 continue;
             }
 
@@ -380,14 +385,23 @@ abstract class Factory
                 continue;
             }
 
-            if (!($relationship instanceof MorphTo)) {
+            if ($relationship instanceof MorphTo) {
+                $morphs[$key] = $relationship;
+
+                if ($value instanceof Factory) {
+                    $data[$key] = $value->buildData([], $value->getModel(), $nested);
+                }
+            } else {
                 $data[$key] = static::resolveAssociation($value, $relationship, $nested);
-
-                continue;
             }
+        }
 
+        // Type callbacks need the expanded row, including factories in sibling fields.
+        foreach ($morphs as $key => $relationship) {
+            $value = $fields[$key];
+            $alias = $relationship->getName();
             $field = $relationship->getTypeField();
-            $type = $options['type'] ?? $data[$field] ?? null;
+            $type = $associated[$alias]['type'] ?? $data[$field] ?? null;
 
             if ($value instanceof Factory) {
                 $type ??= $value->getModel() |> $relationship->getTypeFor(...);
@@ -404,7 +418,11 @@ abstract class Factory
             }
 
             $data[$field] = $type;
-            $data[$key] = static::resolveData($value, $target, $nested);
+
+            if (is_array($value)) {
+                $nested = $associated[$alias]['associated'] ?? [];
+                $data[$key] = static::resolveData($value, $target, $nested);
+            }
         }
 
         return $data;

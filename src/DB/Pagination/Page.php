@@ -60,7 +60,7 @@ class Page extends AbstractPage
      */
     public function firstItem(): int|null
     {
-        if ($this->items() === []) {
+        if ($this->count() === 0) {
             return null;
         }
 
@@ -74,7 +74,7 @@ class Page extends AbstractPage
      */
     public function hasNext(): bool
     {
-        $this->items();
+        $this->load();
 
         return $this->hasNext ?? false;
     }

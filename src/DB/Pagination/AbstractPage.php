@@ -72,7 +72,9 @@ abstract class AbstractPage implements Countable, IteratorAggregate, JsonSeriali
     #[Override]
     public function count(): int
     {
-        return $this->items() |> count(...);
+        $this->load();
+
+        return count($this->items);
     }
 
     /**
@@ -93,7 +95,7 @@ abstract class AbstractPage implements Countable, IteratorAggregate, JsonSeriali
      */
     public function items(): array
     {
-        $this->items ??= $this->loadItems();
+        $this->load();
 
         if ($this->mappers === []) {
             return $this->items;
@@ -140,6 +142,16 @@ abstract class AbstractPage implements Countable, IteratorAggregate, JsonSeriali
     public function perPage(): int
     {
         return $this->perPage;
+    }
+
+    /**
+     * Loads the rows and pagination metadata without applying item mappers.
+     *
+     * @phpstan-assert !null $this->items
+     */
+    protected function load(): void
+    {
+        $this->items ??= $this->loadItems();
     }
 
     /**

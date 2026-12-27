@@ -202,6 +202,8 @@ return json($users);
 The response contains the mapped users in `data` and the original page metadata in `pagination`.
 Return a new value from the callback to leave the loaded entities unchanged.
 
+Reading the page items, iterating over the page or serializing it applies the mapping once. Counting the page or checking navigation metadata can load rows without running the mapper.
+
 When ordering results for cursor pagination, keep these requirements in mind.
 
 - Order by fields with non-null scalar values. Use the primary key as the last field to break ties.

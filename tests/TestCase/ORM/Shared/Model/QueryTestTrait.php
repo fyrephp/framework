@@ -22,6 +22,7 @@ use Tests\Mock\Entities\Item;
 use Tests\Mock\Entities\Post;
 use Tests\Mock\Entities\User;
 
+use function array_column;
 use function array_map;
 use function range;
 use function str_contains;
@@ -430,9 +431,15 @@ trait QueryTestTrait
     public function testDeleteManyBatchCascadeUsesUnlinkAll(): void
     {
         $Parents = $this->modelRegistry->use('CascadeParents');
-        $parents = $Parents->newEntities([['id' => 1], ['id' => 2]]);
+        $parents = $Parents->newEntities([['id' => 1], ['id' => 2], ['id' => 3]]);
 
         $Parents->saveManyOrFail($parents);
+
+        $Parents->getEventManager()->on('ORM.beforeDelete', static function(Event $event, Entity $entity): void {
+            if ($entity->get('id') === 1) {
+                $event->setResult(true)->stopPropagation();
+            }
+        });
 
         $children = $this->getMockBuilder(HasMany::class)
             ->setConstructorArgs([
@@ -446,17 +453,24 @@ trait QueryTestTrait
 
         $children->expects($this->once())
             ->method('unlinkAll')
-            ->with($parents)
+            ->with([1 => $parents[1], 2 => $parents[2]])
             ->willReturn(false);
 
         $Parents->addRelationship($children);
 
-        $this->assertFalse(
-            $Parents->deleteMany($parents, batchSize: 2)
-        );
+        try {
+            $Parents->deleteManyOrFail($parents, batchSize: 3);
+
+            $this->fail('Expected the relationship to reject the delete.');
+        } catch (PersistenceFailedException $e) {
+            $this->assertSame(
+                $parents[1],
+                $e->getEntity()
+            );
+        }
 
         $this->assertSame(
-            2,
+            3,
             $Parents->find()->count()
         );
     }
@@ -599,6 +613,23 @@ trait QueryTestTrait
         $this->assertSame(
             0,
             $CompositeItems->find()->count()
+        );
+    }
+
+    public function testDeleteManyBatchRespectsDeleteAll(): void
+    {
+        $Items = $this->modelRegistry->use('CustomItems');
+        $items = $Items->newEntities([['id' => 1], ['id' => 2]]);
+
+        $Items->saveManyOrFail($items);
+
+        $this->assertFalse(
+            $Items->deleteMany($items, batchSize: 2)
+        );
+
+        $this->assertSame(
+            2,
+            $Items->find()->count()
         );
     }
 
@@ -1866,6 +1897,29 @@ trait QueryTestTrait
     /**
      * @param string[] $expected The names passed to afterRules.
      */
+    public function testSaveManyBatchRespectsUpdateAll(): void
+    {
+        $Items = $this->modelRegistry->use('CustomItems');
+        $items = $Items->newEntities([['id' => 1], ['id' => 2], ['id' => 3]]);
+
+        $Items->saveManyOrFail($items);
+
+        foreach ($items as $item) {
+            $item->set('name', 'updated');
+        }
+
+        $Items->saveManyOrFail($items, batchSize: 2);
+
+        $names = $Items->find()
+            ->toArray()
+            |> array_column(?, 'name');
+
+        $this->assertSame(
+            ['UPDATED', 'UPDATED', 'UPDATED'],
+            $names
+        );
+    }
+
     #[DataProvider('saveManyBatchRuleFailureProvider')]
     public function testSaveManyBatchRuleFailureOrder(int|null $batchSize, bool $events, array $expected): void
     {

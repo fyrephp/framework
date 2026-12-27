@@ -324,13 +324,14 @@ trait PaginateByCursorTestTrait
 
         $cursor = $query->paginateByCursor(null, 1)->nextCursor();
 
-        $page = $query->paginateByCursor($cursor, 1)
-            ->map(static fn(array $row): string => $row['name']);
+        $calls = 0;
 
-        $this->assertSame(
-            ['Test 2'],
-            $page->items()
-        );
+        $page = $query->paginateByCursor($cursor, 1)
+            ->map(static function(array $row) use (&$calls): string {
+                $calls++;
+
+                return $row['name'];
+            });
 
         $this->assertSame(
             $cursor,
@@ -344,6 +345,16 @@ trait PaginateByCursorTestTrait
         $this->assertNotNull(
             $page->nextCursor()
         );
+
+        $this->assertCount(1, $page);
+        $this->assertSame(0, $calls);
+
+        $this->assertSame(
+            ['Test 2'],
+            $page->items()
+        );
+
+        $this->assertSame(1, $calls);
 
         $previousPage = $query->paginateByCursor($page->previousCursor(), 1);
         $nextPage = $query->paginateByCursor($page->nextCursor(), 1);

@@ -268,13 +268,25 @@ trait PaginateWithTotalTestTrait
     {
         $this->insert();
 
+        $calls = 0;
+
         $page = $this->db->select()
             ->from('test')
             ->orderBy([
                 'id' => 'ASC',
             ])
             ->paginateWithTotal(2, 2)
-            ->map(static fn(array $row): string => $row['name']);
+            ->map(static function(array $row) use (&$calls): string {
+                $calls++;
+
+                return $row['name'];
+            });
+
+        $this->assertSame(3, $page->firstItem());
+        $this->assertSame(3, $page->lastItem());
+        $this->assertCount(1, $page);
+
+        $this->assertSame(0, $calls);
 
         $this->assertArraysAreIdentical(
             [

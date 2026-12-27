@@ -19,6 +19,7 @@ use function array_map;
 use function array_unique;
 use function array_values;
 use function assert;
+use function is_string;
 use function preg_replace;
 use function spl_object_id;
 use function sprintf;
@@ -197,7 +198,8 @@ abstract class Fixture
                 }
 
                 if ($relationship instanceof MorphTo) {
-                    $types = isset($data['type']) ?
+                    // A callback can select a different target for each fixture row.
+                    $types = is_string($data['type'] ?? null) ?
                         [$data['type']] :
                         $relationship->getTypes() |> array_keys(...);
 

@@ -172,6 +172,8 @@ For 1,000 new posts with supplied IDs, author IDs and slugs, this example uses f
 - **Updates** can share a statement when they change the same columns on distinct primary keys. Composite keys are supported. A uniqueness rule that requires ordered validation also keeps the writes individual.
 - **Grouping** applies to consecutive rows. A different set of columns, a repeated key or a switch between inserting and updating starts a new statement. Omitted columns keep their database defaults. The ORM can split statements further to stay within parameter limits.
 
+If you override `updateAll()` or `updateQuery()`, the ORM calls your implementation for each updated entity, even when the rows could otherwise share a statement.
+
 PostgreSQL, SQLite 3.35+ and MariaDB use `RETURNING` to retrieve generated IDs. MySQL looks up the unique keys on the write connection in the same transaction. The ORM matches the actual key values regardless of result order. Use ordered saves if triggers or database conversions can rewrite those values. A failed match rolls back the transaction.
 
 Each batch runs in phases. Within a phase, callbacks run in input order.

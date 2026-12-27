@@ -180,6 +180,8 @@ Even if the user factory allows `Posts.Comments`, the fixture skips any comment 
 without evaluating them. Use repeatable defaults or explicit states when tests depend on
 particular values.
 
+When a polymorphic association uses a `type` callback, the fixture includes all mapped target tables in cleanup. A fixed type limits cleanup to that target.
+
 ## Generate fixtures
 
 Generate an empty fixture with `make:fixture`:

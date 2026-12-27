@@ -12,6 +12,7 @@ use Fyre\ORM\Queries\SelectQuery;
 use Fyre\Utility\Collection;
 use Fyre\Utility\Inflector;
 use InvalidArgumentException;
+use ReflectionMethod;
 use Traversable;
 
 use function array_all;
@@ -29,7 +30,6 @@ use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_string;
-use function iterator_to_array;
 use function sprintf;
 
 /**
@@ -766,7 +766,6 @@ abstract class Relationship
      * @param bool $cascade Whether to delete related children.
      * @param bool $events Whether to trigger events.
      * @param array<mixed>|Closure|ConditionExpression|string|null $conditions The WHERE conditions.
-     * @param Closure|null $onFailure Receives the index of the parent that failed during a batched cascade.
      * @param mixed ...$options The delete options.
      * @return bool Whether the unlink was successful.
      */
@@ -775,21 +774,40 @@ abstract class Relationship
         bool $cascade = true,
         bool $events = true,
         array|Closure|ConditionExpression|string|null $conditions = null,
-        Closure|null $onFailure = null,
         mixed ...$options
     ): bool {
-        if ($onFailure && !is_array($entities)) {
-            $entities = iterator_to_array($entities, false);
-        }
-
         $relations = $this->findRelated($entities, ...$options, conditions: $conditions);
 
-        if ($relations->isEmpty()) {
-            return true;
+        return $relations->isEmpty() || $this->unlinkRelated($relations, $cascade, $events, ...$options);
+    }
+
+    /**
+     * Unlinks children in parent order using a single lookup.
+     *
+     * @internal
+     *
+     * @template TEntity of Entity
+     *
+     * @param non-empty-array<int, TEntity> $entities The parent entities.
+     * @param bool $cascade Whether to delete related children.
+     * @param bool $events Whether to trigger events.
+     * @param mixed ...$options The delete options.
+     * @return TEntity|null The first failed parent, or null on success.
+     */
+    public function unlinkBatch(array $entities, bool $cascade = true, bool $events = true, mixed ...$options): Entity|null
+    {
+        if (new ReflectionMethod($this, 'unlinkAll')->class !== self::class) {
+            if (!$this->unlinkAll($entities, $cascade, $events, ...$options)) {
+                return array_first($entities);
+            }
+
+            return null;
         }
 
-        if (!$onFailure) {
-            return $this->unlinkRelated($relations, $cascade, $events, ...$options);
+        $relations = $this->findRelated($entities, ...$options);
+
+        if ($relations->isEmpty()) {
+            return null;
         }
 
         [$bindingKeys, $foreignKeys] = $this->getKeyColumns();
@@ -816,13 +834,11 @@ abstract class Relationship
 
         foreach ($entities as $i => $entity) {
             if (isset($children[$i]) && !$this->unlinkRelated($children[$i], $cascade, $events, ...$options)) {
-                $onFailure($i);
-
-                return false;
+                return $entity;
             }
         }
 
-        return true;
+        return null;
     }
 
     /**

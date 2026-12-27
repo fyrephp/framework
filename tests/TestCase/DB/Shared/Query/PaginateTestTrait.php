@@ -222,6 +222,11 @@ trait PaginateTestTrait
         $this->insert();
 
         $this->assertCount(2, $page);
+        $this->assertTrue($page->hasNext());
+        $this->assertSame(1, $page->firstItem());
+        $this->assertSame(2, $page->lastItem());
+
+        $this->assertSame(0, $calls);
 
         $this->assertSame(
             ['Test 1', 'Test 2'],

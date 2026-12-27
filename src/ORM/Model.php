@@ -44,6 +44,7 @@ use Generator;
 use InvalidArgumentException;
 use ReflectionAttribute;
 use ReflectionClass;
+use ReflectionMethod;
 use Traversable;
 
 use function array_all;
@@ -2110,13 +2111,10 @@ class Model implements EventListenerInterface
             }
 
             if ($batch && (array) $relationship->getBindingKey() === $primaryKeys) {
-                $failed = 0;
-                $onFailure = static function(int $index) use (&$failed): void {
-                    $failed = $index;
-                };
+                $failed = $relationship->unlinkBatch($entities, ...$options);
 
-                if (!$relationship->unlinkAll($entities, ...$options, onFailure: $onFailure)) {
-                    return $entities[$failed];
+                if ($failed) {
+                    return $failed;
                 }
 
                 continue;
@@ -2586,6 +2584,11 @@ class Model implements EventListenerInterface
         }
 
         $batchSize ??= 1;
+
+        // A batched DELETE ... RETURNING would bypass a custom deleteAll().
+        if ($batchSize > 1 && new ReflectionMethod($this, 'deleteAll')->class !== self::class) {
+            $batchSize = 1;
+        }
 
         if ($batchSize > 1) {
             $batchSize = $this->getPrimaryKey()
@@ -3059,6 +3062,9 @@ class Model implements EventListenerInterface
     {
         $generator = $this->getConnection()->generator();
         $primaryKeys = $this->getPrimaryKey() |> array_flip(...);
+        $batchUpdates = new ReflectionMethod($this, 'updateAll')->class === self::class &&
+            new ReflectionMethod($this, 'updateQuery')->class === self::class;
+
         $batch = [];
         $batchShape = null;
         $limit = 0;
@@ -3104,7 +3110,7 @@ class Model implements EventListenerInterface
                 $seen = [];
             }
 
-            if ($match === []) {
+            if ($match === [] || (!$batchUpdates && $record['key'] !== null)) {
                 yield [$record];
 
                 continue;

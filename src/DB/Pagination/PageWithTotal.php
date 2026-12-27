@@ -60,7 +60,7 @@ class PageWithTotal extends AbstractPage
      */
     public function firstItem(): int|null
     {
-        if ($this->items() === []) {
+        if ($this->count() === 0) {
             return null;
         }
 

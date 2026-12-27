@@ -407,7 +407,9 @@ trait FactoryTestTrait
             public function associated(): array
             {
                 return [
-                    'Subject' => ['type' => static fn(array $data): string => $data['name']],
+                    'Subject' => [
+                        'type' => static fn(array $data): string => isset($data['subject']['title']) ? 'post' : 'item',
+                    ],
                 ];
             }
         };
@@ -415,12 +417,10 @@ trait FactoryTestTrait
         $posts = $this->container->build(PostsFactory::class);
 
         $fromArray = $notes->make([
-            'name' => 'post',
             'subject' => $posts->data(),
         ]);
 
         $fromFactory = $notes->make([
-            'name' => 'post',
             'subject' => $posts,
         ]);
 
