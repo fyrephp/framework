@@ -23,6 +23,7 @@ use function array_any;
 use function array_merge;
 use function array_reverse;
 use function assert;
+use function count;
 use function explode;
 use function in_array;
 
@@ -58,6 +59,13 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
      * @var array<string, array<string, mixed>>
      */
     protected array|null $aliasMap = null;
+
+    /**
+     * @var TEntity[]|null
+     */
+    protected array|null $buffer;
+
+    protected int|null $chunkSize;
 
     /**
      * @var Collection<int, TEntity>
@@ -97,38 +105,21 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
         bool $buffer = true
     ) {
         $eagerLoad = $query->getEagerLoadPaths() !== [];
-        $chunkSize = $eagerLoad && !$buffer ? $query->getChunkSize() : null;
 
+        $this->buffer = $buffer ? [] : null;
+        $this->chunkSize = $eagerLoad && !$buffer ? $query->getChunkSize() : null;
         $this->query = $query;
         $this->result = $result
             ->decorate(fn(array $row): Entity => $this->parseRow($row) |> $this->buildEntity(...));
 
-        $this->collection = new Collection(function() use ($chunkSize): Generator {
-            while (!$this->freed && $this->result->valid()) {
-                $index = $this->result->key();
+        $this->collection = new Collection(function(): Generator {
+            $index = 0;
 
-                if ($chunkSize !== null && $index % $chunkSize === 0) {
-                    $this->loadChunk($index, $chunkSize);
-                }
-
-                $entity = $this->result->current();
-
-                $this->result->clearBuffer($index);
-                $this->result->next();
-
-                if (!$this->result->valid()) {
-                    $this->free();
-                }
-
+            while (($entity = $this->buffer[$index] ?? $this->read()) !== null) {
                 yield $entity;
+                $index++;
             }
-
-            $this->free();
         });
-
-        if ($buffer) {
-            $this->collection = $this->collection->cache();
-        }
 
         if ($eagerLoad && $buffer) {
             static::loadContain(
@@ -209,14 +200,22 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
     /**
      * Returns a result by index.
      *
-     * Note: This iterates the collection until the index is reached; when buffering is
-     * disabled this may advance the underlying result cursor.
+     * Buffered results use a zero-based index. When streaming, the index is relative
+     * to the next unread entity and fetching advances the cursor.
      *
      * @param int $index The index.
      * @return TEntity|null The result.
      */
     public function fetch(int $index): Entity|null
     {
+        if ($this->buffer !== null && $index >= 0) {
+            while (!$this->freed && count($this->buffer) <= $index) {
+                $this->read();
+            }
+
+            return $this->buffer[$index] ?? null;
+        }
+
         foreach ($this as $key => $entity) {
             if ($key === $index) {
                 return $entity;
@@ -227,19 +226,25 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
     }
 
     /**
-     * Frees the result from memory.
+     * Releases the underlying result and stops reading rows.
      *
-     * Note: This is idempotent and also stops streaming iteration.
+     * Previously buffered entities remain available.
      */
     public function free(): void
     {
-        if (!$this->freed) {
-            $this->freed = true;
-            $this->result->free();
-            $this->result->clearBuffer();
-            $this->query = null;
-            $this->aliasMap = null;
-            $this->columnMap = [];
+        if ($this->freed) {
+            return;
+        }
+
+        $this->freed = true;
+        $this->result->free();
+        $this->result->clearBuffer();
+        $this->query = null;
+        $this->aliasMap = null;
+        $this->columnMap = [];
+
+        if ($this->buffer !== null) {
+            $this->collection = new Collection($this->buffer);
         }
     }
 
@@ -486,6 +491,41 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
         }
 
         return $data;
+    }
+
+    /**
+     * Reads the next entity from the result set.
+     *
+     * @return TEntity|null The next entity, or null if the result is exhausted.
+     */
+    protected function read(): Entity|null
+    {
+        if ($this->freed || !$this->result->valid()) {
+            $this->free();
+
+            return null;
+        }
+
+        $index = $this->result->key();
+
+        if ($this->chunkSize !== null && $index % $this->chunkSize === 0) {
+            $this->loadChunk($index, $this->chunkSize);
+        }
+
+        $entity = $this->result->current();
+
+        $this->result->clearBuffer($index);
+        $this->result->next();
+
+        if ($this->buffer !== null) {
+            $this->buffer[] = $entity;
+        }
+
+        if (!$this->result->valid()) {
+            $this->free();
+        }
+
+        return $entity;
     }
 
     /**

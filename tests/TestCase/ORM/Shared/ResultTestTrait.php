@@ -120,6 +120,74 @@ trait ResultTestTrait
         );
     }
 
+    public function testFetchDuringIteration(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->insertQuery()
+            ->values([['id' => 1], ['id' => 2], ['id' => 3]])
+            ->execute();
+
+        $posts = $Posts->find(orderBy: 'Posts.id')->all();
+        $iterator = $posts->getIterator();
+        $first = $iterator->current();
+
+        $last = $posts->fetch(2);
+
+        $this->assertSame(
+            3,
+            $last->id
+        );
+
+        $this->assertSame(
+            $first,
+            $posts->fetch(0)
+        );
+
+        $iterator->next();
+
+        $this->assertSame(
+            $posts->fetch(1),
+            $iterator->current()
+        );
+
+        $this->assertSame(
+            [$first, $iterator->current(), $last],
+            $posts->toArray()
+        );
+
+        $this->assertNull(
+            $posts->fetch(3)
+        );
+    }
+
+    public function testFetchWithoutBuffering(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->insertQuery()
+            ->values([['id' => 1], ['id' => 2], ['id' => 3]])
+            ->execute();
+
+        $posts = $Posts->find(orderBy: 'Posts.id')
+            ->disableBuffering()
+            ->all();
+
+        $this->assertSame(
+            1,
+            $posts->fetch(0)->id
+        );
+
+        $this->assertSame(
+            3,
+            $posts->fetch(1)->id
+        );
+
+        $this->assertNull(
+            $posts->fetch(0)
+        );
+    }
+
     public function testFirst(): void
     {
         $Items = $this->modelRegistry->use('Items');
@@ -180,6 +248,29 @@ trait ResultTestTrait
         $this->assertArraysAreIdentical(
             [],
             $result->toArray()
+        );
+    }
+
+    public function testFreeAfterFetch(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->insertQuery()
+            ->values([['id' => 1], ['id' => 2], ['id' => 3], ['id' => 4]])
+            ->execute();
+
+        $posts = $Posts->find(orderBy: 'Posts.id')->all();
+        $first = $posts->fetch(0);
+
+        $posts->free();
+
+        $this->assertSame(
+            [$first],
+            $posts->toArray()
+        );
+
+        $this->assertNull(
+            $posts->fetch(1)
         );
     }
 

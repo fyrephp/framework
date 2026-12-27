@@ -315,6 +315,32 @@ final class MessageTest extends TestCase
         );
     }
 
+    public function testWithHeaderArrayInvalidValue(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs("Header value `bad\nvalue` is not valid.");
+
+        $message = new Message();
+
+        $message->withHeader('test', ['valid', "bad\nvalue"]);
+    }
+
+    public function testWithHeaderArrayKeys(): void
+    {
+        $message = new Message()->withHeader('test', [
+            'first' => " value\t",
+            3 => 42,
+        ]);
+
+        $this->assertArraysAreIdentical(
+            [
+                'first' => 'value',
+                3 => '42',
+            ],
+            $message->getHeader('test')
+        );
+    }
+
     public function testWithHeaderEmpty(): void
     {
         $message1 = new Message();

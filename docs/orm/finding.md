@@ -301,8 +301,8 @@ The connection must allow queries while the parent cursor is open. Otherwise, us
 
 - `Result::columns()` and `Result::columnCount()` expose result-set metadata.
 - `Result::getType($name)` returns the database type handler for a column (when available).
-- `Result::free()` releases resources early and stops streaming iteration.
-- `Result::fetch($index)` reads an entity at an index (but can advance the cursor when streaming).
+- `Result::free()` releases the cursor early. Entities already buffered remain available.
+- `Result::fetch($index)` reads an entity by its zero-based index. Repeated reads of a buffered index return the same entity directly. When streaming, the index is relative to the next unread entity and fetching advances the cursor.
 
 ### Forwarded collection methods
 

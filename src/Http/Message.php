@@ -11,7 +11,6 @@ use Psr\Http\Message\StreamInterface;
 use Stringable;
 
 use function array_combine;
-use function array_map;
 use function gettype;
 use function implode;
 use function in_array;
@@ -299,30 +298,29 @@ class Message implements MessageInterface
             throw new InvalidArgumentException('Header value cannot be empty.');
         }
 
-        $values = array_map(
-            static function(mixed $value): string {
-                if (!is_string($value) && !is_numeric($value)) {
-                    throw new InvalidArgumentException(sprintf(
-                        'Header value must be a string or number. Given value: %s',
-                        gettype($value)
-                    ));
-                }
+        $filtered = [];
 
-                $value = (string) $value;
+        foreach ($values as $key => $value) {
+            if (!is_string($value) && !is_numeric($value)) {
+                throw new InvalidArgumentException(sprintf(
+                    'Header value must be a string or number. Given value: %s',
+                    gettype($value)
+                ));
+            }
 
-                if (preg_match('/[^\x09\x20-\x7E]/', $value)) {
-                    throw new InvalidArgumentException(sprintf(
-                        'Header value `%s` is not valid.',
-                        $value
-                    ));
-                }
+            $value = (string) $value;
 
-                return trim($value, " \t");
-            },
-            $values
-        );
+            if (preg_match('/[^\x09\x20-\x7E]/', $value)) {
+                throw new InvalidArgumentException(sprintf(
+                    'Header value `%s` is not valid.',
+                    $value
+                ));
+            }
 
-        return $values;
+            $filtered[$key] = trim($value, " \t");
+        }
+
+        return $filtered;
     }
 
     /**
