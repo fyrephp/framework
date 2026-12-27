@@ -46,7 +46,11 @@ composer test:sqlite
 composer test:external
 ```
 
-Service-backed suites use the ports and credentials in `phpunit.xml`. Use dedicated test databases because fixture cleanup truncates tables. To run the MySQL suite with the supplied defaults, start MySQL from `docker-compose.yml`.
+Service-backed suites use the ports and credentials in `phpunit.xml`. Use dedicated test databases because fixture cleanup truncates tables.
+
+The MySQL, MariaDB and PostgreSQL services in `docker-compose.yml` store test data on `tmpfs` to speed up table resets. Stopping a container discards its database contents.
+
+To run the MySQL suite with the supplied defaults, start MySQL from `docker-compose.yml`.
 
 ```bash
 docker compose up -d --wait mysql

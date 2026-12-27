@@ -1,6 +1,8 @@
 services:
   mysql:
     image: mysql:8.4
+    tmpfs:
+      - /var/lib/mysql
     environment:
       MYSQL_ROOT_PASSWORD: testpassword
       MYSQL_DATABASE: test
@@ -14,6 +16,8 @@ services:
 
   mariadb:
     image: mariadb:11
+    tmpfs:
+      - /var/lib/mysql
     environment:
       MARIADB_ROOT_PASSWORD: testpassword
       MARIADB_DATABASE: test
@@ -27,6 +31,8 @@ services:
 
   postgres:
     image: postgres:18
+    tmpfs:
+      - /var/lib/postgresql
     environment:
       POSTGRES_PASSWORD: testpassword
       POSTGRES_DB: test
