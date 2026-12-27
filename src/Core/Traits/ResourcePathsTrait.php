@@ -20,7 +20,7 @@ use function sprintf;
 trait ResourcePathsTrait
 {
     /**
-     * @var array<string, list<string>>
+     * @var array<string, string[]>
      */
     protected array $paths = [];
 

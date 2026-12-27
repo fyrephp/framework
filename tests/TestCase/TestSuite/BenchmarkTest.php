@@ -18,7 +18,7 @@ final class BenchmarkTest extends TestCase
     protected Benchmark $benchmark;
 
     /**
-     * @return array<string, array{list<string>, string}>
+     * @return array<string, array{string[], string}>
      */
     public static function resultProvider(): array
     {
@@ -160,7 +160,7 @@ final class BenchmarkTest extends TestCase
     }
 
     /**
-     * @param list<string> $names
+     * @param string[] $names
      */
     #[DataProvider('resultProvider')]
     public function testRunResultMetadata(array $names, string $name): void

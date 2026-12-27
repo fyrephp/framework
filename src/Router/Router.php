@@ -1017,7 +1017,7 @@ class Router
      * Returns the URI's origin first, followed by forms a browser could have expanded.
      *
      * @param UriInterface $uri The URI.
-     * @return non-empty-list<string> The possible signed origins.
+     * @return non-empty-array<int, string> The possible signed origins.
      */
     protected function getSignatureOrigins(UriInterface $uri): array
     {

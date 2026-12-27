@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 trait ProxyTestTrait
 {
     /**
-     * @return array<string, array{list<string>, array<string, array<string, string>>, string}>
+     * @return array<string, array{string[], array<string, array<string, string>>, string}>
      */
     public static function clientIpProxyChainProvider(): array
     {
@@ -83,7 +83,7 @@ trait ProxyTestTrait
     }
 
     /**
-     * @param list<string> $trustedProxies
+     * @param string[] $trustedProxies
      * @param array<string, array<string, string>> $options
      */
     #[DataProvider('clientIpProxyChainProvider')]

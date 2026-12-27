@@ -39,10 +39,10 @@ use function array_values;
 use function assert;
 use function count;
 use function filter_var;
+use function floor;
 use function gettype;
 use function implode;
 use function in_array;
-use function intdiv;
 use function is_array;
 use function is_int;
 use function is_numeric;
@@ -357,7 +357,7 @@ abstract class QueryGenerator
         $keySize = count($key);
         $parameters = $columns * ($keySize + 1) + $keySize;
 
-        return intdiv($parameterLimit, $parameters) |> max(1, ?);
+        return (int) floor($parameterLimit / $parameters) |> max(1, ?);
     }
 
     /**

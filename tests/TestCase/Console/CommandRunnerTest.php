@@ -52,7 +52,7 @@ final class CommandRunnerTest extends TestCase
     protected CommandRunner $runner;
 
     /**
-     * @return array<string, array{list<string>}>
+     * @return array<string, array{string[]}>
      */
     public static function commandArgumentsProvider(): array
     {
@@ -286,7 +286,7 @@ final class CommandRunnerTest extends TestCase
     }
 
     /**
-     * @param list<string> $arguments
+     * @param string[] $arguments
      */
     #[DataProvider('commandArgumentsProvider')]
     public function testHandleCommandArguments(array $arguments): void

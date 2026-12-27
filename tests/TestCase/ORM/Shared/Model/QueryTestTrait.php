@@ -38,7 +38,7 @@ trait QueryTestTrait
     }
 
     /**
-     * @return array<string, array{list<int|string>, int, list<int>}>
+     * @return array<string, array{(int|string)[], int, int[]}>
      */
     public static function deleteManyBatchFailureProvider(): array
     {
@@ -424,8 +424,8 @@ trait QueryTestTrait
     }
 
     /**
-     * @param list<int|string> $ids The primary keys to delete.
-     * @param list<int> $expected The IDs from completed batches.
+     * @param (int|string)[] $ids The primary keys to delete.
+     * @param int[] $expected The IDs from completed batches.
      */
     #[DataProvider('deleteManyBatchFailureProvider')]
     public function testDeleteManyBatchFailure(array $ids, int $failedIndex, array $expected): void

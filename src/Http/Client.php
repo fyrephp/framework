@@ -758,7 +758,7 @@ class Client implements ClientInterface
      * Checks the request host before passing the request to the handler.
      *
      * @param RequestInterface $request The Request.
-     * @param list<string>|null $hosts The allowed hosts.
+     * @param string[]|null $hosts The allowed hosts.
      *
      * @throws RequestException If the host is not allowed.
      */
@@ -793,7 +793,7 @@ class Client implements ClientInterface
      * Normalizes the allowed hosts.
      *
      * @param mixed $hosts The allowed hosts option.
-     * @return list<string>|null The normalized hosts, or null for unrestricted requests.
+     * @return string[]|null The normalized hosts, or null for unrestricted requests.
      *
      * @throws InvalidArgumentException If the allowed hosts are not valid.
      */

@@ -78,7 +78,7 @@ final class AuthenticatorTest extends TestCase
     }
 
     /**
-     * @return array<string, array{string|null, list<string>}>
+     * @return array<string, array{string|null, string[]}>
      */
     public static function cookieSaltNoticeProvider(): array
     {
@@ -537,7 +537,7 @@ final class AuthenticatorTest extends TestCase
     }
 
     /**
-     * @param list<string> $expected
+     * @param string[] $expected
      */
     #[DataProvider('cookieSaltNoticeProvider')]
     public function testCookieAuthenticatorLoginRememberSaltNotice(string|null $salt, array $expected): void

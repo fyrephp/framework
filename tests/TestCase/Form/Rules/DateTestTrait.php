@@ -12,7 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 trait DateTestTrait
 {
     /**
-     * @return array<string, array{class-string<Date|DateTime|Time>, array<string, list<string>>}>
+     * @return array<string, array{class-string<Date|DateTime|Time>, array<string, string[]>}>
      */
     public static function dateObjectsProvider(): array
     {
@@ -47,7 +47,7 @@ trait DateTestTrait
 
     /**
      * @param class-string<Date|DateTime|Time> $class
-     * @param array<string, list<string>> $expected
+     * @param array<string, string[]> $expected
      */
     #[DataProvider('dateObjectsProvider')]
     public function testDateObjects(string $class, array $expected): void

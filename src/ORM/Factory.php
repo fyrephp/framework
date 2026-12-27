@@ -125,7 +125,7 @@ abstract class Factory
      *
      * @param int $count The number of entities.
      * @param array<string, mixed> $overrides Field overrides for each entity.
-     * @return list<TEntity> The saved entities.
+     * @return TEntity[] The saved entities.
      *
      * @throws InvalidArgumentException If the count is negative.
      * @throws PersistenceFailedException If the save fails.
@@ -196,7 +196,7 @@ abstract class Factory
      *
      * @param int $count The number of entities.
      * @param array<string, mixed> $overrides Field overrides for each entity.
-     * @return list<TEntity> The new entities.
+     * @return TEntity[] The new entities.
      *
      * @throws InvalidArgumentException If the count is negative.
      */

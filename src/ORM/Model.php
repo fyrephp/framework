@@ -68,10 +68,10 @@ use function assert;
 use function count;
 use function ctype_upper;
 use function explode;
+use function floor;
 use function get_debug_type;
 use function implode;
 use function in_array;
-use function intdiv;
 use function is_array;
 use function is_int;
 use function is_numeric;
@@ -2238,10 +2238,10 @@ class Model implements EventListenerInterface
     /**
      * Groups entities in input order, applying rule limits when saving.
      *
-     * @param list<TEntity> $entities The entities.
+     * @param TEntity[] $entities The entities.
      * @param positive-int $batchSize The requested batch size.
      * @param bool $checkRules Whether to apply rule batch limits.
-     * @return Generator<int, non-empty-list<TEntity>> The batches in input order.
+     * @return Generator<int, non-empty-array<int, TEntity>> The batches in input order.
      */
     protected function entityBatches(array $entities, int $batchSize, bool $checkRules = false): Generator
     {
@@ -2436,7 +2436,7 @@ class Model implements EventListenerInterface
      * Matches generated IDs by unique key, independent of the database's result order.
      *
      * @param InsertQuery $query The insert query.
-     * @param non-empty-list<SaveRecord> $records The records.
+     * @param non-empty-array<int, SaveRecord> $records The records.
      */
     protected function insertWithGeneratedIds(InsertQuery $query, array $records): void
     {
@@ -2499,13 +2499,13 @@ class Model implements EventListenerInterface
     {
         $parametersPerKey = $this->getPrimaryKey() |> count(...) |> max(1, ?);
 
-        return intdiv(static::KEY_PARAMETER_LIMIT, $parametersPerKey) |> max(1, ?);
+        return (int) floor(static::KEY_PARAMETER_LIMIT / $parametersPerKey) |> max(1, ?);
     }
 
     /**
      * Deletes one entity or a batch of independent entities.
      *
-     * @param non-empty-list<TEntity> $entities The entities.
+     * @param non-empty-array<int, TEntity> $entities The entities.
      * @param array<mixed> $options The delete options.
      * @return TEntity|true The failed Entity, or true on success.
      */
@@ -2636,7 +2636,7 @@ class Model implements EventListenerInterface
     /**
      * Saves one entity or a batch of independent entities.
      *
-     * @param non-empty-list<TEntity> $entities The entities.
+     * @param non-empty-array<int, TEntity> $entities The entities.
      * @param array<mixed> $options The save options.
      * @return TEntity|true The failed Entity, or true on success.
      */
@@ -2933,7 +2933,7 @@ class Model implements EventListenerInterface
     /**
      * Returns unique indexes suitable for matching generated IDs to inserted rows.
      *
-     * @return list<array<string, int>> The unique key columns indexed by name.
+     * @return array<string, int>[] The unique key columns indexed by name.
      */
     protected function uniqueInsertKeys(): array
     {
@@ -2973,7 +2973,7 @@ class Model implements EventListenerInterface
     /**
      * Writes a group of compatible records.
      *
-     * @param non-empty-list<SaveRecord> $records The records.
+     * @param non-empty-array<int, SaveRecord> $records The records.
      */
     protected function writeBatch(array $records): void
     {
@@ -3052,8 +3052,8 @@ class Model implements EventListenerInterface
     /**
      * Groups consecutive writes with matching columns and distinct keys.
      *
-     * @param list<SaveRecord> $records The prepared records.
-     * @return Generator<int, non-empty-list<SaveRecord>> The records for each statement.
+     * @param SaveRecord[] $records The prepared records.
+     * @return Generator<int, non-empty-array<int, SaveRecord>> The records for each statement.
      */
     protected function writeBatches(array $records): Generator
     {
@@ -3111,7 +3111,7 @@ class Model implements EventListenerInterface
             if ($batch === []) {
                 $batchKeys = array_keys($key);
                 $limit = $insert ?
-                    intdiv(static::WRITE_PARAMETER_LIMIT, count($data)) :
+                    (int) floor(static::WRITE_PARAMETER_LIMIT / count($data)) :
                     $this->getConnection()->generator()
                         ->getUpdateBatchSize($data, $key, static::WRITE_PARAMETER_LIMIT);
             }

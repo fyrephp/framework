@@ -17,12 +17,12 @@ function factory(PostsFactory $posts): void
     assertType(Post::class, $posts->make());
     assertType(Post::class, $posts->published()->create());
 
-    assertType('list<Tests\Mock\Entities\Post>', $posts->state(['title' => 'Example'])->makeMany(2));
-    assertType('list<Tests\Mock\Entities\Post>', $posts->createMany(2));
+    assertType('array<Tests\Mock\Entities\Post>', $posts->state(['title' => 'Example'])->makeMany(2));
+    assertType('array<Tests\Mock\Entities\Post>', $posts->createMany(2));
 }
 
 function factoryFallback(Factory $factory): void
 {
     assertType(Entity::class, $factory->make());
-    assertType('list<Fyre\ORM\Entity>', $factory->createMany(2));
+    assertType('array<Fyre\ORM\Entity>', $factory->createMany(2));
 }

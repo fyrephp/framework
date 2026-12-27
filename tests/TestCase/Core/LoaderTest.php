@@ -19,7 +19,7 @@ final class LoaderTest extends TestCase
     protected Loader $loader;
 
     /**
-     * @return array<string, array{array<string, list<string>|string>}>
+     * @return array<string, array{array<string, string|string[]>}>
      */
     public static function namespacePathProvider(): array
     {
@@ -186,7 +186,7 @@ final class LoaderTest extends TestCase
     }
 
     /**
-     * @param array<string, list<string>|string> $namespaces
+     * @param array<string, string|string[]> $namespaces
      */
     #[DataProvider('namespacePathProvider')]
     public function testNamespace(array $namespaces): void

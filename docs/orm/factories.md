@@ -17,7 +17,7 @@ creates an empty definition without reading a database. Set the fields your mode
 
 The generator uses `EntityLocator` to determine the entity type. When `Posts` maps to
 `App\Entities\Post`, the generated `@extends Factory<Post>` annotation lets PHPStan infer
-`Post` for `make()` and `create()`, and `list<Post>` for the batch methods. If you generate
+`Post` for `make()` and `create()`, and `Post[]` for the batch methods. If you generate
 the factory before the entity exists, the annotation uses the default entity class. Update the
 import and annotation when you add the entity.
 

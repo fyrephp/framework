@@ -64,7 +64,7 @@ class Container implements ContainerInterface
     protected static Container|null $instance = null;
 
     /**
-     * @var array<string, list<Closure>>
+     * @var array<string, Closure[]>
      */
     protected array $afterResolvingCallbacks = [];
 
@@ -84,7 +84,7 @@ class Container implements ContainerInterface
     protected array $buildStack = [];
 
     /**
-     * @var WeakMap<Closure, list<string>>
+     * @var WeakMap<Closure, string[]>
      */
     protected WeakMap $closureArgumentKeys;
 

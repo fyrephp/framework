@@ -12,7 +12,7 @@ use function array_map;
 trait ExtractTestTrait
 {
     /**
-     * @return array<string, array{list<array<string, mixed>>, (Closure(array<string, mixed>, int): int)|string}>
+     * @return array<string, array{array<string, mixed>[], (Closure(array<string, mixed>, int): int)|string}>
      */
     public static function extractPathProvider(): array
     {
@@ -34,7 +34,7 @@ trait ExtractTestTrait
     }
 
     /**
-     * @param list<array<string, mixed>> $values
+     * @param array<string, mixed>[] $values
      * @param (Closure(array<string, mixed>, int): int)|string $valuePath
      */
     #[DataProvider('extractPathProvider')]

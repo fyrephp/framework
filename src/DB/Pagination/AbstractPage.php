@@ -33,7 +33,7 @@ abstract class AbstractPage implements Countable, IteratorAggregate, JsonSeriali
     protected array|null $items = null;
 
     /**
-     * @var list<Closure>
+     * @var Closure[]
      */
     protected array $mappers = [];
 
