@@ -13,8 +13,10 @@ use MemcachedException;
 use Override;
 
 use function array_combine;
+use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_values;
 use function in_array;
 use function iterator_to_array;
 use function sprintf;
@@ -165,6 +167,30 @@ class MemcachedCacher extends Cacher
         }
 
         return $value;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function getMultiple(iterable $keys, mixed $default = null): iterable
+    {
+        $batches = $this->keyBatches($keys);
+        $results = [];
+
+        foreach ($batches as $batch) {
+            $values = array_values($batch) |> $this->connection->getMulti(...);
+
+            if ($values === false) {
+                throw new CacheException('Memcached cache read failed.');
+            }
+
+            foreach ($batch as $key => $preparedKey) {
+                $results[$key] = array_key_exists($preparedKey, $values) ? $values[$preparedKey] : $default;
+            }
+        }
+
+        return $results;
     }
 
     /**

@@ -5,6 +5,8 @@ namespace Tests\TestCase\DB\Shared\Query;
 
 use Fyre\DB\Exceptions\DbException;
 
+use function array_values;
+
 trait UpdateTestTrait
 {
     public function testUpdate(): void
@@ -153,6 +155,27 @@ trait UpdateTestTrait
         $this->assertSame(
             2,
             $this->db->affectedRows()
+        );
+    }
+
+    public function testUpdateBatchCompositeKeyBindings(): void
+    {
+        $query = $this->db->updateBatch('test')
+            ->set([
+                ['id' => 1, 'tenant_id' => null, 'name' => 'First', 'score' => 5],
+                ['id' => 2, 'tenant_id' => 3, 'name' => 'Second'],
+            ], ['tenant_id', 'id']);
+
+        $binder = $this->db->valueBinder();
+        $query->sql($binder);
+
+        $this->assertArraysAreIdentical(
+            [
+                1, 'First', 3, 2, 'Second',
+                1, 5,
+                1, 3, 2,
+            ],
+            $binder->bindings() |> array_values(...)
         );
     }
 

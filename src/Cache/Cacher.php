@@ -10,6 +10,8 @@ use Fyre\Cache\Exceptions\CacheException;
 use Fyre\Cache\Exceptions\InvalidArgumentException;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
+use Fyre\Utility\Collection;
+use Generator;
 use Override;
 use Psr\SimpleCache\CacheInterface;
 use stdClass;
@@ -26,6 +28,8 @@ abstract class Cacher implements CacheInterface
 {
     use DebugTrait;
     use MacroTrait;
+
+    protected const READ_BATCH_SIZE = 256;
 
     /**
      * @var array<string, mixed>
@@ -306,6 +310,21 @@ abstract class Cacher implements CacheInterface
         $end = $start->add($expire);
 
         return $end->getTimestamp() - $start->getTimestamp();
+    }
+
+    /**
+     * Prepares keys in batches while preserving their original names.
+     *
+     * @param iterable<string> $keys The cache keys.
+     * @return Collection<int, array<string, string>> The key batches.
+     */
+    protected function keyBatches(iterable $keys): Collection
+    {
+        return new Collection(function() use ($keys): Generator {
+            foreach ($keys as $key) {
+                yield $key => $this->prepareKey($key);
+            }
+        })->chunk(static::READ_BATCH_SIZE, preserveKeys: true);
     }
 
     /**

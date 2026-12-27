@@ -15,6 +15,7 @@ use RedisException;
 use function array_map;
 use function count;
 use function gettype;
+use function is_array;
 use function iterator_to_array;
 use function serialize;
 use function sprintf;
@@ -198,25 +199,40 @@ class RedisCacher extends Cacher
     {
         $key = $this->prepareKey($key);
 
-        $data = $this->connection->hMget($key, ['type', 'value']);
+        return $this->connection->hMget($key, ['type', 'value']) |> static::decodeValue(?, $default);
+    }
 
-        switch ($data['type']) {
-            case 'array':
-            case 'object':
-                return unserialize($data['value']);
-            case 'boolean':
-                return (bool) $data['value'];
-            case 'double':
-                return (float) $data['value'];
-            case 'integer':
-                return (int) $data['value'];
-            case 'string':
-                return (string) $data['value'];
-            case 'NULL':
-                return null;
-            default:
-                return $default;
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function getMultiple(iterable $keys, mixed $default = null): iterable
+    {
+        $batches = $this->keyBatches($keys);
+        $results = [];
+
+        foreach ($batches as $batch) {
+            $pipeline = $this->connection->pipeline();
+
+            foreach ($batch as $preparedKey) {
+                $pipeline->hMget($preparedKey, ['type', 'value']);
+            }
+
+            $values = $pipeline->exec();
+
+            if (!is_array($values) || count($values) !== count($batch)) {
+                throw new CacheException('Redis cache read failed.');
+            }
+
+            $index = 0;
+
+            foreach ($batch as $key => $_) {
+                $results[$key] = static::decodeValue($values[$index], $default);
+                $index++;
+            }
         }
+
+        return $results;
     }
 
     /**
@@ -302,5 +318,25 @@ class RedisCacher extends Cacher
         }
 
         return $this->connection->expire($key, $expires);
+    }
+
+    /**
+     * Restores a cached value from its Redis hash.
+     *
+     * @param array<string, mixed>|false $data The hash fields.
+     * @param mixed $default The default value.
+     * @return mixed The cached value or the default.
+     */
+    protected static function decodeValue(array|false $data, mixed $default): mixed
+    {
+        return match ($data['type'] ?? null) {
+            'array', 'object' => unserialize($data['value']),
+            'boolean' => (bool) $data['value'],
+            'double' => (float) $data['value'],
+            'integer' => (int) $data['value'],
+            'string' => (string) $data['value'],
+            'NULL' => null,
+            default => $default,
+        };
     }
 }

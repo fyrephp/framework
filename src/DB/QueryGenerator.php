@@ -1264,20 +1264,23 @@ abstract class QueryGenerator
             |> array_filter(?, static fn(int|string $column): bool => !in_array($column, $keys))
             |> array_values(...);
 
-        $allConditions = [];
-        $allValues = [];
-        $updateData = [];
-
-        foreach ($data as $j => $values) {
-            $updateValues = array_map(
-                static fn(string $column): mixed => $values[$column] ?? null,
-                $keys
-            );
-
-            $allConditions[$j] = static::combineConditions($keys, $updateValues);
-            $allValues[] = $updateValues;
+        $quotedKeys = [];
+        foreach ($keys as $key) {
+            $quotedKeys[] = new IdentifierExpression($key) |> $this->parseExpression(?, $binder, false);
         }
 
+        $allValues = [];
+        foreach ($data as $i => $values) {
+            $keyValues = [];
+
+            foreach ($keys as $key) {
+                $keyValues[] = $values[$key] ?? null;
+            }
+
+            $allValues[$i] = $keyValues;
+        }
+
+        $updateData = [];
         foreach ($columns as $column) {
             $column = (string) $column;
             $quotedColumn = $this->connection->quoteIdentifierPart($column);
@@ -1286,16 +1289,22 @@ abstract class QueryGenerator
             // PostgreSQL needs a typed CASE branch when every result is a placeholder.
             $useElse = $binder !== null;
 
-            foreach ($data as $j => $values) {
+            foreach ($data as $i => $values) {
                 if (!array_key_exists($column, $values)) {
                     $useElse = true;
 
                     continue;
                 }
 
-                $sql .= ' WHEN ';
-                $sql .= $this->buildConditionExpression($allConditions[$j], $binder);
-                $sql .= ' THEN ';
+                $conditions = [];
+                foreach ($quotedKeys as $index => $key) {
+                    $value = $allValues[$i][$index];
+                    $conditions[] = $value === null ?
+                        $key.' IS NULL' :
+                        $key.' = '.$this->parseExpression($value, $binder);
+                }
+
+                $sql .= ' WHEN '.implode(' AND ', $conditions).' THEN ';
                 $sql .= $this->parseExpression($values[$column], $binder);
             }
 

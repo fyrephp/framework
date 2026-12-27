@@ -5,7 +5,12 @@ namespace Tests\TestCase\Cache\Cacher;
 
 use Fyre\Cache\Cacher;
 use Fyre\Cache\Exceptions\CacheException;
+use Generator;
 use PHPUnit\Framework\Attributes\DataProvider;
+
+use function array_fill_keys;
+use function array_map;
+use function range;
 
 /**
  * @property Cacher $cacher
@@ -41,6 +46,62 @@ trait GetSetTestTrait
         $this->expectExceptionMessageIs('Cache key `test/` is not valid.');
 
         $this->cacher->get('test/');
+    }
+
+    public function testGetMultipleBatches(): void
+    {
+        $keys = range(1, 300)
+            |> array_map(static fn(int $id): string => 'item.'.$id, ?);
+
+        $this->cacher->set('item.1', 'first');
+        $this->cacher->set('item.300', 'last');
+
+        $expected = array_fill_keys($keys, 'missing');
+        $expected['item.1'] = 'first';
+        $expected['item.300'] = 'last';
+
+        $this->assertSame(
+            $expected,
+            $this->cacher->getMultiple($keys, 'missing')
+        );
+    }
+
+    public function testGetMultipleEmpty(): void
+    {
+        $this->assertSame(
+            [],
+            $this->cacher->getMultiple([])
+        );
+    }
+
+    public function testGetMultipleGenerator(): void
+    {
+        $this->cacher->set('first', false);
+        $this->cacher->set('second', null);
+
+        $keys = static function(): Generator {
+            yield 0 => 'second';
+            yield 0 => 'missing';
+            yield 1 => 'first';
+            yield 2 => 'second';
+        };
+
+        $this->assertSame(
+            [
+                'second' => null,
+                'missing' => 'default',
+                'first' => false,
+            ],
+            $this->cacher->getMultiple($keys(), 'default')
+        );
+    }
+
+    public function testGetMultipleInvalidKey(): void
+    {
+        $this->expectException(CacheException::class);
+        $this->expectExceptionMessageIs('Cache key `test/` is not valid.');
+
+        $this->cacher->getMultiple(['first', 'test/']);
     }
 
     #[DataProvider('setGetProvider')]

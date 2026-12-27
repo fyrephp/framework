@@ -107,6 +107,24 @@ trait TagsTestTrait
         );
     }
 
+    public function testTaggedInvalidateSingleTag(): void
+    {
+        $activeUsers = $this->cacher->tags(['users', 'active']);
+        $users = $this->cacher->tags('users');
+
+        $activeUsers->set('user.1', 'active');
+        $users->set('user.1', 'user');
+
+        $this->cacher->invalidateTag('active');
+
+        $this->assertNull($activeUsers->get('user.1'));
+        $this->assertSame('user', $users->get('user.1'));
+
+        $activeUsers->set('user.1', 'updated');
+
+        $this->assertSame('updated', $activeUsers->get('user.1'));
+    }
+
     public function testTaggedInvalidateTag(): void
     {
         $usersCache = $this->cacher->tags('users');
