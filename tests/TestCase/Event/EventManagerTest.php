@@ -223,6 +223,32 @@ final class EventManagerTest extends TestCase
         );
     }
 
+    public function testHasIncludeParents(): void
+    {
+        $parent = $this->container->build(EventManager::class, [
+            'parentEventManager' => $this->eventManager,
+        ]);
+        $child = $this->container->build(EventManager::class, [
+            'parentEventManager' => $parent,
+        ]);
+
+        $this->eventManager->on('test', static function(): void {});
+
+        $this->assertFalse(
+            $child->has('test')
+        );
+
+        $this->assertTrue(
+            $child->has('test', includeParents: true)
+        );
+
+        $this->eventManager->off('test');
+
+        $this->assertFalse(
+            $child->has('test', includeParents: true)
+        );
+    }
+
     public function testHasInvalid(): void
     {
         $this->assertFalse(

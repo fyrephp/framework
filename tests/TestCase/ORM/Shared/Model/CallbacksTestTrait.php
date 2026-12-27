@@ -3,6 +3,10 @@ declare(strict_types=1);
 
 namespace Tests\TestCase\ORM\Shared\Model;
 
+use ArrayObject;
+use Fyre\Event\Event;
+use Fyre\Event\EventManager;
+use Fyre\ORM\Entity;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Mock\Entities\Other;
 
@@ -179,6 +183,27 @@ trait CallbacksTestTrait
         $this->assertSame(
             'Test 2',
             $items[1]->name
+        );
+    }
+
+    public function testBeforeParseRegistersAfterParse(): void
+    {
+        $CompositeItems = $this->modelRegistry->use('CompositeItems');
+        $events = $this->container->use(EventManager::class);
+
+        $events->on('ORM.beforeParse', static function(Event $event, ArrayObject $data) use ($events): void {
+            $data['name'] = 'Before';
+
+            $events->on('ORM.afterParse', static function(Event $event, Entity $entity): void {
+                $entity->set('name', $entity->get('name').' after');
+            });
+        });
+
+        $item = $CompositeItems->newEntity(['name' => 'Test']);
+
+        $this->assertSame(
+            'Before after',
+            $item->get('name')
         );
     }
 

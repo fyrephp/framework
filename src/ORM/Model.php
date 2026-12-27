@@ -52,6 +52,7 @@ use function array_chunk;
 use function array_column;
 use function array_diff_assoc;
 use function array_filter;
+use function array_find;
 use function array_first;
 use function array_flip;
 use function array_intersect;
@@ -118,6 +119,8 @@ class Model implements EventListenerInterface
     protected string $alias;
 
     protected string|null $autoIncrementKey = null;
+
+    protected bool $autoIncrementKeyResolved = false;
 
     protected string $classAlias;
 
@@ -790,19 +793,13 @@ class Model implements EventListenerInterface
      */
     public function getAutoIncrementKey(): string|null
     {
-        if (!$this->autoIncrementKey) {
+        if ($this->autoIncrementKey === null && !$this->autoIncrementKeyResolved) {
             $schema = $this->getSchema();
 
-            foreach ($this->getPrimaryKey() as $key) {
-                $column = $schema->column($key);
+            $this->autoIncrementKey = $this->getPrimaryKey()
+                |> array_find(?, static fn(string $key): bool => $schema->column($key)->isAutoIncrement());
 
-                if (!$column->isAutoIncrement()) {
-                    continue;
-                }
-
-                $this->autoIncrementKey = $key;
-                break;
-            }
+            $this->autoIncrementKeyResolved = true;
         }
 
         return $this->autoIncrementKey;
@@ -2217,7 +2214,7 @@ class Model implements EventListenerInterface
      */
     protected function dispatchEntityEvents(string $name, array &$entities, array $options): Entity|null
     {
-        if (!$options['events']) {
+        if (!$options['events'] || !$this->getEventManager()->has($name, includeParents: true)) {
             return null;
         }
 
@@ -2309,7 +2306,7 @@ class Model implements EventListenerInterface
         $schema = $this->getSchema();
 
         if ($options['parse']) {
-            if ($options['events']) {
+            if ($options['events'] && $this->getEventManager()->has('ORM.beforeParse', includeParents: true)) {
                 $data = new ArrayObject($data);
                 $this->dispatchEvent('ORM.beforeParse', ['data' => $data, 'options' => $options]);
                 $data = $data->getArrayCopy();
@@ -2349,19 +2346,7 @@ class Model implements EventListenerInterface
             $entity->setErrors($errors);
         }
 
-        $relationships = [];
-        foreach ($this->relationships as $relationship) {
-            $alias = $relationship->getName();
-            $property = $relationship->getProperty();
-
-            if ($associated !== null && !isset($associated[$alias])) {
-                $relationships[$property] = false;
-
-                continue;
-            }
-
-            $relationships[$property] = $alias;
-        }
+        $relationships = null;
 
         foreach ($data as $field => $value) {
             if ($options['guard'] && !$entity->isAccessible($field)) {
@@ -2374,20 +2359,27 @@ class Model implements EventListenerInterface
                 continue;
             }
 
-            if (!is_array($value) || $schema->hasColumn($field) || !isset($relationships[$field])) {
+            if (is_array($value) && $relationships === null) {
+                $relationships = [];
+
+                foreach ($this->relationships as $relationship) {
+                    $property = $relationship->getProperty();
+                    $relationships[$property] = $relationship;
+                }
+            }
+
+            if (!is_array($value) || !isset($relationships[$field]) || $schema->hasColumn($field)) {
                 $entity->set($field, $value, $options['guard'], $options['mutate']);
 
                 continue;
             }
 
-            if (!$relationships[$field]) {
+            $relationship = $relationships[$field];
+            $alias = $relationship->getName();
+
+            if ($associated !== null && !isset($associated[$alias])) {
                 continue;
             }
-
-            $alias = $relationships[$field];
-            $relationship = $this->getRelationship($alias);
-
-            assert($relationship instanceof Relationship);
 
             $relationOptions = array_merge(
                 $options,
@@ -2431,7 +2423,11 @@ class Model implements EventListenerInterface
             $entity->clean();
         }
 
-        if ($options['events'] && $options['parse']) {
+        if (
+            $options['events'] &&
+            $options['parse'] &&
+            $this->getEventManager()->has('ORM.afterParse', includeParents: true)
+        ) {
             $this->dispatchEvent('ORM.afterParse', ['entity' => $entity, 'options' => $options]);
         }
     }
@@ -2616,6 +2612,10 @@ class Model implements EventListenerInterface
 
             if ($options['events']) {
                 $connection->afterCommit(function() use ($entities, $options): void {
+                    if (!$this->getEventManager()->has('ORM.afterDeleteCommit', includeParents: true)) {
+                        return;
+                    }
+
                     foreach ($entities as $entity) {
                         $this->dispatchEvent('ORM.afterDeleteCommit', ['entity' => $entity, 'options' => $options]);
                     }
@@ -2821,6 +2821,10 @@ class Model implements EventListenerInterface
 
             if ($options['events']) {
                 $connection->afterCommit(function() use ($entities, $options): void {
+                    if (!$this->getEventManager()->has('ORM.afterSaveCommit', includeParents: true)) {
+                        return;
+                    }
+
                     foreach ($entities as $entity) {
                         $this->dispatchEvent('ORM.afterSaveCommit', ['entity' => $entity, 'options' => $options]);
                     }
@@ -3021,7 +3025,6 @@ class Model implements EventListenerInterface
         $newData = $result->fetch() ?? [];
         $schema = $this->getSchema();
         $primaryKeys = $this->getPrimaryKey();
-        $autoIncrementKey = $this->getAutoIncrementKey();
 
         foreach ($primaryKeys as $primaryKey) {
             $primaryKey = (string) $primaryKey;
@@ -3032,7 +3035,7 @@ class Model implements EventListenerInterface
 
             if (array_key_exists($primaryKey, $newData)) {
                 $value = $newData[$primaryKey];
-            } else if ($primaryKey === $autoIncrementKey) {
+            } else if ($primaryKey === $this->getAutoIncrementKey()) {
                 $value = $connection->insertId();
             } else {
                 continue;

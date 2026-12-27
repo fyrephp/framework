@@ -298,6 +298,30 @@ final class CacheTest extends TestCase
         );
     }
 
+    public function testTableClearColumnNames(): void
+    {
+        $table = $this->schema->table('test');
+        $columns = $table->columnNames();
+
+        $table->clear();
+
+        $this->cacher->set('test.test.columns', [
+            'id' => ['type' => 'int'],
+        ]);
+
+        $this->assertSame(
+            ['id'],
+            $table->columnNames()
+        );
+
+        $table->clear();
+
+        $this->assertSame(
+            $columns,
+            $table->columnNames()
+        );
+    }
+
     public function testTableClearDeletesOnlyCurrentTableMetadata(): void
     {
         $table = $this->schema->table('test');

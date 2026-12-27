@@ -23,6 +23,21 @@ trait SchemaTestTrait
         );
     }
 
+    public function testGetAutoIncrementKey(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+        $CompositeItems = $this->modelRegistry->use('CompositeItems');
+
+        $this->assertSame(
+            'id',
+            $Items->getAutoIncrementKey()
+        );
+
+        $this->assertNull(
+            $CompositeItems->getAutoIncrementKey()
+        );
+    }
+
     public function testGetDisplayName(): void
     {
         $this->assertSame(

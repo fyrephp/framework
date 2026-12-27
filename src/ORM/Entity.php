@@ -18,6 +18,7 @@ use function array_diff_key;
 use function array_fill_keys;
 use function array_filter;
 use function array_first;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
@@ -304,18 +305,13 @@ class Entity implements ArrayAccess, JsonSerializable, Stringable
      */
     public function extractDirty(array|null $fields = null): array
     {
-        $fields ??= $this->getDirty();
-
-        $result = [];
-        foreach ($fields as $field) {
-            if (!$this->isDirty($field)) {
-                continue;
-            }
-
-            $result[$field] = $this->get($field);
+        if ($fields === null) {
+            return $this->getDirty() |> $this->extract(...);
         }
 
-        return $result;
+        return array_combine($fields, $fields)
+            |> array_intersect_key(?, $this->dirty)
+            |> $this->extract(...);
     }
 
     /**

@@ -209,6 +209,39 @@ trait NewEntityTestTrait
         );
     }
 
+    public function testNewEntityAssociatedProperty(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+
+        $data = [
+            'name' => 'Test',
+            'posts' => [['title' => 'First']],
+        ];
+
+        $user = $Users->newEntity($data, associated: []);
+
+        $this->assertNull($user->posts);
+
+        $user = $Users->newEntity($data, associated: ['Posts']);
+
+        $this->assertInstanceOf(
+            Post::class,
+            $user->posts[0]
+        );
+
+        $Users->Posts->setProperty('articles');
+
+        $user = $Users->newEntity([
+            'name' => 'Test',
+            'articles' => $data['posts'],
+        ]);
+
+        $this->assertInstanceOf(
+            Post::class,
+            $user->get('articles')[0]
+        );
+    }
+
     public function testNewEntityBelongsTo(): void
     {
         $Addresses = $this->modelRegistry->use('Addresses');

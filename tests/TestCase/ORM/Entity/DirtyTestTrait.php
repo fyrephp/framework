@@ -8,6 +8,7 @@ use Fyre\Utility\DateTime\Date;
 use Fyre\Utility\DateTime\DateTime;
 use Fyre\Utility\DateTime\Time;
 use stdClass;
+use Tests\Mock\Entities\MockEntity;
 
 trait DirtyTestTrait
 {
@@ -133,6 +134,23 @@ trait DirtyTestTrait
                 'test2' => 2,
             ],
             $entity->extractDirty()
+        );
+    }
+
+    public function testExtractDirtyFieldOrder(): void
+    {
+        $entity = new MockEntity([
+            'first' => 1,
+            'second' => 2,
+        ]);
+
+        $entity->setDirty('second')
+            ->setDirty('first')
+            ->setDirty('number');
+
+        $this->assertSame(
+            ['first' => 1, 'second' => 2],
+            $entity->extractDirty(['first', 'decimal', 'second'])
         );
     }
 

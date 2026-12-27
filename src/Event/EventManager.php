@@ -194,11 +194,16 @@ class EventManager implements EventDispatcherInterface, ListenerProviderInterfac
      * Checks whether an event exists.
      *
      * @param string $name The event name.
+     * @param bool $includeParents Whether to check parent managers as well.
      * @return bool Whether the event exists.
      */
-    public function has(string $name): bool
+    public function has(string $name, bool $includeParents = false): bool
     {
-        return isset($this->events[$name]);
+        if (isset($this->events[$name])) {
+            return true;
+        }
+
+        return $includeParents && $this->parentEventManager && $this->parentEventManager->has($name, true);
     }
 
     /**

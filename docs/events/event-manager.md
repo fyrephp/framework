@@ -264,7 +264,7 @@ This is useful when you want request-scoped or subsystem-specific listeners in a
 | Remove an attributed listener | `removeListener($listener)` | pass the same listener instance that was registered |
 | Dispatch an object | `dispatch($event)` | returns the dispatched object |
 | Trigger a named event | `trigger($name, ...$args)` | creates an `Event` with a null subject and `$args` as its data |
-| Check a listener group | `has($name)` | checks only the current manager |
+| Check a listener group | `has($name)` | checks the current manager by default. Pass `includeParents: true` to check the parent chain as well |
 | Resolve callbacks | `getListenersForEvent($event)` | returns current-manager callbacks in priority order; parent callbacks are not included |
 | Remove all callbacks | `clear()` | also clears discovered listener metadata and cached ordering held by this manager |
 

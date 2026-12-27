@@ -23,6 +23,11 @@ abstract class Table
     use DebugTrait;
 
     /**
+     * @var string[]|null
+     */
+    protected array|null $columnNames = null;
+
+    /**
      * @var array<string, array<string, mixed>>|null
      */
     protected array|null $columns = null;
@@ -87,6 +92,7 @@ abstract class Table
         }
 
         $this->columns = null;
+        $this->columnNames = null;
         $this->indexes = null;
         $this->foreignKeys = null;
         $this->loadedColumns = [];
@@ -144,7 +150,7 @@ abstract class Table
     {
         $this->loadColumns();
 
-        return array_keys($this->columns ?? []);
+        return $this->columnNames ??= array_keys($this->columns ?? []);
     }
 
     /**

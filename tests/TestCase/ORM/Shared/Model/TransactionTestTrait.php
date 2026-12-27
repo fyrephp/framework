@@ -1308,6 +1308,33 @@ trait TransactionTestTrait
         }
     }
 
+    public function testSaveManyBatchLateCommitListener(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+        $items = $Items->newEntities([
+            ['name' => 'First'],
+            ['name' => 'Second'],
+        ]);
+
+        $this->db->begin();
+
+        $Items->saveManyOrFail($items, batchSize: 2);
+
+        $commits = [];
+
+        $events = $this->container->use(EventManager::class);
+        $events->on('ORM.afterSaveCommit', static function(Event $event, Item $entity) use (&$commits): void {
+            $commits[] = $entity->name;
+        });
+
+        $this->db->commit();
+
+        $this->assertSame(
+            ['First', 'Second'],
+            $commits
+        );
+    }
+
     public function testSaveManyBatchOuterRollback(): void
     {
         $Items = $this->modelRegistry->use('Items');
