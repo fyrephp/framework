@@ -113,9 +113,6 @@ class Model implements EventListenerInterface
 
     public const WRITE = 'write';
 
-    // Keep bound writes within SQLite's traditional variable limit.
-    protected const WRITE_PARAMETER_LIMIT = 999;
-
     protected string $alias;
 
     protected string|null $autoIncrementKey = null;
@@ -3087,6 +3084,7 @@ class Model implements EventListenerInterface
      */
     protected function writeBatches(array $records): Generator
     {
+        $generator = $this->getConnection()->generator();
         $primaryKeys = $this->getPrimaryKey() |> array_flip(...);
         $batch = [];
         $indexes = [];
@@ -3140,10 +3138,7 @@ class Model implements EventListenerInterface
 
             if ($batch === []) {
                 $batchKeys = array_keys($key);
-                $limit = $insert ?
-                    (int) floor(static::WRITE_PARAMETER_LIMIT / count($data)) :
-                    $this->getConnection()->generator()
-                        ->getUpdateBatchSize($data, $key, static::WRITE_PARAMETER_LIMIT);
+                $limit = $generator->getWriteBatchSize($data, $record['key']);
             }
 
             $batch[] = $record;

@@ -71,6 +71,8 @@ abstract class QueryGenerator
 
     protected const WRAP_UNION_QUERIES = true;
 
+    protected const WRITE_PARAMETER_LIMIT = 999;
+
     protected Query|null $currentQuery = null;
 
     /**
@@ -336,28 +338,35 @@ abstract class QueryGenerator
     }
 
     /**
-     * Calculates how many rows of the same shape fit in one batch UPDATE.
+     * Calculates how many rows of the same shape fit in one INSERT or UPDATE.
      *
      * @internal
      *
-     * @param array<string, mixed> $data The columns to update.
-     * @param array<string, mixed> $key The primary key values.
-     * @param int $parameterLimit The maximum number of bound parameters.
+     * @param array<string, mixed> $data The columns to write.
+     * @param array<string, mixed>|null $key The primary key values for an update, or null for an insert.
      * @return positive-int The maximum number of rows.
      */
-    public function getUpdateBatchSize(array $data, array $key, int $parameterLimit): int
+    public function getWriteBatchSize(array $data, array|null $key): int
     {
-        $columns = array_diff_key($data, $key) |> count(...);
-
-        if ($columns === 0) {
+        if ($data === []) {
             return 1;
         }
 
-        // Each CASE binds the key and value. The WHERE clause binds the key again.
-        $keySize = count($key);
-        $parameters = $columns * ($keySize + 1) + $keySize;
+        if ($key === null) {
+            $parameters = count($data);
+        } else {
+            $columns = array_diff_key($data, $key) |> count(...);
 
-        return (int) floor($parameterLimit / $parameters) |> max(1, ?);
+            if ($columns === 0) {
+                return 1;
+            }
+
+            // Each CASE binds the key and value. The WHERE clause binds the key again.
+            $keySize = count($key);
+            $parameters = $columns * ($keySize + 1) + $keySize;
+        }
+
+        return (int) floor(static::WRITE_PARAMETER_LIMIT / $parameters) |> max(1, ?);
     }
 
     /**

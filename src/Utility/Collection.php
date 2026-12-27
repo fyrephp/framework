@@ -25,6 +25,7 @@ use function array_last;
 use function array_map;
 use function array_pop;
 use function array_reverse;
+use function array_search;
 use function array_slice;
 use function array_values;
 use function arsort;
@@ -32,12 +33,14 @@ use function asort;
 use function count;
 use function explode;
 use function floor;
+use function gettype;
 use function implode;
 use function in_array;
 use function is_array;
 use function is_callable;
 use function is_int;
 use function is_object;
+use function is_string;
 use function iterator_count;
 use function iterator_to_array;
 use function json_encode;
@@ -593,7 +596,7 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function includes(mixed $value): bool
     {
-        return $this->some(static fn(mixed $item): bool => $item === $value);
+        return $this->indexOf($value) !== null;
     }
 
     /**
@@ -627,6 +630,12 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function indexOf(mixed $value): int|string|null
     {
+        if (is_array($this->source)) {
+            $key = array_search($value, $this->source, true);
+
+            return $key === false ? null : $key;
+        }
+
         foreach ($this as $key => $item) {
             if ($item === $value) {
                 return $key;
@@ -817,14 +826,17 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function max(array|Closure|string|null $valuePath = null): mixed
     {
         $valueCallback = static::valueExtractor($valuePath);
+        $max = null;
 
-        return $this->reduce(
-            static function(mixed $acc, mixed $item, int|string $key) use ($valueCallback): mixed {
-                $value = $valueCallback($item, $key);
+        foreach ($this as $key => $item) {
+            $value = $valueCallback($item, $key);
 
-                return $acc === null || $value > $acc ? $value : $acc;
+            if ($max === null || $value > $max) {
+                $max = $value;
             }
-        );
+        }
+
+        return $max;
     }
 
     /**
@@ -892,14 +904,17 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function min(array|Closure|string|null $valuePath = null): mixed
     {
         $valueCallback = static::valueExtractor($valuePath);
+        $min = null;
 
-        return $this->reduce(
-            static function(mixed $acc, mixed $item, int|string $key) use ($valueCallback): mixed {
-                $value = $valueCallback($item, $key);
+        foreach ($this as $key => $item) {
+            $value = $valueCallback($item, $key);
 
-                return $acc === null || $value < $acc ? $value : $acc;
+            if ($min === null || $value < $min) {
+                $min = $value;
             }
-        );
+        }
+
+        return $min;
     }
 
     /**
@@ -1021,7 +1036,7 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function randomValue(): mixed
     {
-        return $this->shuffle()->first();
+        return $this->toArray() |> Arr::randomValue(...);
     }
 
     /**
@@ -1334,17 +1349,30 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
         $valueCallback = static::valueExtractor($valuePath);
 
         return new static(function() use ($valueCallback, $strict): Generator {
-            $exists = [];
+            $seen = [];
+            $values = [];
 
             foreach ($this as $key => $item) {
                 $value = $valueCallback($item, $key);
 
-                if (in_array($value, $exists, $strict)) {
-                    continue;
+                if ($strict && (is_int($value) || is_string($value))) {
+                    // PHP converts numeric string array keys to integers.
+                    $type = gettype($value);
+
+                    if (isset($seen[$type][$value])) {
+                        continue;
+                    }
+
+                    $seen[$type][$value] = true;
+                } else {
+                    if (in_array($value, $values, $strict)) {
+                        continue;
+                    }
+
+                    $values[] = $value;
                 }
 
                 yield $key => $item;
-                $exists[] = $value;
             }
         });
     }
@@ -1409,7 +1437,7 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     protected static function negate(Closure $callback): Closure
     {
-        return static fn(...$args): bool => !$callback(...$args);
+        return static fn(mixed $item, int|string $key): bool => !$callback($item, $key);
     }
 
     /**

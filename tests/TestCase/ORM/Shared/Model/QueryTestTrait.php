@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tests\TestCase\ORM\Shared\Model;
 
 use Fyre\DB\Expressions\ConditionExpression;
+use Fyre\DB\Handlers\Sqlite\SqliteConnection;
 use Fyre\DB\Query;
 use Fyre\Event\Event;
 use Fyre\ORM\Entity;
@@ -1782,6 +1783,7 @@ trait QueryTestTrait
     public function testSaveManyBatchParameterLimits(): void
     {
         $Items = $this->modelRegistry->use('Items');
+        $sqlite = $this->db instanceof SqliteConnection;
 
         $items = range(1, 500)
             |> array_map(static fn(int $id): array => [
@@ -1804,7 +1806,7 @@ trait QueryTestTrait
         $Items->saveManyOrFail($items, events: false, batchSize: 500);
 
         $this->assertSame(
-            2,
+            $sqlite ? 4 : 2,
             $inserts
         );
 
@@ -1815,7 +1817,7 @@ trait QueryTestTrait
         $Items->saveManyOrFail($items, events: false, batchSize: 500);
 
         $this->assertSame(
-            2,
+            $sqlite ? 6 : 2,
             $updates
         );
 

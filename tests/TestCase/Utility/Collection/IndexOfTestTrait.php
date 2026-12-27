@@ -24,4 +24,23 @@ trait IndexOfTestTrait
                 ->indexOf(11)
         );
     }
+
+    public function testIndexOfStrict(): void
+    {
+        $collection = new Collection([1, 'second' => '1']);
+
+        $this->assertSame(
+            0,
+            $collection->indexOf(1)
+        );
+
+        $this->assertSame(
+            'second',
+            $collection->indexOf('1')
+        );
+
+        $this->assertNull(
+            $collection->indexOf(true)
+        );
+    }
 }

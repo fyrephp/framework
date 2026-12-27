@@ -85,6 +85,16 @@ trait UniqueTestTrait
         );
     }
 
+    public function testUniqueLoose(): void
+    {
+        $collection = new Collection([1, '1', true, 1.0, 2]);
+
+        $this->assertArraysAreIdentical(
+            [0 => 1, 4 => 2],
+            $collection->unique()->toArray()
+        );
+    }
+
     /**
      * @param array<array<string, mixed>> $values
      * @param array<mixed> $expected
@@ -97,6 +107,16 @@ trait UniqueTestTrait
         $this->assertArraysAreIdentical(
             $expected,
             $collection->unique($valuePath)->toArray()
+        );
+    }
+
+    public function testUniqueStrict(): void
+    {
+        $collection = new Collection([1, '1', true, 1.0, 1, '1', true, 1.0, '01']);
+
+        $this->assertArraysAreIdentical(
+            [0 => 1, 1 => '1', 2 => true, 3 => 1.0, 8 => '01'],
+            $collection->unique(strict: true)->toArray()
         );
     }
 }

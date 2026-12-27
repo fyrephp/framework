@@ -22,4 +22,17 @@ trait IncludesTestTrait
                 ->includes(11)
         );
     }
+
+    public function testIncludesFirstValue(): void
+    {
+        $collection = new Collection([0, 1, 2]);
+
+        $this->assertTrue(
+            $collection->includes(0)
+        );
+
+        $this->assertFalse(
+            $collection->includes('0')
+        );
+    }
 }

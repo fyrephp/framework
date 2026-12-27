@@ -150,14 +150,17 @@ class DateTimeType extends Type
             return null;
         }
 
-        $date = null;
         $valueClass = $this->valueClass;
+
+        if ($value instanceof $valueClass) {
+            return $value;
+        }
+
+        $date = null;
         $timestamp = filter_var($value, FILTER_VALIDATE_INT);
 
         if ($timestamp !== false) {
             $date = $valueClass::createFromTimestamp((int) $timestamp, $this->userTimeZone);
-        } else if ($value instanceof $valueClass) {
-            $date = $value;
         } else if ($value instanceof DateTimeInterface) {
             $targetTimeZone = $this->getTargetTimeZone($value);
             $date = $valueClass::createFromNativeDateTime($value, $targetTimeZone);

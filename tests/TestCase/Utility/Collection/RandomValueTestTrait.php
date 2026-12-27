@@ -19,6 +19,13 @@ trait RandomValueTestTrait
         );
     }
 
+    public function testRandomValueEmpty(): void
+    {
+        $this->assertNull(
+            Collection::empty()->randomValue()
+        );
+    }
+
     public function testRandomValueIsRandom(): void
     {
         $collection = Collection::range(1, 3);
