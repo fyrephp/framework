@@ -49,7 +49,7 @@ final class LoaderTest extends TestCase
         $this->assertSame(
             $this->loader,
             $this->loader->addClassMap([
-                'TestClass' => 'tests/Mock/Core/Loader/TestClass.php',
+                'TestClass' => 'tests/Mock/Core/Loader/unused/../TestClass.php',
             ])
         );
 
@@ -66,10 +66,22 @@ final class LoaderTest extends TestCase
         );
     }
 
+    public function testFindFolders(): void
+    {
+        $this->loader->addClassMap([
+            'Demo\Deep\TestClass' => 'tests/Mock/Core/Loader/Demo/unused/../Deep/TestClass.php',
+        ]);
+
+        $this->assertArraysAreIdentical(
+            [Path::resolve('tests/Mock/Core/Loader/Demo/Deep')],
+            $this->loader->findFolders('Demo\Deep\\')
+        );
+    }
+
     public function testGetClassMap(): void
     {
         $this->loader->addClassMap([
-            'Test\Example' => 'other/classes/Example.php',
+            '\Test\Example' => 'other/unused/../classes/Example.php',
             'Test\Deep\Another' => 'files/Deep/Another.php',
         ]);
 

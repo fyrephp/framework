@@ -178,19 +178,19 @@ class View
             ));
         }
 
-        $this->dispatchEvent('View.beforeElement', ['filePath' => $filePath]);
+        if ($this->getEventManager()->has('View.beforeElement', includeParents: true)) {
+            $this->dispatchEvent('View.beforeElement', ['filePath' => $filePath]);
+        }
 
         $content = $this->evaluate($filePath, $data);
 
-        $event = $this->dispatchEvent('View.afterElement', ['filePath' => $filePath, 'content' => $content]);
-
-        $result = $event->getResult();
-
-        if ($result !== null) {
-            return $result;
+        if (!$this->getEventManager()->has('View.afterElement', includeParents: true)) {
+            return $content;
         }
 
-        return $content;
+        $event = $this->dispatchEvent('View.afterElement', ['filePath' => $filePath, 'content' => $content]);
+
+        return $event->getResult() ?? $content;
     }
 
     /**
@@ -338,28 +338,32 @@ class View
                 ));
             }
 
-            $this->dispatchEvent('View.beforeRender', ['filePath' => $filePath]);
+            if ($this->getEventManager()->has('View.beforeRender', includeParents: true)) {
+                $this->dispatchEvent('View.beforeRender', ['filePath' => $filePath]);
+            }
 
             $this->content = $this->evaluate($filePath, $this->data);
 
-            $event = $this->dispatchEvent('View.afterRender', ['filePath' => $filePath, 'content' => $this->content]);
+            if ($this->getEventManager()->has('View.afterRender', includeParents: true)) {
+                $event = $this->dispatchEvent('View.afterRender', ['filePath' => $filePath, 'content' => $this->content]);
 
-            $result = $event->getResult();
-
-            if ($result !== null) {
-                $this->content = $result;
+                $this->content = $event->getResult() ?? $this->content;
             }
 
             if (!$layoutPath) {
                 $result = $this->content;
             } else {
-                $this->dispatchEvent('View.beforeLayout', ['layoutPath' => $layoutPath]);
+                if ($this->getEventManager()->has('View.beforeLayout', includeParents: true)) {
+                    $this->dispatchEvent('View.beforeLayout', ['layoutPath' => $layoutPath]);
+                }
 
                 $result = $this->evaluate($layoutPath, $this->data);
 
-                $layoutEvent = $this->dispatchEvent('View.afterLayout', ['layoutPath' => $layoutPath, 'content' => $result]);
+                if ($this->getEventManager()->has('View.afterLayout', includeParents: true)) {
+                    $event = $this->dispatchEvent('View.afterLayout', ['layoutPath' => $layoutPath, 'content' => $result]);
 
-                $result = $layoutEvent->getResult() ?? $result;
+                    $result = $event->getResult() ?? $result;
+                }
             }
 
             $hasUnclosedBlocks = $this->blockStack !== [];

@@ -512,7 +512,9 @@ class Container implements ContainerInterface
     public function use(string $alias, array $arguments = []): mixed
     {
         if (isset($this->instances[$alias]) && $arguments === []) {
-            $this->addDependenciesToStack([$this->instances[$alias]]);
+            if ($this->dependencyStack !== []) {
+                $this->addDependenciesToStack([$this->instances[$alias]]);
+            }
 
             return $this->instances[$alias];
         }

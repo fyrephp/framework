@@ -148,6 +148,15 @@ abstract class Path
      */
     public static function normalize(string $path = ''): string
     {
+        if (
+            $path !== '' &&
+            $path[0] !== '.' &&
+            !str_contains($path, DIRECTORY_SEPARATOR.'.') &&
+            !str_contains($path, DIRECTORY_SEPARATOR.DIRECTORY_SEPARATOR)
+        ) {
+            return $path;
+        }
+
         $isAbsolute = str_starts_with($path, DIRECTORY_SEPARATOR);
         $hasTrailingSeparator = str_ends_with($path, DIRECTORY_SEPARATOR);
 

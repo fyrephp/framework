@@ -16,6 +16,7 @@ use Fyre\Log\LogManager;
 use Fyre\ORM\Exceptions\RecordNotFoundException;
 use Psr\Http\Message\ResponseInterface;
 use Throwable;
+use WeakReference;
 
 use function array_replace;
 use function error_reporting;
@@ -116,8 +117,12 @@ class ErrorHandler
         $this->strictDeprecations = $options['strictDeprecations'];
         $this->strictNotices = $options['strictNotices'];
 
-        register_shutdown_function(function(): void {
-            if (!$this->registered) {
+        $reference = WeakReference::create($this);
+
+        register_shutdown_function(static function() use ($reference): void {
+            $handler = $reference->get();
+
+            if (!$handler?->registered) {
                 return;
             }
 
@@ -127,7 +132,7 @@ class ErrorHandler
                 return;
             }
 
-            $this->render($exception) |> $this->responseEmitter->emit(...);
+            $handler->render($exception) |> $handler->responseEmitter->emit(...);
         });
     }
 

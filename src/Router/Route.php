@@ -14,6 +14,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\MiddlewareInterface;
 use ReflectionParameter;
 
+use function array_first;
 use function count;
 use function explode;
 use function getservbyname;
@@ -24,9 +25,11 @@ use function preg_match_all;
 use function preg_quote;
 use function preg_split;
 use function rawurldecode;
+use function rtrim;
 use function str_contains;
 use function str_ends_with;
 use function str_replace;
+use function str_starts_with;
 use function substr;
 
 use const PREG_SET_ORDER;
@@ -331,6 +334,16 @@ abstract class Route
 
         if (!$path) {
             $path = $uri->getPath() |> Router::normalizePath(...);
+        }
+
+        // The slash before an optional placeholder may be omitted.
+        $prefix = Router::normalizePath($this->path)
+            |> explode('{', ?, 2)
+            |> array_first(...)
+            |> rtrim(?, '/');
+
+        if (!str_starts_with($path, $prefix)) {
+            return null;
         }
 
         [$pathRegExp, $captures] = $this->getPathRegExp();

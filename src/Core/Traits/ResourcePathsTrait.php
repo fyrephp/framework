@@ -11,6 +11,7 @@ use function array_search;
 use function array_splice;
 use function array_unshift;
 use function in_array;
+use function is_int;
 use function preg_match;
 use function sprintf;
 
@@ -83,7 +84,7 @@ trait ResourcePathsTrait
     {
         $index = Path::resolve($path) |> array_search(?, $this->paths[$namespace] ?? [], true);
 
-        if ($index !== false) {
+        if (is_int($index)) {
             array_splice($this->paths[$namespace], $index, 1);
             $this->clearPathCache();
         }

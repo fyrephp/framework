@@ -32,6 +32,7 @@ use Override;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Throwable;
+use WeakReference;
 
 use function class_uses;
 use function escapeshellarg;
@@ -522,6 +523,21 @@ final class ErrorHandlerTest extends TestCase
         $this->assertSame(
             401,
             $response->getStatusCode()
+        );
+    }
+
+    public function testUnregisteredHandlerReleased(): void
+    {
+        $handler = $this->container->build(ErrorHandler::class);
+        $reference = WeakReference::create($handler);
+
+        $handler->register();
+        $handler->unregister();
+
+        unset($handler);
+
+        $this->assertNull(
+            $reference->get()
         );
     }
 

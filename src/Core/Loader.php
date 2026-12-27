@@ -8,6 +8,7 @@ use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
 use Fyre\Utility\Path;
 
+use function array_map;
 use function array_pop;
 use function array_unique;
 use function array_unshift;
@@ -75,7 +76,7 @@ class Loader
     }
 
     /**
-     * Adds a class map.
+     * Adds a class map. Paths are resolved on lookup to avoid normalizing unused entries.
      *
      * @param array<string, string> $classMap The class map.
      * @return static The Loader instance.
@@ -83,10 +84,7 @@ class Loader
     public function addClassMap(array $classMap): static
     {
         foreach ($classMap as $className => $path) {
-            $className = static::normalizeClass($className);
-            $path = Path::resolve($path);
-
-            $this->classMap[$className] = $path;
+            $this->classMap[static::normalizeClass($className)] = $path;
         }
 
         return $this;
@@ -142,7 +140,7 @@ class Loader
      */
     public function findFolders(string $namespace): array
     {
-        $parts = explode('\\', $namespace);
+        $parts = rtrim($namespace, '\\') |> explode('\\', ?);
         $pathParts = [];
 
         $folders = [];
@@ -174,7 +172,7 @@ class Loader
      */
     public function getClassMap(): array
     {
-        return $this->classMap;
+        return array_map(Path::resolve(...), $this->classMap);
     }
 
     /**
@@ -212,6 +210,7 @@ class Loader
                 continue;
             }
 
+            $filePath = Path::resolve($filePath);
             $testPath = substr($className, $prefixLength - 1)
                 |> str_replace('\\', DIRECTORY_SEPARATOR, ?);
             $testPath .= '.php';
@@ -399,7 +398,7 @@ class Loader
             return false;
         }
 
-        return static::loadFile($this->classMap[$className]);
+        return Path::resolve($this->classMap[$className]) |> static::loadFile(...);
     }
 
     /**
