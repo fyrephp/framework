@@ -30,11 +30,12 @@ use function is_array;
 use function is_object;
 use function is_scalar;
 use function json_encode;
-use function lcfirst;
 use function method_exists;
 use function sprintf;
+use function str_contains;
 use function str_replace;
 use function strpos;
+use function ucfirst;
 use function ucwords;
 
 use const JSON_PRETTY_PRINT;
@@ -1108,9 +1109,13 @@ class Entity implements ArrayAccess, JsonSerializable, Stringable
             return null;
         }
 
-        $method = ucwords($prefix.'_'.$field, '_');
-        $method = str_replace('_', '', $method);
-        $method = '_'.lcfirst($method);
+        if (str_contains($field, '_')) {
+            $field = ucwords($field, '_') |> str_replace('_', '', ?);
+        } else {
+            $field = ucfirst($field);
+        }
+
+        $method = '_'.$prefix.$field;
 
         if (!method_exists(static::class, $method)) {
             return null;

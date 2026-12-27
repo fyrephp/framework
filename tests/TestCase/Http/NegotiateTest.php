@@ -19,6 +19,21 @@ final class NegotiateTest extends TestCase
     public static function contentProvider(): array
     {
         return [
+            'single value with whitespace' => [
+                " application/json\t",
+                ['text/html', ' application/json '],
+                'application/json',
+            ],
+            'single value with zero quality' => [
+                'application/json;q=0',
+                ['text/html', 'application/json'],
+                'text/html',
+            ],
+            'multiple supported values in one header' => [
+                'application/json',
+                ['text/plain', 'text/html,application/json'],
+                'application/json',
+            ],
             'single match' => [
                 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8,appliation/signed-exchange;v=b3;q=0.9',
                 ['text/html'],

@@ -91,6 +91,19 @@ trait MutationTestTrait
         );
     }
 
+    public function testGetMutationWithUnderscores(): void
+    {
+        $entity = new MockEntity([
+            'first_name' => 'Jane',
+            'last_name' => 'Smith',
+        ]);
+
+        $this->assertSame(
+            'Jane Smith',
+            $entity->get('full_name')
+        );
+    }
+
     public function testGetOriginalFallbackNoMutation(): void
     {
         $entity = new MockEntity([

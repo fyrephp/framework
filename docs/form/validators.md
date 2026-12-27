@@ -79,7 +79,7 @@ $validator->add(
 );
 ```
 
-Rule callbacks are invoked through the container. They may declare any of these named values, plus container-resolvable dependencies:
+The container invokes custom rule callbacks. They may declare any of the following named values along with any dependencies the container can resolve.
 
 | Argument | Value |
 | --- | --- |

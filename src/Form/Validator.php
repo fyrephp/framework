@@ -179,11 +179,7 @@ class Validator
                     continue;
                 }
 
-                $result = $this->container->call($rule->getCallback(), [
-                    'value' => $value,
-                    'data' => $data,
-                    'field' => $field,
-                ]);
+                $result = $rule->validate($this->container, $value, $data, $field);
 
                 if ($result === true) {
                     continue;

@@ -2329,8 +2329,6 @@ class Model implements EventListenerInterface
         $options['clean'] ??= false;
         $options['new'] ??= null;
 
-        $schema = $this->getSchema();
-
         if ($options['parse']) {
             if ($options['events'] && $this->getEventManager()->has('ORM.beforeParse', includeParents: true)) {
                 $data = new ArrayObject($data);
@@ -2394,7 +2392,7 @@ class Model implements EventListenerInterface
                 }
             }
 
-            if (!is_array($value) || !isset($relationships[$field]) || $schema->hasColumn($field)) {
+            if (!is_array($value) || !isset($relationships[$field]) || $this->getSchema()->hasColumn($field)) {
                 $entity->set($field, $value, $options['guard'], $options['mutate']);
 
                 continue;

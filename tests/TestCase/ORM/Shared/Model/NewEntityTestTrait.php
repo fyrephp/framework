@@ -995,6 +995,24 @@ trait NewEntityTestTrait
         );
     }
 
+    public function testNewEntityWithoutParsing(): void
+    {
+        $Reports = $this->modelRegistry->use('Reports');
+
+        $report = $Reports->newEntity([
+            'title' => 'Orders',
+            'columns' => ['id', 'total'],
+        ], parse: false);
+
+        $this->assertArraysAreIdentical(
+            [
+                'title' => 'Orders',
+                'columns' => ['id', 'total'],
+            ],
+            $report->toArray()
+        );
+    }
+
     public function testToDatabaseSchemaEnum(): void
     {
         $Items = $this->modelRegistry->use('Items');

@@ -22,6 +22,7 @@ use Tests\Mock\Core\Container\ArgumentService;
 use Tests\Mock\Core\Container\CircularDependency;
 use Tests\Mock\Core\Container\CircularService;
 use Tests\Mock\Core\Container\ContainerService;
+use Tests\Mock\Core\Container\DefaultService;
 use Tests\Mock\Core\Container\InnerService;
 use Tests\Mock\Core\Container\InvokableClass;
 use Tests\Mock\Core\Container\Item;
@@ -344,6 +345,22 @@ final class ContainerTest extends TestCase
         $this->assertArraysAreIdentical(
             [8, 2, 7],
             $third->getArguments()
+        );
+    }
+
+    public function testBuildArgumentsWithObjectDefault(): void
+    {
+        $first = $this->container->build(DefaultService::class);
+        $second = $this->container->build(DefaultService::class);
+
+        $this->assertInstanceOf(
+            Item::class,
+            $first->item
+        );
+
+        $this->assertNotSame(
+            $first->item,
+            $second->item
         );
     }
 

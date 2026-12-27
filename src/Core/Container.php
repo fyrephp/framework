@@ -90,6 +90,11 @@ class Container implements ContainerInterface
     protected WeakMap $closureArgumentKeys;
 
     /**
+     * @var array<class-string, bool>
+     */
+    protected array $constructorUsesDefaults = [];
+
+    /**
      * @var array<class-string<ContextualAttribute<mixed>>, Closure>
      */
     protected array $contextualAttributes = [];
@@ -624,6 +629,24 @@ class Container implements ContainerInterface
             $parameters = $this->methodParameters[$method] ??= $reflection->getParameters()
                 |> array_column(?, null, 'name');
 
+            if ($arguments === [] && $reflection->isConstructor()) {
+                $useDefaults = $this->constructorUsesDefaults[$reflection->class] ??= array_all(
+                    $parameters,
+                    static::canUseDefault(...)
+                );
+
+                if ($useDefaults) {
+                    // Object defaults must be evaluated for each instance.
+                    $defaults = [];
+
+                    foreach ($parameters as $parameter) {
+                        $defaults[] = $parameter->getDefaultValue();
+                    }
+
+                    return $defaults;
+                }
+            }
+
             $directKeys = array_keys($parameters);
         }
 
@@ -766,6 +789,23 @@ class Container implements ContainerInterface
         foreach ($this->afterResolvingCallbacks[$alias] ?? [] as $callback) {
             $callback($instance);
         }
+    }
+
+    /**
+     * Checks whether a parameter can use its default without resolving dependencies.
+     *
+     * @param ReflectionParameter $parameter The parameter.
+     * @return bool Whether the default can be used.
+     */
+    protected static function canUseDefault(ReflectionParameter $parameter): bool
+    {
+        if (!$parameter->isDefaultValueAvailable() || $parameter->getAttributes() !== []) {
+            return false;
+        }
+
+        $type = $parameter->getType();
+
+        return $type === null || ($type instanceof ReflectionNamedType && $type->isBuiltin());
     }
 
     /**

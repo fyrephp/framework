@@ -50,6 +50,27 @@ final class ValidatorTest extends TestCase
         );
     }
 
+    public function testCallbackDependency(): void
+    {
+        $this->validator
+            ->add('locale', Rule::alpha())
+            ->add('locale', static function(Config $config, string $field, mixed $value): bool {
+                return $value === $config->get('App.'.$field);
+            }, message: 'Invalid locale.');
+
+        $this->assertArraysAreIdentical(
+            [],
+            $this->validator->validate(['locale' => 'en'])
+        );
+
+        $this->assertArraysAreIdentical(
+            [
+                'locale' => ['Invalid locale.'],
+            ],
+            $this->validator->validate(['locale' => 'fr'])
+        );
+    }
+
     public function testCallbackErrorMessage(): void
     {
         $this->validator->add('test', static function(mixed $value): string {

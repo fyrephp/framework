@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Fyre\Form;
 
 use Closure;
+use Fyre\Core\Container;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\StaticMacroTrait;
 use Fyre\DB\TypeParser;
@@ -38,7 +39,7 @@ use const FILTER_VALIDATE_IP;
  * message), or a string to provide a custom failure message.
  *
  * Rules can be configured to skip validation when a field is empty and/or not set.
- * Callbacks are invoked by the container with named context arguments, so callbacks may
+ * The container invokes custom callbacks with named context arguments so they can
  * declare only the values and services they need.
  *
  * @phpstan-consistent-constructor
@@ -54,6 +55,8 @@ class Rule
 
     protected string|null $type = null;
 
+    protected bool $valueOnly = false;
+
     /**
      * Creates an "alpha" Rule.
      *
@@ -61,7 +64,7 @@ class Rule
      */
     public static function alpha(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => is_scalar($value) && ctype_alpha((string) $value),
             __FUNCTION__
         );
@@ -74,7 +77,7 @@ class Rule
      */
     public static function alphaNumeric(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => is_scalar($value) && ctype_alnum((string) $value),
             __FUNCTION__
         );
@@ -87,7 +90,7 @@ class Rule
      */
     public static function ascii(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => is_scalar($value) && ctype_print((string) $value),
             __FUNCTION__
         );
@@ -102,7 +105,7 @@ class Rule
      */
     public static function between(int $min, int $max): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => $value >= $min && $value <= $max,
             __FUNCTION__,
             [$min, $max]
@@ -116,7 +119,7 @@ class Rule
      */
     public static function boolean(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) !== null,
             __FUNCTION__
         );
@@ -159,7 +162,7 @@ class Rule
      */
     public static function decimal(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => filter_var($value, FILTER_VALIDATE_FLOAT, FILTER_NULL_ON_FAILURE) !== null,
             __FUNCTION__
         );
@@ -187,7 +190,7 @@ class Rule
      */
     public static function email(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => filter_var($value, FILTER_VALIDATE_EMAIL, FILTER_FLAG_EMAIL_UNICODE | FILTER_NULL_ON_FAILURE) !== null,
             __FUNCTION__
         );
@@ -217,7 +220,7 @@ class Rule
      */
     public static function equals(mixed $other): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => $value == $other,
             __FUNCTION__,
             [$other]
@@ -232,7 +235,7 @@ class Rule
      */
     public static function exactLength(int $length): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => strlen((string) $value) === $length,
             __FUNCTION__,
             [$length]
@@ -247,7 +250,7 @@ class Rule
      */
     public static function greaterThan(int $min): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => $value > $min,
             __FUNCTION__,
             [$min]
@@ -262,7 +265,7 @@ class Rule
      */
     public static function greaterThanOrEquals(int $min): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => $value >= $min,
             __FUNCTION__,
             [$min]
@@ -277,7 +280,7 @@ class Rule
      */
     public static function in(array $values): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => in_array($value, $values, true),
             __FUNCTION__,
             [implode(', ', $values)]
@@ -291,7 +294,7 @@ class Rule
      */
     public static function integer(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => filter_var($value, FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE) !== null,
             __FUNCTION__
         );
@@ -304,7 +307,7 @@ class Rule
      */
     public static function ip(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => filter_var($value, FILTER_VALIDATE_IP, FILTER_NULL_ON_FAILURE) !== null,
             __FUNCTION__
         );
@@ -317,7 +320,7 @@ class Rule
      */
     public static function ipv4(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => filter_var($value, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_NULL_ON_FAILURE) !== null,
             __FUNCTION__
         );
@@ -330,7 +333,7 @@ class Rule
      */
     public static function ipv6(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => filter_var($value, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_NULL_ON_FAILURE) !== null,
             __FUNCTION__
         );
@@ -344,7 +347,7 @@ class Rule
      */
     public static function lessThan(int $max): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => $value < $max,
             __FUNCTION__,
             [$max]
@@ -359,7 +362,7 @@ class Rule
      */
     public static function lessThanOrEquals(int $max): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => $value <= $max,
             __FUNCTION__,
             [$max]
@@ -389,7 +392,7 @@ class Rule
      */
     public static function maxLength(int $length): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => strlen((string) $value) <= $length,
             __FUNCTION__,
             [$length]
@@ -404,7 +407,7 @@ class Rule
      */
     public static function minLength(int $length): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => strlen((string) $value) >= $length,
             __FUNCTION__,
             [$length]
@@ -418,7 +421,7 @@ class Rule
      */
     public static function naturalNumber(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => is_scalar($value) && ctype_digit((string) $value),
             __FUNCTION__
         );
@@ -431,7 +434,7 @@ class Rule
      */
     public static function notEmpty(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => $value !== null && $value !== '' && $value !== [],
             __FUNCTION__,
             skipEmpty: false
@@ -446,7 +449,7 @@ class Rule
      */
     public static function regex(string $regex): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => preg_match($regex, (string) $value) === 1,
             __FUNCTION__,
             [$regex]
@@ -513,7 +516,7 @@ class Rule
      */
     public static function url(): static
     {
-        return new static(
+        return static::forValue(
             static fn(mixed $value): bool => filter_var($value, FILTER_VALIDATE_URL, FILTER_NULL_ON_FAILURE) !== null,
             __FUNCTION__
         );
@@ -644,5 +647,52 @@ class Rule
     public function skipNotSet(): bool
     {
         return $this->skipNotSet;
+    }
+
+    /**
+     * Runs the rule callback for a field.
+     *
+     * @internal
+     *
+     * @param Container $container The Container.
+     * @param mixed $value The field value.
+     * @param array<string, mixed> $data The data being validated.
+     * @param int|string $field The field key.
+     * @return mixed The callback result.
+     */
+    public function validate(Container $container, mixed $value, array $data, int|string $field): mixed
+    {
+        if ($this->valueOnly) {
+            return ($this->callback)($value);
+        }
+
+        return $container->call($this->getCallback(), [
+            'value' => $value,
+            'data' => $data,
+            'field' => $field,
+        ]);
+    }
+
+    /**
+     * Creates a built-in Rule that only needs the field value.
+     *
+     * @param Closure(mixed): bool $callback The callback.
+     * @param string $name The rule name.
+     * @param array<mixed> $arguments The rule arguments.
+     * @param bool $skipEmpty Whether to skip validation for empty values.
+     * @return static The Rule.
+     */
+    protected static function forValue(
+        Closure $callback,
+        string $name,
+        array $arguments = [],
+        bool $skipEmpty = true
+    ): static {
+        $rule = new static($callback, $name, $arguments, $skipEmpty);
+
+        // Subclasses can override getCallback() to supply a different signature.
+        $rule->valueOnly = static::class === self::class;
+
+        return $rule;
     }
 }

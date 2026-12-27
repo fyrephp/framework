@@ -7,13 +7,14 @@ use Fyre\Core\Traits\StaticMacroTrait;
 use InvalidArgumentException;
 
 use function array_merge;
-use function array_reduce;
+use function array_push;
 use function array_shift;
 use function array_unique;
 use function count;
 use function explode;
 use function in_array;
 use function preg_match;
+use function str_contains;
 use function strtok;
 use function substr_count;
 use function trim;
@@ -96,12 +97,11 @@ abstract class Negotiate
         }
 
         $accepted = static::parseHeader($accepted);
+        $values = [];
 
-        $supported = array_reduce(
-            array_unique($supported),
-            static fn(array $acc, string $value): array => array_merge($acc, static::parseHeader($value)),
-            []
-        );
+        foreach (array_unique($supported) as $value) {
+            array_push($values, ...static::parseHeader($value));
+        }
 
         foreach ($accepted as $a) {
             if (!$a['q']) {
@@ -109,10 +109,10 @@ abstract class Negotiate
             }
 
             if ($a['value'] === '*' || $a['value'] === '*/*') {
-                return $supported[0]['value'];
+                return $values[0]['value'];
             }
 
-            foreach ($supported as $b) {
+            foreach ($values as $b) {
                 if (static::match($a, $b, $enforceTypes, $matchLocales)) {
                     return $b['value'];
                 }
@@ -215,6 +215,22 @@ abstract class Negotiate
      */
     protected static function parseHeader(string $header): array
     {
+        if (!str_contains($header, ',') && !str_contains($header, ';')) {
+            $value = trim($header);
+
+            if ($value === '') {
+                return [];
+            }
+
+            return [
+                [
+                    'value' => $value,
+                    'q' => 1.0,
+                    'params' => [],
+                ],
+            ];
+        }
+
         $results = [];
         $parts = explode(',', $header);
 
@@ -243,10 +259,14 @@ abstract class Negotiate
             unset($parameters['q']);
 
             $results[] = [
-                'value' => trim($value),
+                'value' => $value,
                 'q' => (float) $quality,
                 'params' => $parameters,
             ];
+        }
+
+        if (count($results) < 2) {
+            return $results;
         }
 
         usort($results, static function(array $a, array $b): int {
