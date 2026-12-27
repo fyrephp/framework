@@ -35,6 +35,35 @@ trait ResultSetTestTrait
         );
     }
 
+    public function testAllAfterFetch(): void
+    {
+        $this->insert();
+
+        $result = $this->db->select()
+            ->from('test')
+            ->orderBy('id')
+            ->execute();
+
+        $first = $result->row();
+        $rows = $result->all();
+
+        $this->assertCount(3, $rows);
+        $this->assertSame($first, $rows[0]);
+        $this->assertSame($rows[1], $result->current());
+        $this->assertSame($rows, $result->all());
+    }
+
+    public function testAllEmpty(): void
+    {
+        $result = $this->db->select()
+            ->from('test')
+            ->execute();
+
+        $this->assertSame([], $result->all());
+        $this->assertSame(0, $result->count());
+        $this->assertNull($result->first());
+    }
+
     public function testClearBuffer(): void
     {
         $this->insert();

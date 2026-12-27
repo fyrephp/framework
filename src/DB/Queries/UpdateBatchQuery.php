@@ -8,7 +8,9 @@ use Fyre\DB\Query;
 use Fyre\DB\ValueBinder;
 use Override;
 
+use function array_is_list;
 use function array_merge;
+use function array_push;
 use function array_unique;
 
 /**
@@ -69,7 +71,12 @@ class UpdateBatchQuery extends Query
             $this->data = $data;
             $this->keys = $keys;
         } else {
-            $this->data = array_merge($this->data, $data);
+            if ($this->data !== [] && array_is_list($this->data) && array_is_list($data)) {
+                array_push($this->data, ...$data);
+            } else {
+                $this->data = array_merge($this->data, $data);
+            }
+
             $this->keys = array_merge($this->keys, $keys);
         }
 

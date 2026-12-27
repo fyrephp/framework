@@ -17,6 +17,16 @@ trait TakeTestTrait
         );
     }
 
+    public function testTakeArray(): void
+    {
+        $collection = new Collection(['a' => 1, 5 => null, 'b' => 3]);
+
+        $this->assertArraysAreIdentical(
+            ['a' => 1, 5 => null],
+            $collection->take(2)->toArray()
+        );
+    }
+
     public function testTakeNegative(): void
     {
         $this->assertArraysAreIdentical(

@@ -25,6 +25,16 @@ trait SkipTestTrait
         );
     }
 
+    public function testSkipArray(): void
+    {
+        $collection = new Collection(['a' => 1, 5 => null, 'b' => 3]);
+
+        $this->assertArraysAreIdentical(
+            [5 => null, 'b' => 3],
+            $collection->skip(1)->toArray()
+        );
+    }
+
     public function testSkipOverflow(): void
     {
         $this->assertArraysAreIdentical(

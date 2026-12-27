@@ -1138,6 +1138,22 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
     public function skip(int $length): static
     {
         return new static(function() use ($length): Generator {
+            $items = $this->getItems();
+
+            if (is_array($items)) {
+                foreach ($items as $key => $item) {
+                    if ($length !== 0) {
+                        $length--;
+
+                        continue;
+                    }
+
+                    yield $key => $item;
+                }
+
+                return;
+            }
+
             $iterator = $this->getIterator();
             $iterator->rewind();
 
@@ -1298,6 +1314,22 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
         }
 
         return new static(function() use ($length): Generator {
+            $items = $this->getItems();
+
+            if (is_array($items)) {
+                foreach ($items as $key => $item) {
+                    if ($length === 0) {
+                        break;
+                    }
+
+                    $length--;
+
+                    yield $key => $item;
+                }
+
+                return;
+            }
+
             $iterator = $this->getIterator();
             $iterator->rewind();
 

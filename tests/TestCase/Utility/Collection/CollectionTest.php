@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Tests\TestCase\Utility\Collection;
 
+use Closure;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
 use Fyre\Core\Traits\StaticMacroTrait;
@@ -118,6 +119,12 @@ final class CollectionTest extends TestCase
             #[Override]
             public function getIterator(): Generator
             {
+                if ($this->source instanceof Closure) {
+                    yield from parent::getIterator();
+
+                    return;
+                }
+
                 yield 3;
                 yield 4;
             }
@@ -126,6 +133,16 @@ final class CollectionTest extends TestCase
         $this->assertSame(
             7,
             $collection->sumOf()
+        );
+
+        $this->assertArraysAreIdentical(
+            [1 => 4],
+            $collection->skip(1)->toArray()
+        );
+
+        $this->assertArraysAreIdentical(
+            [3],
+            $collection->take(1)->toArray()
         );
     }
 

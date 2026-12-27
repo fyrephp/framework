@@ -156,6 +156,43 @@ trait UpdateTestTrait
         );
     }
 
+    public function testUpdateBatchIncremental(): void
+    {
+        $query = $this->db->updateBatch('test')
+            ->set([['id' => 1]], 'name')
+            ->set([['id' => 2]], 'id', overwrite: true)
+            ->set([['id' => 3], ['id' => 4]], 'id');
+
+        $this->assertArraysAreIdentical(
+            [
+                ['id' => 2],
+                ['id' => 3],
+                ['id' => 4],
+            ],
+            $query->getData()
+        );
+
+        $this->assertSame(['id'], $query->getKeys());
+    }
+
+    public function testUpdateBatchKeys(): void
+    {
+        $query = $this->db->updateBatch('test')
+            ->set([5 => ['id' => 1]], 'id', overwrite: true)
+            ->set([['id' => 2]], 'id')
+            ->set(['last' => ['id' => 3]], 'id')
+            ->set(['last' => ['id' => 4]], 'id');
+
+        $this->assertArraysAreIdentical(
+            [
+                ['id' => 1],
+                ['id' => 2],
+                'last' => ['id' => 4],
+            ],
+            $query->getData()
+        );
+    }
+
     public function testUpdateBatchMultipleTables(): void
     {
         $this->expectException(DbException::class);

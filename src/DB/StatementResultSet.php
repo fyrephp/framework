@@ -8,6 +8,7 @@ use PDO;
 use PDOStatement;
 
 use function array_keys;
+use function count;
 
 /**
  * Buffered iterator over database statement results.
@@ -36,6 +37,23 @@ abstract class StatementResultSet extends ResultSet
         protected PDOStatement $result,
         protected TypeParser $typeParser
     ) {}
+
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function all(): array
+    {
+        if ($this->freed || $this->bufferLength !== 0) {
+            return parent::all();
+        }
+
+        $this->buffer = $this->result->fetchAll(PDO::FETCH_ASSOC);
+        $this->bufferLength = count($this->buffer);
+        $this->free();
+
+        return $this->buffer;
+    }
 
     /**
      * {@inheritDoc}

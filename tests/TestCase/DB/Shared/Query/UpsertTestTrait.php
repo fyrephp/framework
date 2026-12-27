@@ -7,6 +7,45 @@ use Fyre\DB\Exceptions\DbException;
 
 trait UpsertTestTrait
 {
+    public function testUpsertBatchIncremental(): void
+    {
+        $query = $this->db->upsert('id')
+            ->into('test')
+            ->values([['id' => 1]], 'name')
+            ->values([['id' => 2]], 'created', overwrite: true)
+            ->values([['id' => 3], ['id' => 4]], ['modified', 'created']);
+
+        $this->assertArraysAreIdentical(
+            [
+                ['id' => 2],
+                ['id' => 3],
+                ['id' => 4],
+            ],
+            $query->getValues()
+        );
+
+        $this->assertSame(['created', 'modified'], $query->getExcludeUpdateKeys());
+    }
+
+    public function testUpsertBatchKeys(): void
+    {
+        $query = $this->db->upsert('id')
+            ->into('test')
+            ->values([5 => ['id' => 1]], overwrite: true)
+            ->values([['id' => 2]])
+            ->values(['last' => ['id' => 3]])
+            ->values(['last' => ['id' => 4]]);
+
+        $this->assertArraysAreIdentical(
+            [
+                ['id' => 1],
+                ['id' => 2],
+                'last' => ['id' => 4],
+            ],
+            $query->getValues()
+        );
+    }
+
     public function testUpsertMultipleTables(): void
     {
         $this->expectException(DbException::class);
