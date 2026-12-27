@@ -27,6 +27,30 @@ use function str_starts_with;
 trait QueryTestTrait
 {
     /**
+     * @return array<string, array{int|null}>
+     */
+    public static function batchSizeProvider(): array
+    {
+        return [
+            'ordered' => [null],
+            'batched' => [2],
+        ];
+    }
+
+    /**
+     * @return array<string, array{list<int|string>, int, list<int>}>
+     */
+    public static function deleteManyBatchFailureProvider(): array
+    {
+        return [
+            'missing keys' => [[2, 1, 3, 6, 8, 7], 4, [2, 1, 3]],
+            'equivalent keys' => [['01', 1, 2], 1, []],
+            'repeated key' => [[1, 2, 3, 6, 6, 4], 4, [1, 2, 3]],
+            'repeated across batches' => [[1, 2, 3, 2, 4, 5], 3, [1, 2, 3]],
+        ];
+    }
+
+    /**
      * @return array<string, array{array<mixed>, array<mixed>, bool}>
      */
     public static function indexKeyProvider(): array
@@ -46,25 +70,14 @@ trait QueryTestTrait
     }
 
     /**
-     * @return array<string, array{bool, bool, int}>
+     * @return array<string, array{int|null, bool, string[]}>
      */
     public static function saveManyBatchRuleFailureProvider(): array
     {
         return [
-            'validation' => [true, false, 1],
-            'earlier cancellation' => [true, true, 0],
-            'events disabled' => [false, false, 1],
-        ];
-    }
-
-    /**
-     * @return array<string, array{int|null}>
-     */
-    public static function saveManyBatchSizeProvider(): array
-    {
-        return [
-            'ordered' => [null],
-            'batched' => [2],
+            'ordered' => [null, true, ['First']],
+            'batched' => [3, true, []],
+            'events disabled' => [3, false, []],
         ];
     }
 
@@ -286,7 +299,120 @@ trait QueryTestTrait
         );
     }
 
-    public function testDeleteManyCascadeForeignKeys(): void
+    public function testDeleteManyBatchCompositeKeys(): void
+    {
+        $CompositeItems = $this->modelRegistry->use('CompositeItems');
+
+        $items = $CompositeItems->newEntities([
+            ['tenant_id' => 1, 'id' => 1, 'name' => 'First'],
+            ['tenant_id' => 2, 'id' => 2, 'name' => 'Second'],
+            ['tenant_id' => 1, 'id' => 2, 'name' => 'Keep'],
+            ['tenant_id' => 2, 'id' => 1, 'name' => 'Last'],
+        ]);
+
+        $CompositeItems->saveManyOrFail($items);
+
+        $deletes = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$deletes): void {
+            if (str_starts_with($sql, 'DELETE')) {
+                $deletes++;
+            }
+        });
+
+        $this->assertTrue(
+            $CompositeItems->deleteMany([$items[3], $items[1], $items[0]], batchSize: 3)
+        );
+
+        $this->assertSame(1, $deletes);
+        $this->assertSame(1, $CompositeItems->find()->count());
+        $this->assertSame('Keep', $CompositeItems->get([1, 2])->name);
+    }
+
+    /**
+     * @param list<int|string> $ids The primary keys to delete.
+     * @param list<int> $expected The IDs from completed batches.
+     */
+    #[DataProvider('deleteManyBatchFailureProvider')]
+    public function testDeleteManyBatchFailure(array $ids, int $failedIndex, array $expected): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $rows = range(1, 6)
+            |> array_map(static fn(int $id): array => ['id' => $id, 'name' => 'Item '.$id], ?);
+
+        $Items->insertQuery()
+            ->values($rows)
+            ->execute();
+
+        $items = array_map(static fn(int|string $id): array => ['id' => $id], $ids)
+            |> $Items->newEntities(?, parse: false, new: false);
+
+        $deleted = [];
+
+        $Items->getEventManager()->on('ORM.afterDelete', static function(Event $event, Item $entity) use (&$deleted): void {
+            $deleted[] = $entity->id;
+        });
+
+        $caught = null;
+
+        try {
+            $Items->deleteManyOrFail($items, batchSize: 3);
+        } catch (PersistenceFailedException $e) {
+            $caught = $e;
+        }
+
+        $this->assertInstanceOf(PersistenceFailedException::class, $caught);
+        $this->assertSame('Failed to delete entities for model `Items`.', $caught->getMessage());
+        $this->assertSame($items[$failedIndex], $caught->getEntity());
+
+        $this->assertSame($expected, $deleted);
+        $this->assertSame(6, $Items->find()->count());
+        $this->assertFalse($this->db->inTransaction());
+    }
+
+    public function testDeleteManyBatchParameterLimit(): void
+    {
+        $CompositeItems = $this->modelRegistry->use('CompositeItems');
+
+        $items = range(1, 251)
+            |> array_map(static fn(int $id): array => [
+                'tenant_id' => $id,
+                'id' => 42,
+                'name' => 'Item '.$id,
+            ], ?)
+            |> $CompositeItems->newEntities(...);
+
+        $CompositeItems->saveManyOrFail($items, batchSize: 250);
+
+        $deletes = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$deletes): void {
+            if (str_starts_with($sql, 'DELETE')) {
+                $deletes++;
+            }
+        });
+
+        $this->assertTrue(
+            $CompositeItems->deleteManyOrFail($items, events: false, batchSize: 500)
+        );
+
+        $this->assertSame(2, $deletes);
+        $this->assertSame(0, $CompositeItems->find()->count());
+    }
+
+    public function testDeleteManyBatchSizeInvalid(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Batch size must be greater than zero.');
+
+        $Items = $this->modelRegistry->use('Items');
+
+        $Items->deleteMany([], batchSize: 0);
+    }
+
+    #[DataProvider('batchSizeProvider')]
+    public function testDeleteManyCascadeForeignKeys(int|null $batchSize): void
     {
         $this->db->enableForeignKeys();
 
@@ -315,7 +441,7 @@ trait QueryTestTrait
         );
 
         $this->assertTrue(
-            $Parents->deleteMany([$parents[0], $parents[1]])
+            $Parents->deleteMany([$parents[0], $parents[1]], batchSize: $batchSize)
         );
         $this->assertSame(
             1,
@@ -1238,6 +1364,36 @@ trait QueryTestTrait
         $this->assertNull($posts[0]->id);
     }
 
+    public function testSaveManyBatchChildFailure(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+
+        $users = $Users->newEntities([
+            [
+                'name' => 'First',
+                'posts' => [['title' => 'Valid']],
+            ],
+            [
+                'name' => 'Second',
+                'posts' => [['title' => 'failRules']],
+            ],
+        ]);
+
+        $saved = [];
+
+        $Users->getEventManager()->on('ORM.afterSave', static function(Event $event, User $entity) use (&$saved): void {
+            $saved[] = $entity->name;
+        });
+
+        $this->assertFalse(
+            $Users->saveMany($users, batchSize: 2)
+        );
+
+        $this->assertSame([], $saved);
+        $this->assertSame(0, $Users->find()->count());
+        $this->assertSame(0, $this->modelRegistry->use('Posts')->find()->count());
+    }
+
     public function testSaveManyBatchCompositeUpdates(): void
     {
         $CompositeItems = $this->modelRegistry->use('CompositeItems');
@@ -1402,8 +1558,11 @@ trait QueryTestTrait
         );
     }
 
+    /**
+     * @param string[] $expected The names passed to afterRules.
+     */
     #[DataProvider('saveManyBatchRuleFailureProvider')]
-    public function testSaveManyBatchRuleFailureOrder(bool $events, bool $cancel, int $failedIndex): void
+    public function testSaveManyBatchRuleFailureOrder(int|null $batchSize, bool $events, array $expected): void
     {
         $Items = $this->modelRegistry->use('Items');
 
@@ -1419,30 +1578,23 @@ trait QueryTestTrait
 
         $checked = [];
 
-        $Items->getEventManager()->on(
-            'ORM.afterRules',
-            static function(Event $event, Item $entity) use (&$checked, $cancel): void {
-                $checked[] = $entity->name;
-
-                if ($cancel) {
-                    $event->setResult(false);
-                }
-            }
-        );
+        $Items->getEventManager()->on('ORM.afterRules', static function(Event $event, Item $entity) use (&$checked): void {
+            $checked[] = $entity->name;
+        });
 
         $caught = null;
 
         try {
-            $Items->saveManyOrFail($items, events: $events, batchSize: 3);
+            $Items->saveManyOrFail($items, events: $events, batchSize: $batchSize);
         } catch (PersistenceFailedException $e) {
             $caught = $e;
         }
 
         $this->assertInstanceOf(PersistenceFailedException::class, $caught);
-        $this->assertSame($items[$failedIndex], $caught->getEntity());
+        $this->assertSame($items[1], $caught->getEntity());
         $this->assertSame('Failed to save entities for model `Items`.', $caught->getMessage());
 
-        $this->assertSame($events ? ['First'] : [], $checked);
+        $this->assertSame($expected, $checked);
         $this->assertSame(0, $Items->find()->count());
     }
 
@@ -1548,7 +1700,7 @@ trait QueryTestTrait
         $this->assertFalse($items[1]->isDirty());
     }
 
-    #[DataProvider('saveManyBatchSizeProvider')]
+    #[DataProvider('batchSizeProvider')]
     public function testSaveManyChangedPrimaryKeyAfterCheckExists(int|null $batchSize): void
     {
         $this->expectException(OrmException::class);

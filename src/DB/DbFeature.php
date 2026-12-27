@@ -15,9 +15,11 @@ enum DbFeature
     case DeleteLimit;
     case DeleteMultipleTables;
     case DeleteOrderBy;
+    case DeleteReturning;
     case DeleteUsing;
     case InsertReturning;
     case OptimizerHints;
+    case SelectForUpdate;
     case SkipLocked;
     case UpdateFrom;
     case UpdateJoin;

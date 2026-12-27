@@ -170,6 +170,7 @@ class SqliteConnection extends Connection
         return match ($feature) {
             DbFeature::DeleteLimit,
             DbFeature::DeleteOrderBy,
+            DbFeature::DeleteReturning,
             DbFeature::UpdateFrom => true,
             default => false,
         };

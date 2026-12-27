@@ -10,10 +10,12 @@ use Fyre\Core\Traits\DebugTrait;
 use Fyre\Core\Traits\MacroTrait;
 use Fyre\DB\Connection;
 use Fyre\DB\ConnectionManager;
+use Fyre\DB\DbFeature;
 use Fyre\DB\Expressions\ConditionExpression;
 use Fyre\DB\QueryGenerator;
 use Fyre\DB\Schema\SchemaRegistry;
 use Fyre\DB\Schema\Table;
+use Fyre\DB\Types\IntegerType;
 use Fyre\Event\EventListenerInterface;
 use Fyre\Event\EventManager;
 use Fyre\Event\Traits\EventDispatcherTrait;
@@ -66,6 +68,7 @@ use function count;
 use function ctype_upper;
 use function explode;
 use function get_debug_type;
+use function implode;
 use function in_array;
 use function intdiv;
 use function is_array;
@@ -510,7 +513,7 @@ class Model implements EventListenerInterface
         $rollback = true;
 
         try {
-            if (!$this->performDelete($entity, $options)) {
+            if ($this->performDeleteBatch([$entity], $options) !== true) {
                 return false;
             }
 
@@ -552,6 +555,7 @@ class Model implements EventListenerInterface
      * @param iterable<TEntity> $entities The entities.
      * @param bool $cascade Whether to delete related children.
      * @param bool $events Whether to trigger events.
+     * @param int|null $batchSize The maximum number of independent entities to delete together.
      * @param mixed ...$options The delete options.
      * @return bool Whether the delete was successful.
      */
@@ -559,12 +563,13 @@ class Model implements EventListenerInterface
         array|Traversable $entities,
         bool $cascade = true,
         bool $events = true,
+        int|null $batchSize = null,
         mixed ...$options
     ): bool {
         $options['cascade'] = $cascade;
         $options['events'] = $events;
 
-        return $this->performDeleteMany($entities, $options) === true;
+        return $this->performDeleteMany($entities, $options, $batchSize) === true;
     }
 
     /**
@@ -573,6 +578,7 @@ class Model implements EventListenerInterface
      * @param iterable<TEntity> $entities The entities.
      * @param bool $cascade Whether to delete related children.
      * @param bool $events Whether to trigger events.
+     * @param int|null $batchSize The maximum number of independent entities to delete together.
      * @param mixed ...$options The delete options.
      * @return bool Whether the delete was successful.
      *
@@ -582,12 +588,13 @@ class Model implements EventListenerInterface
         array|Traversable $entities,
         bool $cascade = true,
         bool $events = true,
+        int|null $batchSize = null,
         mixed ...$options
     ): bool {
         $options['cascade'] = $cascade;
         $options['events'] = $events;
 
-        $result = $this->performDeleteMany($entities, $options);
+        $result = $this->performDeleteMany($entities, $options, $batchSize);
 
         if ($result !== true) {
             throw new PersistenceFailedException(sprintf(
@@ -1979,9 +1986,7 @@ class Model implements EventListenerInterface
             return;
         }
 
-        $parametersPerKey = count($primaryKeys);
-        $keysPerBatch = intdiv(static::KEY_PARAMETER_LIMIT, $parametersPerKey) |> max(1, ?);
-        $batches = array_chunk($values, $keysPerBatch);
+        $batches = $this->keyBatchSize() |> array_chunk($values, ?);
 
         $fields = array_map($this->aliasField(...), $primaryKeys);
         $matched = [];
@@ -2072,14 +2077,112 @@ class Model implements EventListenerInterface
     }
 
     /**
-     * Runs a save event in input order, skipping entities handled by a listener.
+     * Deletes rows and identifies the first missing entity in input order.
+     *
+     * @param non-empty-array<int, TEntity> $entities The entities.
+     * @param non-empty-array<int, array<string, mixed>> $keys The primary keys by entity position.
+     * @return TEntity|null The first failed entity, if any.
+     */
+    protected function deleteRows(array $entities, array $keys): Entity|null
+    {
+        $primaryKeys = $this->getPrimaryKey();
+        $conditions = QueryGenerator::normalizeConditions($primaryKeys, $keys);
+        assert($conditions !== null);
+
+        if (count($keys) === 1) {
+            if (!$this->deleteAll($conditions)) {
+                return array_first($entities);
+            }
+
+            return null;
+        }
+
+        $connection = $this->getConnection();
+
+        // A returned key must identify its input without relying on database collation.
+        $returning = false;
+
+        if ($connection->supports(DbFeature::DeleteReturning)) {
+            $schema = $this->getSchema();
+
+            $returning = array_all($primaryKeys, static function(string $field) use ($schema, $keys): bool {
+                $type = $schema->column($field)->type();
+
+                return $type instanceof IntegerType &&
+                    array_all($keys, static fn(array $key): bool => is_int($key[$field]));
+            });
+        }
+
+        if ($returning) {
+            $fields = array_map($connection->quoteIdentifierPart(...), $primaryKeys)
+                |> implode(', ', ?);
+
+            $rows = $this->deleteQuery()
+                ->where($conditions)
+                ->epilog('RETURNING '.$fields)
+                ->execute()
+                ->all();
+
+            if (count($rows) === count($keys)) {
+                return null;
+            }
+
+            $deleted = array_map(static::indexKey(...), $rows) |> array_flip(...);
+
+            foreach ($keys as $i => $key) {
+                $index = static::indexKey($key);
+
+                if (!isset($deleted[$index])) {
+                    return $entities[$i];
+                }
+
+                unset($deleted[$index]);
+            }
+
+            return null;
+        }
+
+        if ($connection->supports(DbFeature::SelectForUpdate)) {
+            $locked = $connection->select($primaryKeys)
+                ->from($this->getTable())
+                ->where($conditions)
+                ->epilog('FOR UPDATE')
+                ->execute()
+                ->count();
+
+            if ($locked === count($keys)) {
+                if ($this->deleteAll($conditions) !== $locked) {
+                    throw new OrmException(sprintf(
+                        'Failed to delete all locked rows for model `%s`.',
+                        $this->getAlias()
+                    ));
+                }
+
+                return null;
+            }
+        }
+
+        // A partial match cannot identify the missing input by count alone.
+        foreach ($keys as $i => $key) {
+            $conditions = QueryGenerator::combineConditions($primaryKeys, $key);
+
+            if (!$this->deleteAll($conditions)) {
+                return $entities[$i];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Runs an entity event in input order, skipping entities handled by a listener.
      *
      * @param string $name The event name.
-     * @param array<int, TEntity> $entities The entities still being saved.
-     * @param array<mixed> $options The save options.
-     * @return TEntity|null The entity that cancelled the save, if any.
+     * @param array<int, TEntity> $entities The entities still being processed.
+     * @param array<mixed> $options The operation options.
+     * @return TEntity|null The entity that cancelled the operation, if any.
      */
-    protected function dispatchSaveEvents(string $name, array &$entities, array $options): Entity|null
+    protected function dispatchEntityEvents(string $name, array &$entities, array $options): Entity|null
     {
         if (!$options['events']) {
             return null;
@@ -2100,6 +2203,37 @@ class Model implements EventListenerInterface
         }
 
         return null;
+    }
+
+    /**
+     * Groups entities in input order, applying rule limits when saving.
+     *
+     * @param list<TEntity> $entities The entities.
+     * @param positive-int $batchSize The requested batch size.
+     * @param bool $checkRules Whether to apply rule batch limits.
+     * @return Generator<int, non-empty-list<TEntity>> The batches in input order.
+     */
+    protected function entityBatches(array $entities, int $batchSize, bool $checkRules = false): Generator
+    {
+        if ($batchSize === 1) {
+            foreach ($entities as $entity) {
+                yield [$entity];
+            }
+
+            return;
+        }
+
+        $batches = array_chunk($entities, $batchSize);
+
+        foreach ($batches as $batch) {
+            $limit = $checkRules ? $this->getRules()->batchSize($batch) : $batchSize;
+
+            if ($limit >= count($batch)) {
+                yield $batch;
+            } else {
+                yield from array_chunk($batch, $limit);
+            }
+        }
     }
 
     /**
@@ -2252,51 +2386,60 @@ class Model implements EventListenerInterface
     }
 
     /**
-     * Deletes a single Entity.
+     * Returns the number of primary keys that fit in a single statement.
      *
-     * @param TEntity $entity The Entity.
-     * @param array<mixed> $options The options for deleting.
-     * @return bool Whether the delete was successful.
+     * @return positive-int The maximum number of keys.
      */
-    protected function performDelete(Entity $entity, array $options): bool
+    protected function keyBatchSize(): int
     {
-        if ($options['events']) {
-            $event = $this->dispatchEvent('ORM.beforeDelete', ['entity' => $entity, 'options' => $options]);
+        $parametersPerKey = $this->getPrimaryKey() |> count(...) |> max(1, ?);
 
-            if ($event->isPropagationStopped()) {
-                return (bool) $event->getResult();
-            }
+        return intdiv(static::KEY_PARAMETER_LIMIT, $parametersPerKey) |> max(1, ?);
+    }
+
+    /**
+     * Deletes one entity or a batch of independent entities.
+     *
+     * @param non-empty-list<TEntity> $entities The entities.
+     * @param array<mixed> $options The delete options.
+     * @return TEntity|true The failed Entity, or true on success.
+     */
+    protected function performDeleteBatch(array $entities, array $options): Entity|true
+    {
+        $cancelled = $this->dispatchEntityEvents('ORM.beforeDelete', $entities, $options);
+
+        if ($cancelled || $entities === []) {
+            return $cancelled ?? true;
         }
 
         $primaryKeys = $this->getPrimaryKey();
+        $keys = [];
 
-        if (!$entity->isNew() && $entity->extractOriginalChanged($primaryKeys) !== []) {
-            throw new OrmException(sprintf(
-                'Primary key values for model `%s` must not be changed.',
-                $this->getAlias()
-            ));
-        }
-
-        $conditions = $entity->extract($primaryKeys)
-            |> $this->primaryConditions(...);
-
-        if ($options['cascade'] && !$this->deleteChildren([$entity], $options)) {
-            return false;
-        }
-
-        if (!$this->deleteAll($conditions)) {
-            return false;
-        }
-
-        if ($options['events']) {
-            $event = $this->dispatchEvent('ORM.afterDelete', ['entity' => $entity, 'options' => $options]);
-
-            if ($event->isPropagationStopped()) {
-                return (bool) $event->getResult();
+        foreach ($entities as $i => $entity) {
+            if (!$entity->isNew() && $entity->extractOriginalChanged($primaryKeys) !== []) {
+                throw new OrmException(sprintf(
+                    'Primary key values for model `%s` must not be changed.',
+                    $this->getAlias()
+                ));
             }
+
+            $key = $entity->extract($primaryKeys);
+            $this->checkPrimaryKey($key);
+
+            if ($options['cascade'] && !$this->deleteChildren([$entity], $options)) {
+                return $entity;
+            }
+
+            $keys[$i] = $key;
         }
 
-        return true;
+        $failed = $this->deleteRows($entities, $keys);
+
+        if ($failed) {
+            return $failed;
+        }
+
+        return $this->dispatchEntityEvents('ORM.afterDelete', $entities, $options) ?? true;
     }
 
     /**
@@ -2304,10 +2447,18 @@ class Model implements EventListenerInterface
      *
      * @param iterable<TEntity> $entities The entities.
      * @param array<mixed> $options The delete options.
+     * @param int|null $batchSize The maximum number of independent entities to delete together.
      * @return TEntity|true The failed Entity, or true on success.
      */
-    protected function performDeleteMany(array|Traversable $entities, array $options): Entity|true
-    {
+    protected function performDeleteMany(
+        array|Traversable $entities,
+        array $options,
+        int|null $batchSize = null
+    ): Entity|true {
+        if ($batchSize !== null && $batchSize < 1) {
+            throw new InvalidArgumentException('Batch size must be greater than zero.');
+        }
+
         if (!is_array($entities)) {
             $entities = iterator_to_array($entities, false);
         }
@@ -2328,15 +2479,36 @@ class Model implements EventListenerInterface
             return true;
         }
 
+        $batchSize ??= 1;
+
+        if ($batchSize > 1 && $options['cascade']) {
+            $cascade = array_any(
+                $this->relationships,
+                static fn(Relationship $relationship): bool => $relationship->isOwningSide()
+            );
+
+            if ($cascade) {
+                $batchSize = 1;
+            }
+        }
+
+        if ($batchSize > 1) {
+            $batchSize = $this->keyBatchSize() |> min($batchSize, ?);
+        }
+
         $connection = $this->getConnection();
 
         $connection->begin();
         $rollback = true;
 
         try {
-            foreach ($entities as $entity) {
-                if (!$this->performDelete($entity, $options)) {
-                    return $entity;
+            $batches = $this->entityBatches($entities, $batchSize);
+
+            foreach ($batches as $batch) {
+                $result = $this->performDeleteBatch($batch, $options);
+
+                if ($result !== true) {
+                    return $result;
                 }
             }
 
@@ -2372,43 +2544,36 @@ class Model implements EventListenerInterface
 
         if ($options['checkRules']) {
             $single = count($entities) === 1;
-            $cancelled = $this->dispatchSaveEvents('ORM.beforeRules', $entities, $options);
+            $cancelled = $this->dispatchEntityEvents('ORM.beforeRules', $entities, $options);
 
             if ($cancelled || $entities === []) {
                 return $cancelled ?? true;
             }
 
             $rules = $this->getRules();
-            $failed = null;
 
             if ($single) {
                 if (!$rules->validate($entities[0])) {
                     return $entities[0];
                 }
             } else {
-                $failures = $rules->validateMany($entities);
+                $failed = $rules->validateMany($entities)
+                    |> array_intersect_key($entities, ?)
+                    |> array_first(...);
 
-                // Only entities preceding the first failure receive afterRules.
-                if ($failures !== []) {
-                    $first = array_keys($failures) |> min(...);
-                    $failed = $entities[$first];
-
-                    $entities = array_filter(
-                        $entities,
-                        static fn(int $i): bool => $i < $first,
-                        ARRAY_FILTER_USE_KEY
-                    );
+                if ($failed) {
+                    return $failed;
                 }
             }
 
-            $failed = $this->dispatchSaveEvents('ORM.afterRules', $entities, $options) ?? $failed;
+            $cancelled = $this->dispatchEntityEvents('ORM.afterRules', $entities, $options);
 
-            if ($failed) {
-                return $failed;
+            if ($cancelled) {
+                return $cancelled;
             }
         }
 
-        $cancelled = $this->dispatchSaveEvents('ORM.beforeSave', $entities, $options);
+        $cancelled = $this->dispatchEntityEvents('ORM.beforeSave', $entities, $options);
 
         if ($cancelled || $entities === []) {
             return $cancelled ?? true;
@@ -2477,17 +2642,9 @@ class Model implements EventListenerInterface
             if ($options['saveRelated'] && !$this->saveChildren($entity, $options)) {
                 return $entity;
             }
-
-            if ($options['events']) {
-                $event = $this->dispatchEvent('ORM.afterSave', ['entity' => $entity, 'options' => $options]);
-
-                if ($event->isPropagationStopped() && !$event->getResult()) {
-                    return $entity;
-                }
-            }
         }
 
-        return true;
+        return $this->dispatchEntityEvents('ORM.afterSave', $entities, $options) ?? true;
     }
 
     /**
@@ -2550,7 +2707,7 @@ class Model implements EventListenerInterface
         $rollback = true;
 
         try {
-            $batches = $this->saveBatches($entities, $batchSize ?? 1, $options['checkRules']);
+            $batches = $this->entityBatches($entities, $batchSize ?? 1, $options['checkRules']);
 
             foreach ($batches as $batch) {
                 $result = $this->performSaveBatch($batch, $options);
@@ -2602,37 +2759,6 @@ class Model implements EventListenerInterface
         }
 
         return QueryGenerator::combineConditions($primaryKeys, $primaryValues);
-    }
-
-    /**
-     * Limits each group to the number of rows its rules can check together.
-     *
-     * @param list<TEntity> $entities The entities.
-     * @param positive-int $batchSize The requested batch size.
-     * @param bool $checkRules Whether to apply rule batch limits.
-     * @return Generator<int, non-empty-list<TEntity>> The batches in input order.
-     */
-    protected function saveBatches(array $entities, int $batchSize, bool $checkRules): Generator
-    {
-        if ($batchSize === 1) {
-            foreach ($entities as $entity) {
-                yield [$entity];
-            }
-
-            return;
-        }
-
-        $batches = array_chunk($entities, $batchSize);
-
-        foreach ($batches as $batch) {
-            $limit = $checkRules ? $this->getRules()->batchSize($batch) : $batchSize;
-
-            if ($limit >= count($batch)) {
-                yield $batch;
-            } else {
-                yield from array_chunk($batch, $limit);
-            }
-        }
     }
 
     /**

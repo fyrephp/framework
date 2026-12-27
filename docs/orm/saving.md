@@ -173,12 +173,12 @@ For 1,000 new posts with supplied IDs, author IDs and slugs, this example uses f
 
 Each batch runs in phases. Within a phase, callbacks run in input order.
 
-1. Run `ORM.beforeRules`, check each rule across the group in registration order, then run `ORM.afterRules` for successful entities.
+1. Run `ORM.beforeRules` and check each rule across the group in registration order. Run `ORM.afterRules` only if every entity passes.
 2. Run `ORM.beforeSave`, save required parents and collect dirty fields.
 3. Write the rows and assign generated keys.
-4. Save each entity's children and run `ORM.afterSave`. These listeners can see all writes in the group.
+4. Save all related children. Run `ORM.afterSave` only after all writes and related saves in the group succeed.
 
-All batches share one transaction. A failure rolls back earlier writes. Cleanup and `ORM.afterSaveCommit` wait for the outer transaction to commit. Related collections keep their own save order.
+If a listener cancels the operation, dispatch stops immediately. A failure rolls back writes from every batch. Callbacks that already ran in earlier phases or completed batches cannot be undone. Cleanup and `ORM.afterSaveCommit` wait for the outer transaction to commit. Related collections keep their own save order.
 
 Keep the default order if a rule, listener or trigger depends on another entity in the collection, or if a save callback changes a key after validation. Omitting `batchSize`, passing `null` or passing `1` preserves that order. Values below `1` throw `InvalidArgumentException`.
 

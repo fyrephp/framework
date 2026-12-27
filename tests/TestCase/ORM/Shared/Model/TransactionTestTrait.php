@@ -189,6 +189,78 @@ trait TransactionTestTrait
         );
     }
 
+    public function testDeleteManyBatchCallbacks(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $items = $Items->newEntities([
+            ['id' => 1, 'name' => 'First'],
+            ['id' => 2, 'name' => 'Second'],
+            ['id' => 3, 'name' => 'Third'],
+        ]);
+
+        $Items->saveManyOrFail($items);
+
+        $events = [];
+
+        $Items->getEventManager()->on('ORM.beforeDelete', static function(Event $event, Item $entity) use (&$events): void {
+            $events[] = 'before'.$entity->id;
+        });
+
+        $Items->getEventManager()->on('ORM.afterDelete', static function(Event $event, Item $entity) use (&$events): void {
+            $events[] = 'after'.$entity->id;
+        });
+
+        $Items->getEventManager()->on('ORM.afterDeleteCommit', static function(Event $event, Item $entity) use (&$events): void {
+            $events[] = 'commit'.$entity->id;
+        });
+
+        $this->db->begin();
+
+        $this->assertTrue(
+            $Items->deleteMany($items, batchSize: 2)
+        );
+
+        $this->assertSame(
+            ['before1', 'before2', 'after1', 'after2', 'before3', 'after3'],
+            $events
+        );
+
+        $this->db->commit();
+
+        $this->assertSame(
+            ['before1', 'before2', 'after1', 'after2', 'before3', 'after3', 'commit1', 'commit2', 'commit3'],
+            $events
+        );
+    }
+
+    public function testDeleteManyBatchCancelled(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $items = $Items->newEntities([
+            ['name' => 'First'],
+            ['name' => 'Second'],
+            ['name' => 'Third'],
+            ['name' => 'failAfterDelete'],
+        ]);
+
+        $Items->saveManyOrFail($items);
+
+        $commits = [];
+
+        $Items->getEventManager()->on('ORM.afterDeleteCommit', static function(Event $event, Item $entity) use (&$commits): void {
+            $commits[] = $entity->id;
+        });
+
+        $this->assertFalse(
+            $Items->deleteMany($items, batchSize: 2)
+        );
+
+        $this->assertSame([], $commits);
+        $this->assertSame(4, $Items->find()->count());
+    }
+
     public function testDeleteManyExceptionRollsBack(): void
     {
         $Items = $this->modelRegistry->use('Items');

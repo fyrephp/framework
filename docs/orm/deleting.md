@@ -45,7 +45,7 @@ if ($user) {
 
 ### `deleteMany()`
 
-`deleteMany(iterable $entities, bool $cascade = true, bool $events = true, ...$options): bool` deletes multiple entities in a single transaction.
+`deleteMany(iterable $entities, bool $cascade = true, bool $events = true, int|null $batchSize = null, ...$options): bool` deletes multiple entities in a single transaction.
 
 If the iterable is empty, `deleteMany()` returns `true`. If any entity delete returns `false` (including cascades), the transaction is rolled back and the method returns `false`.
 
@@ -56,6 +56,26 @@ $entities = $Users->find()
 
 $Users->deleteMany($entities);
 ```
+
+#### Batching independent deletes
+
+Pass `batchSize` to `deleteMany()` or `deleteManyOrFail()` when each deletion is independent. This example deletes expired sessions in groups of up to 250 while still running their callbacks.
+
+```php
+$sessions = $Sessions->find(conditions: ['Sessions.expires <' => '2025-01-01'])->all();
+
+$Sessions->deleteManyOrFail($sessions, batchSize: 250);
+```
+
+Within each group, the ORM runs `beforeDelete` in input order and deletes the rows. It runs `afterDelete` in input order only if every row in the group was deleted. A missing row skips `afterDelete` for the entire group, even for rows deleted by an earlier statement in that group.
+
+All groups share one transaction. A cancellation stops dispatch immediately. A failure rolls back earlier writes, but callbacks from completed groups have already run. `afterDeleteCommit` waits for the outer transaction to commit.
+
+PostgreSQL and SQLite 3.35+ can return deleted integer keys, including composite keys. MySQL and MariaDB lock the matching rows before deleting them together. PostgreSQL also uses a locking read for other key types. If the ORM cannot reliably match rows to inputs, it deletes them individually. A repeated key fails on its second occurrence. `deleteManyOrFail()` identifies the first failed entity in input order.
+
+The ORM may reduce the group size to stay within parameter limits. When cascading into owning-side relationships, it keeps the existing per-entity order. [Soft deletes](#soft-deletes-with-softdeletetrait) run as individual saves inside the `beforeDelete` listener, so their own callbacks can run before another entity fails.
+
+Omit `batchSize` or pass `null` or `1` when a listener or trigger depends on a preceding delete. Values below `1` throw `InvalidArgumentException`.
 
 ### Throwing on failure
 

@@ -119,6 +119,33 @@ trait SoftDeleteTestTrait
         );
     }
 
+    public function testDeleteManyBatch(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+
+        $users = $Users->newEntities([
+            ['name' => 'First'],
+            ['name' => 'Second'],
+        ]);
+
+        $Users->saveManyOrFail($users);
+
+        $this->db->begin();
+
+        $this->assertTrue(
+            $Users->deleteMany($users, cascade: false, batchSize: 2)
+        );
+
+        $this->assertSame(0, $Users->find()->count());
+        $this->assertSame(2, $Users->findWithDeleted()->count());
+
+        $this->db->rollback();
+
+        $this->assertSame(2, $Users->find()->count());
+        $this->assertNull($users[0]->deleted);
+        $this->assertNull($users[1]->deleted);
+    }
+
     public function testDeleteManyOuterRollback(): void
     {
         $Users = $this->modelRegistry->use('Users');

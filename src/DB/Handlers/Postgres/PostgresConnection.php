@@ -190,8 +190,10 @@ class PostgresConnection extends Connection
     public function supports(DbFeature $feature): bool
     {
         return match ($feature) {
+            DbFeature::DeleteReturning,
             DbFeature::DeleteUsing,
             DbFeature::InsertReturning,
+            DbFeature::SelectForUpdate,
             DbFeature::SkipLocked,
             DbFeature::UpdateFrom => true,
             default => false,
