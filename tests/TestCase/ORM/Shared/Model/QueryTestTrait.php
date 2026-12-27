@@ -435,8 +435,14 @@ trait QueryTestTrait
             $Parents->deleteMany($parents, batchSize: 2)
         );
 
+        $child = $Children->get(1);
+
+        $this->assertNotNull(
+            $child
+        );
+
         $this->assertNull(
-            $Children->get(1)->get('cascade_parent_id')
+            $child->get('cascade_parent_id')
         );
     }
 
@@ -534,7 +540,7 @@ trait QueryTestTrait
 
         $this->assertSame(
             'Keep',
-            $CompositeItems->get([1, 2])->name
+            $CompositeItems->get([1, 2])?->get('name')
         );
     }
 
@@ -1777,14 +1783,17 @@ trait QueryTestTrait
             $inserts
         );
 
+        $first = $parents[0]->get('id') |> $Parents->get(...);
+        $second = $parents[1]->get('id') |> $Parents->get(...);
+
         $this->assertSame(
             'B',
-            $Parents->get($parents[0]->get('id'))->get('code')
+            $first?->get('code')
         );
 
         $this->assertSame(
             'A',
-            $Parents->get($parents[1]->get('id'))->get('code')
+            $second?->get('code')
         );
 
         $this->assertNotSame(
@@ -1944,9 +1953,6 @@ trait QueryTestTrait
         );
     }
 
-    /**
-     * @param string[] $expected The names passed to afterRules.
-     */
     public function testSaveManyBatchRespectsUpdateAll(): void
     {
         $Items = $this->modelRegistry->use('CustomItems');
@@ -1970,6 +1976,9 @@ trait QueryTestTrait
         );
     }
 
+    /**
+     * @param string[] $expected The names passed to afterRules.
+     */
     #[DataProvider('saveManyBatchRuleFailureProvider')]
     public function testSaveManyBatchRuleFailureOrder(int|null $batchSize, bool $events, array $expected): void
     {
@@ -2213,7 +2222,7 @@ trait QueryTestTrait
 
         $this->assertSame(
             'Repeated',
-            $CompositeItems->get([1, 42])->get('name')
+            $CompositeItems->get([1, 42])?->get('name')
         );
     }
 

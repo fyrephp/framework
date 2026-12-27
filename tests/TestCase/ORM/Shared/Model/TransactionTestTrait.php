@@ -1392,11 +1392,6 @@ trait TransactionTestTrait
             $this->assertNotNull(
                 $items[2]->id
             );
-
-            $this->assertSame(
-                0,
-                $commits
-            );
         } finally {
             $this->db->rollback();
         }

@@ -263,7 +263,7 @@ trait MorphManyTestTrait
         $Items = $this->modelRegistry->use('Items');
         $Notes = $this->modelRegistry->use('Notes');
 
-        $Items->morphMany('Notes', ['inverse' => 'Subject']);
+        $relationship = $Items->morphMany('Notes', ['inverse' => 'Subject']);
 
         $Notes->insertQuery()
             ->values([['id' => 42, 'subject_type' => 'item', 'subject_id' => 1]])
@@ -271,7 +271,7 @@ trait MorphManyTestTrait
 
         $item = $Items->newEntity(['id' => '1', 'name' => 'Item'], parse: false);
 
-        $Items->Notes->loadRelated([$item]);
+        $relationship->loadRelated([$item]);
 
         $this->assertCount(
             1,
@@ -353,7 +353,7 @@ trait MorphManyTestTrait
 
         $this->assertSame(
             'Updated',
-            $Notes->get(42)->get('name')
+            $Notes->get(42)?->get('name')
         );
     }
 

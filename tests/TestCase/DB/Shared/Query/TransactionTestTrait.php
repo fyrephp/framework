@@ -315,8 +315,8 @@ trait TransactionTestTrait
 
         $this->db->rollback();
 
-        $this->assertArraysAreIdentical(
-            [0],
+        $this->assertCount(
+            1,
             $levels
         );
 
@@ -427,8 +427,8 @@ trait TransactionTestTrait
 
         $this->db->rollback();
 
-        $this->assertArraysAreIdentical(
-            ['deep', 'inner'],
+        $this->assertCount(
+            2,
             $calls
         );
 

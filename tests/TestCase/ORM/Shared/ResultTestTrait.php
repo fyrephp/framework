@@ -136,7 +136,7 @@ trait ResultTestTrait
 
         $this->assertSame(
             3,
-            $last->id
+            $last?->id
         );
 
         $this->assertSame(
@@ -175,12 +175,12 @@ trait ResultTestTrait
 
         $this->assertSame(
             1,
-            $posts->fetch(0)->id
+            $posts->fetch(0)?->id
         );
 
         $this->assertSame(
             3,
-            $posts->fetch(1)->id
+            $posts->fetch(1)?->id
         );
 
         $this->assertNull(
@@ -383,6 +383,10 @@ trait ResultTestTrait
 
         $first = $posts->first();
 
+        $this->assertNotNull(
+            $first
+        );
+
         $this->assertSame(
             1,
             $first->id
@@ -402,6 +406,10 @@ trait ResultTestTrait
         unset($first);
 
         $second = $posts->first();
+
+        $this->assertNotNull(
+            $second
+        );
 
         $this->assertSame(
             2,
@@ -459,7 +467,7 @@ trait ResultTestTrait
 
         $this->assertSame(
             1,
-            $posts->first()->id
+            $posts->first()?->id
         );
 
         $posts->free();
@@ -593,6 +601,10 @@ trait ResultTestTrait
 
         $product = $Products->get([1, 7]);
 
+        $this->assertNotNull(
+            $product
+        );
+
         $this->assertSame(
             'Products',
             $product->getModelAlias()
@@ -633,7 +645,7 @@ trait ResultTestTrait
 
         $this->assertSame(
             'Mouse',
-            $Products->get([1, 7])->get('name')
+            $Products->get([1, 7])?->get('name')
         );
     }
 
@@ -717,6 +729,11 @@ trait ResultTestTrait
             ->execute();
 
         $child = $Children->get(2, contain: 'CascadeParents');
+
+        $this->assertNotNull(
+            $child
+        );
+
         $parent = $child->get('cascade_parent');
 
         $this->assertSame(
@@ -739,7 +756,7 @@ trait ResultTestTrait
 
         $child = $Children->find()
             ->matching('CascadeParents')
-            ->first();
+            ->firstOrFail();
 
         $match = $child->get('_matchingData')['CascadeParents'];
 

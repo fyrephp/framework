@@ -777,7 +777,7 @@ trait PatchEntityTestTrait
             ],
         ], new: false);
 
-        [$keyboard, $mouse] = $order->products;
+        [$keyboard, $mouse] = $order->get('products');
 
         $Orders->patchEntity($order, [
             'products' => [
@@ -787,33 +787,35 @@ trait PatchEntityTestTrait
             ],
         ]);
 
+        $products = $order->get('products');
+
         $this->assertSame(
             $mouse,
-            $order->products[0]
+            $products[0]
         );
 
         $this->assertSame(
             'Updated',
-            $mouse->name
+            $mouse->get('name')
         );
 
         $this->assertTrue(
-            $order->products[1]->isNew()
+            $products[1]->isNew()
         );
 
         $this->assertSame(
             'New',
-            $order->products[1]->name
+            $products[1]->get('name')
         );
 
         $this->assertSame(
             $keyboard,
-            $order->products[2]
+            $products[2]
         );
 
         $this->assertSame(
             'Keyboard',
-            $keyboard->name
+            $keyboard->get('name')
         );
     }
 
