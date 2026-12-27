@@ -29,6 +29,7 @@ use InvalidArgumentException;
 use UnitEnum;
 
 use function array_any;
+use function array_diff;
 use function array_diff_key;
 use function array_filter;
 use function array_first;
@@ -68,8 +69,6 @@ abstract class QueryGenerator
     use DebugTrait;
 
     protected const DEFAULT_INSERT_EPILOG = '';
-
-    protected const WRAP_UNION_QUERIES = true;
 
     protected const WRITE_PARAMETER_LIMIT = 999;
 
@@ -247,17 +246,22 @@ abstract class QueryGenerator
             );
             $sql .= $this->buildJoin($query->getJoin(), $binder);
             $sql .= $this->buildWhere($query->getWhere(), $binder);
-
-            $unions = $query->getUnion();
-            if ($unions !== [] && static::WRAP_UNION_QUERIES) {
-                $sql = '('.$sql.')';
-            }
-
-            $sql .= $this->buildUnion($unions, $binder);
             $sql .= $this->buildGroupBy($query->getGroupBy());
             $sql .= $this->buildHaving($query->getHaving(), $binder);
+
+            $unions = $query->getUnion();
+
+            if ($unions !== []) {
+                $sql = $this->buildUnion($sql, $unions, $binder);
+            }
+
             $sql .= $this->buildOrderBy($query->getOrderBy());
             $sql .= $this->buildLimit($query->getLimit(), $query->getOffset());
+
+            if ($query->getForUpdate()) {
+                $sql .= $query->getSkipLocked() ? ' FOR UPDATE SKIP LOCKED' : ' FOR UPDATE';
+            }
+
             $sql .= $this->buildEpilog($query->getEpilog());
 
             return $sql;
@@ -867,7 +871,7 @@ abstract class QueryGenerator
         array $hints = [],
         ValueBinder|null $binder = null
     ): string {
-        $firstRow = $values[0] ?? [];
+        $firstRow = array_first($values) ?? [];
         $columns = array_keys($firstRow);
 
         foreach ($values as $row) {
@@ -1190,17 +1194,14 @@ abstract class QueryGenerator
     /**
      * Generates the UNION portion of the query.
      *
+     * @param string $sql The first SELECT.
      * @param array<mixed>[] $unions The unions.
      * @param ValueBinder|null $binder The value binder.
      * @return string The query string.
      */
-    protected function buildUnion(array $unions, ValueBinder|null $binder = null): string
+    protected function buildUnion(string $sql, array $unions, ValueBinder|null $binder = null): string
     {
-        if ($unions === []) {
-            return '';
-        }
-
-        $query = '';
+        $query = $this->wrapUnionQuery($sql);
 
         foreach ($unions as $union) {
             switch ($union['type']) {
@@ -1218,12 +1219,17 @@ abstract class QueryGenerator
                     break;
             }
 
-            $query .= $this->parseExpression(
-                $union['query'],
-                $binder,
-                quote: false,
-                wrapSql: static::WRAP_UNION_QUERIES
-            );
+            $operand = $union['query'];
+
+            if ($operand instanceof Closure) {
+                $operand = $operand($this->currentQuery, $binder);
+            }
+
+            if ($operand instanceof SelectQuery) {
+                $query .= $operand->sql($binder) |> $this->wrapUnionQuery(?, $operand);
+            } else {
+                $query .= $this->parseExpression($operand, $binder, quote: false);
+            }
         }
 
         return $query;
@@ -1291,7 +1297,8 @@ abstract class QueryGenerator
         array $hints = [],
         ValueBinder|null $binder = null
     ): string {
-        $columns = array_keys($data[0] ?? [])
+        $columns = (array_first($data) ?? [])
+            |> array_keys(...)
             |> array_filter(?, static fn(int|string $column): bool => !in_array($column, $keys))
             |> array_values(...);
 
@@ -1501,6 +1508,7 @@ abstract class QueryGenerator
             ])
             ->orderBy([], true)
             ->limit(null, 0)
+            ->forUpdate(enabled: false)
             ->epilog();
 
         $conditions = $inner->expr();
@@ -1522,6 +1530,7 @@ abstract class QueryGenerator
             ])
             ->where($conditions)
             ->orderBy($row)
+            ->forUpdate(skipLocked: $query->getSkipLocked(), enabled: $query->getForUpdate())
             ->epilog($query->getEpilog())
             ->sql($binder);
     }
@@ -1645,6 +1654,18 @@ abstract class QueryGenerator
     }
 
     /**
+     * Wraps a set operand, using the compiled prefix for the first SELECT.
+     *
+     * @param string $sql The compiled SELECT.
+     * @param SelectQuery|null $query The branch query, or null for the first SELECT.
+     * @return string The SQL for the operand.
+     */
+    protected function wrapUnionQuery(string $sql, SelectQuery|null $query = null): string
+    {
+        return '('.$sql.')';
+    }
+
+    /**
      * Builds a group of compiled conditions.
      *
      * @param array<array{string}|string> $groups The condition groups.
@@ -1688,6 +1709,21 @@ abstract class QueryGenerator
         }
 
         return ' /*+ '.implode(' ', $hints).' */';
+    }
+
+    /**
+     * Returns the columns to update on conflict.
+     *
+     * @param string[] $conflictKeys The conflict keys.
+     * @param array<string, mixed>[] $values The rows to insert.
+     * @param string[] $excludeUpdateKeys The keys to exclude when updating.
+     * @return string[] The columns to update.
+     */
+    protected static function getUpsertColumns(array $conflictKeys, array $values, array $excludeUpdateKeys): array
+    {
+        return (array_first($values) ?? [])
+            |> array_keys(...)
+            |> array_diff(?, $conflictKeys, $excludeUpdateKeys);
     }
 
     /**

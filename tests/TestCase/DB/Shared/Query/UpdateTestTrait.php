@@ -228,6 +228,30 @@ trait UpdateTestTrait
             ]);
     }
 
+    public function testUpdateBatchSparseKeys(): void
+    {
+        $this->insert();
+
+        $this->db->updateBatch('test')
+            ->set([
+                1 => ['id' => 1, 'name' => 'First'],
+                3 => ['id' => 3, 'name' => 'Third'],
+            ], 'id', overwrite: true)
+            ->execute();
+
+        $this->assertArraysAreIdentical(
+            [
+                ['id' => 1, 'name' => 'First'],
+                ['id' => 2, 'name' => 'Test 2'],
+                ['id' => 3, 'name' => 'Third'],
+            ],
+            $this->db->select()
+                ->from('test')
+                ->orderBy(['id' => 'ASC'])
+                ->toArray()
+        );
+    }
+
     public function testUpdateBatchVirtualTables(): void
     {
         $this->expectException(DbException::class);

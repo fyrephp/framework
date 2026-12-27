@@ -621,7 +621,7 @@ class MorphTo extends Relationship
             }
 
             $target = $this->getTargetFor($type);
-            $branches[$type]['contain'] = Model::normalizeContain($branch['contain'] ?? [], $target)['contain'];
+            $branches[$type]['contain'] = Model::normalizePaths($branch['contain'] ?? [], $target);
         }
 
         if ($shared !== [] || $branches !== []) {

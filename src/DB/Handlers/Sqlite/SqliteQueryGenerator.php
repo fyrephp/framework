@@ -5,20 +5,16 @@ namespace Fyre\DB\Handlers\Sqlite;
 
 use Fyre\DB\Expressions\FunctionExpression;
 use Fyre\DB\Expressions\ValueExpressionInterface;
+use Fyre\DB\Queries\SelectQuery;
 use Fyre\DB\QueryGenerator;
 use Fyre\DB\ValueBinder;
 use InvalidArgumentException;
 use Override;
 
 use function array_chunk;
-use function array_filter;
-use function array_keys;
 use function array_map;
-use function array_merge;
-use function array_unique;
 use function count;
 use function implode;
-use function in_array;
 use function sprintf;
 use function strtolower;
 
@@ -29,8 +25,7 @@ class SqliteQueryGenerator extends QueryGenerator
 {
     protected const CONDITION_GROUP_SIZE = 128;
 
-    #[Override]
-    protected const WRAP_UNION_QUERIES = false;
+    protected const UNION_TERM_LIMIT = 500;
 
     // Smaller statements reduce SQLite's preparation and binding costs.
     #[Override]
@@ -147,21 +142,16 @@ class SqliteQueryGenerator extends QueryGenerator
     #[Override]
     protected function buildOnConflict(array $conflictKeys, array $values, array $excludeUpdateKeys): string
     {
-        $excludeUpdateKeys = array_merge($conflictKeys, $excludeUpdateKeys) |> array_unique(...);
-        $conflictKeys = array_map(
+        $quotedKeys = array_map(
             $this->connection->quoteIdentifierPart(...),
             $conflictKeys
         );
 
         $query = ' ON CONFLICT';
-        $query .= ' ('.implode(', ', $conflictKeys).')';
+        $query .= ' ('.implode(', ', $quotedKeys).')';
         $query .= ' DO UPDATE SET ';
 
-        $query .= array_keys($values[0] ?? [])
-            |> array_filter(
-                ?,
-                static fn(int|string $column): bool => !in_array($column, $excludeUpdateKeys, true)
-            )
+        $query .= static::getUpsertColumns($conflictKeys, $values, $excludeUpdateKeys)
             |> array_map(function(int|string $column): string {
                 $column = $this->connection->quoteIdentifierPart((string) $column);
 
@@ -170,6 +160,54 @@ class SqliteQueryGenerator extends QueryGenerator
             |> implode(', ', ?);
 
         return $query;
+    }
+
+    /**
+     * Keeps each compound SELECT within SQLite's term limit.
+     */
+    #[Override]
+    protected function buildUnion(string $sql, array $unions, ValueBinder|null $binder = null): string
+    {
+        if (count($unions) < self::UNION_TERM_LIMIT) {
+            return parent::buildUnion($sql, $unions, $binder);
+        }
+
+        // Each group starts with the result of the preceding SELECT.
+        $groups = array_chunk($unions, self::UNION_TERM_LIMIT - 1);
+
+        foreach ($groups as $i => $group) {
+            if ($i > 0) {
+                $sql = 'SELECT * FROM ('.$sql.')';
+            }
+
+            $sql = parent::buildUnion($sql, $group, $binder);
+        }
+
+        return $sql;
+    }
+
+    /**
+     * SQLite only supports parentheses around a branch when it is a subquery.
+     */
+    #[Override]
+    protected function wrapUnionQuery(string $sql, SelectQuery|null $query = null): string
+    {
+        if (!$query) {
+            return $sql;
+        }
+
+        if (
+            $query->getWith() !== [] ||
+            $query->getUnion() !== [] ||
+            $query->getOrderBy() !== [] ||
+            $query->getLimit() !== null ||
+            $query->getOffset() !== 0 ||
+            $query->getGroupLimit() !== null
+        ) {
+            return 'SELECT * FROM ('.$sql.')';
+        }
+
+        return $sql;
     }
 
     /**

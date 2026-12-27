@@ -58,6 +58,35 @@ trait SelectTestTrait
         );
     }
 
+    public function testUnionBranchLimit(): void
+    {
+        $this->insert();
+
+        $branch = $this->db->select()
+            ->from('test')
+            ->orderBy(['id' => 'DESC'])
+            ->limit(1);
+
+        $query = $this->db->select()
+            ->from('test')
+            ->where(['id' => 1])
+            ->unionAll($branch)
+            ->orderBy(['id' => 'ASC']);
+
+        $this->assertArraysAreIdentical(
+            [
+                ['id' => 1, 'name' => 'Test 1'],
+                ['id' => 3, 'name' => 'Test 3'],
+            ],
+            $query->toArray()
+        );
+
+        $this->assertSame(
+            1,
+            $query->limit(1)->count()
+        );
+    }
+
     public function testUnionDuplicates(): void
     {
         $this->insert();
@@ -79,6 +108,23 @@ trait SelectTestTrait
             $this->db->select()
                 ->from('test')
                 ->unionAll($duplicate)
+                ->count()
+        );
+    }
+
+    public function testUnionNested(): void
+    {
+        $this->insert();
+
+        $branch = $this->db->select()
+            ->from('test')
+            ->except($this->db->select()->from('test'));
+
+        $this->assertSame(
+            3,
+            $this->db->select()
+                ->from('test')
+                ->unionAll($branch)
                 ->count()
         );
     }

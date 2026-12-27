@@ -169,6 +169,24 @@ trait SelectTestTrait
         );
     }
 
+    public function testSelectForUpdateEpilog(): void
+    {
+        $query = $this->db->select()
+            ->from('test')
+            ->epilog('/* trace */')
+            ->forUpdate();
+
+        $this->assertSame(
+            'SELECT * FROM "test" FOR UPDATE /* trace */',
+            $query->sql()
+        );
+
+        $this->assertSame(
+            'SELECT * FROM "test" FOR UPDATE',
+            $query->epilog()->sql()
+        );
+    }
+
     public function testSelectFull(): void
     {
         $this->assertSame(

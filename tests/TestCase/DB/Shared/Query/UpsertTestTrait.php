@@ -46,6 +46,31 @@ trait UpsertTestTrait
         );
     }
 
+    public function testUpsertBatchNamedRows(): void
+    {
+        $this->insert();
+
+        $this->db->upsert('id')
+            ->into('test')
+            ->values([
+                'existing' => ['id' => 1, 'name' => 'Updated'],
+                'new' => ['id' => 4, 'name' => 'Created'],
+            ])
+            ->execute();
+
+        $this->assertArraysAreIdentical(
+            [
+                ['id' => 1, 'name' => 'Updated'],
+                ['id' => 4, 'name' => 'Created'],
+            ],
+            $this->db->select()
+                ->from('test')
+                ->where(['id IN' => [1, 4]])
+                ->orderBy(['id' => 'ASC'])
+                ->toArray()
+        );
+    }
+
     public function testUpsertMultipleTables(): void
     {
         $this->expectException(DbException::class);

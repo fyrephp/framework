@@ -7,11 +7,9 @@ use Fyre\Core\Traits\DebugTrait;
 use Fyre\DB\Expressions\LiteralExpression;
 use Fyre\DB\Type;
 use Fyre\DB\TypeParser;
-use Fyre\DB\Types\IntegerType;
 use InvalidArgumentException;
 use UnitEnum;
 
-use function in_array;
 use function is_subclass_of;
 use function sprintf;
 
@@ -245,17 +243,6 @@ abstract class Column
         $this->enumClass = $enumClass;
 
         return $this;
-    }
-
-    /**
-     * Checks whether a unique key value can identify a row after insertion.
-     *
-     * @return bool Whether the column supports matching inserted rows.
-     */
-    public function supportsInsertMatching(): bool
-    {
-        return $this->type() instanceof IntegerType ||
-            in_array($this->type, ['varchar', 'character varying', 'text'], true);
     }
 
     /**

@@ -180,7 +180,7 @@ abstract class Fixture
     {
         $model = $this->getModel();
         $associated = $this->associated() ?? ($model->getRelationships() |> array_keys(...));
-        $associated = Model::normalizeContain($associated, $model, 'associated')['associated'];
+        $associated = Model::normalizePaths($associated, $model, 'associated');
 
         $models = [$model];
 

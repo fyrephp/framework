@@ -173,7 +173,8 @@ class Container implements ContainerInterface
     public function afterResolving(string $alias, Closure $callback): static
     {
         if (isset($this->instances[$alias])) {
-            $this->runAfterResolvingCallbacks($alias, $this->instances[$alias], [$callback]);
+            $this->runAfterResolvingCallbacks($this->instances[$alias], [$callback])
+                |> $this->recordDependencies($alias, ?);
         }
 
         $this->afterResolvingCallbacks[$alias][] = $callback;
@@ -403,15 +404,9 @@ class Container implements ContainerInterface
      */
     public function instance(string $alias, mixed $instance): mixed
     {
-        if (($this->instances[$alias] ?? null) !== $instance) {
-            $this->runAfterResolvingCallbacks($alias, $instance);
-        }
-
-        $this->unset($alias);
+        $this->replaceInstance($alias, $instance);
 
         unset($this->bindings[$alias]);
-
-        $this->instances[$alias] = $instance;
 
         return $instance;
     }
@@ -435,9 +430,11 @@ class Container implements ContainerInterface
             return $instance;
         }
 
-        $this->runAfterResolvingCallbacks($alias, $instance);
-        $this->unset($alias);
+        $callbacks = $this->afterResolvingCallbacks[$alias] ?? [];
+        $dependencies = $this->runAfterResolvingCallbacks($instance, $callbacks);
 
+        $this->unset($alias);
+        $this->recordDependencies($alias, $dependencies);
         $this->instances[$alias] = $instance;
 
         return $instance;
@@ -492,11 +489,21 @@ class Container implements ContainerInterface
      */
     public function unset(string $alias, bool $unsetDependents = true): static
     {
+        if (!isset($this->instances[$alias])) {
+            return $this;
+        }
+
         $dependents = $unsetDependents ?
             array_keys($this->dependencyMap[$alias] ?? []) :
             [];
 
         unset($this->dependencyMap[$alias], $this->instances[$alias]);
+
+        foreach ($this->dependencyMap as $key => $aliases) {
+            if (isset($aliases[$alias])) {
+                unset($this->dependencyMap[$key][$alias]);
+            }
+        }
 
         foreach ($dependents as $dependent) {
             $this->unset((string) $dependent);
@@ -805,16 +812,14 @@ class Container implements ContainerInterface
     /**
      * Tracks dependencies when configuring an instance outside the normal resolution stack.
      *
-     * @param string $alias The alias.
      * @param mixed $instance The resolved value.
-     * @param Closure[]|null $callbacks The callbacks to run, or null for all registered callbacks.
+     * @param Closure[] $callbacks The callbacks to run.
+     * @return object[] The shared dependencies used by the callbacks.
      */
-    protected function runAfterResolvingCallbacks(string $alias, mixed $instance, array|null $callbacks = null): void
+    protected function runAfterResolvingCallbacks(mixed $instance, array $callbacks): array
     {
-        $callbacks ??= $this->afterResolvingCallbacks[$alias] ?? [];
-
         if ($callbacks === []) {
-            return;
+            return [];
         }
 
         $this->dependencyStack[] = [];
@@ -827,7 +832,7 @@ class Container implements ContainerInterface
             $dependencies = array_pop($this->dependencyStack) ?? [];
         }
 
-        $this->recordDependencies($alias, $dependencies);
+        return $dependencies;
     }
 
     /**

@@ -980,6 +980,42 @@ trait RulesTestTrait
         );
     }
 
+    public function testIsUniqueBatchKeyLimit(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $Items->getRules()
+            ->add(RuleSet::isUnique(['name']));
+
+        $items = range(1, 499)
+            |> array_map(static fn(int $id): array => ['name' => 'Item '.$id], ?)
+            |> $Items->newEntities(...);
+
+        $items[] = $Items->newEntity(['name' => 'Item 1']);
+
+        $lookups = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$lookups): void {
+            if (str_contains($sql, 'Items__name')) {
+                $lookups++;
+            }
+        });
+
+        $this->assertFalse(
+            $Items->saveMany($items, batchSize: 500)
+        );
+
+        $this->assertSame(1, $lookups);
+
+        $this->assertEmpty(
+            $items[0]->getErrors()
+        );
+
+        $this->assertNotEmpty(
+            $items[499]->getError('name')
+        );
+    }
+
     public function testIsUniqueBatchMissingField(): void
     {
         $Notes = $this->modelRegistry->use('Notes');

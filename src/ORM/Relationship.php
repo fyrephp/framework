@@ -981,7 +981,8 @@ abstract class Relationship
             ->having([], true)
             ->limit($limit)
             ->offset($offset)
-            ->epilog('');
+            ->forUpdate(enabled: false)
+            ->epilog();
 
         $sourceAlias = $cte ? 'Target__'.$alias : $alias;
 

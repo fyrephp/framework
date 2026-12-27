@@ -62,6 +62,8 @@ class SelectQuery extends Query
     #[Override]
     protected static bool $virtualTables = true;
 
+    protected bool $forUpdate = false;
+
     #[Override]
     protected bool $multipleTables = true;
 
@@ -69,6 +71,8 @@ class SelectQuery extends Query
      * @var (Closure(array<string, mixed>): array<string, mixed>)|null
      */
     protected Closure|null $resultCallback = null;
+
+    protected bool $skipLocked = false;
 
     /**
      * Constructs a SelectQuery.
@@ -133,21 +137,46 @@ class SelectQuery extends Query
      * Locks the selected rows for the current transaction.
      *
      * @param bool $skipLocked Whether to skip rows locked by other transactions.
+     * @param bool $enabled Whether to lock the selected rows.
      * @return static The SelectQuery instance.
      *
      * @throws BadMethodCallException If the requested lock is not supported.
      */
-    public function forUpdate(bool $skipLocked = false): static
+    public function forUpdate(bool $skipLocked = false, bool $enabled = true): static
     {
-        if (!$this->connection->supports(DbFeature::SelectForUpdate)) {
+        if ($enabled && !$this->connection->supports(DbFeature::SelectForUpdate)) {
             throw new BadMethodCallException('SELECT FOR UPDATE is not supported by this connection.');
         }
 
-        if ($skipLocked && !$this->connection->supports(DbFeature::SkipLocked)) {
+        if ($enabled && $skipLocked && !$this->connection->supports(DbFeature::SkipLocked)) {
             throw new BadMethodCallException('SKIP LOCKED is not supported by this connection.');
         }
 
-        return $this->epilog($skipLocked ? 'FOR UPDATE SKIP LOCKED' : 'FOR UPDATE');
+        $this->forUpdate = $enabled;
+        $this->skipLocked = $enabled && $skipLocked;
+        $this->dirty();
+
+        return $this;
+    }
+
+    /**
+     * Returns whether the selected rows are locked for update.
+     *
+     * @return bool Whether FOR UPDATE is enabled.
+     */
+    public function getForUpdate(): bool
+    {
+        return $this->forUpdate;
+    }
+
+    /**
+     * Returns whether locked rows are skipped.
+     *
+     * @return bool Whether SKIP LOCKED is enabled.
+     */
+    public function getSkipLocked(): bool
+    {
+        return $this->skipLocked;
     }
 
     /**

@@ -346,7 +346,7 @@ abstract class Factory
         }
 
         if ($source && $associated !== null) {
-            $associated = Model::normalizeContain($associated, $source, 'associated')['associated'];
+            $associated = Model::normalizePaths($associated, $source, 'associated');
         }
 
         $relationships = $source?->getRelationships() ?? [];

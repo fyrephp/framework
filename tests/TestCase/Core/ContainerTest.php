@@ -315,6 +315,55 @@ final class ContainerTest extends TestCase
         );
     }
 
+    public function testAfterResolvingReplacementDropsPreviousDependency(): void
+    {
+        $replacement = $this->container->build(Service::class);
+
+        $this->container
+            ->scoped(InnerService::class)
+            ->singleton(Service::class)
+            ->afterResolving(Service::class, function(Service $service) use ($replacement): void {
+                if ($service !== $replacement) {
+                    $this->container->use(InnerService::class);
+                }
+            });
+
+        $this->container->use(Service::class);
+        $this->container->replaceInstance(Service::class, $replacement);
+        $this->container->clearScoped();
+
+        $this->assertSame(
+            $replacement,
+            $this->container->use(Service::class)
+        );
+    }
+
+    public function testAfterResolvingReplacementFailure(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Configuration failed.');
+
+        $this->container->singleton(Service::class);
+
+        $original = $this->container->use(Service::class);
+        $replacement = $this->container->build(Service::class);
+
+        $this->container->afterResolving(Service::class, static function(Service $service) use ($replacement): void {
+            if ($service === $replacement) {
+                throw new RuntimeException('Configuration failed.');
+            }
+        });
+
+        try {
+            $this->container->replaceInstance(Service::class, $replacement);
+        } finally {
+            $this->assertSame(
+                $original,
+                $this->container->use(Service::class)
+            );
+        }
+    }
+
     public function testAfterResolvingScoped(): void
     {
         $this->container->scoped(Service::class);

@@ -254,16 +254,110 @@ class Model implements EventListenerInterface
      * @param array<mixed>|string $contain The contain data.
      * @param Model $model The Model.
      * @param string $containKey The key for the contains.
-     * @param int $depth The contain depth.
      * @return array<string, mixed> The normalized contain data.
      *
      * @throws OrmException If a relationship is not valid.
      */
-    public static function normalizeContain(array|string $contain, Model $model, string $containKey = 'contain', int $depth = 0): array
+    public static function normalizeContain(array|string $contain, Model $model, string $containKey = 'contain'): array
     {
         return [
             $containKey => static::normalizePaths($contain, $model, $containKey),
         ];
+    }
+
+    /**
+     * Normalizes nested paths, deferring validation until a dynamic morph target is known.
+     *
+     * @internal
+     *
+     * @param array<mixed>|string $contain The selected paths.
+     * @param Model|null $model The model for this level, if known.
+     * @param string $containKey The key for nested paths.
+     * @return array<string, mixed> The normalized paths.
+     */
+    public static function normalizePaths(array|string $contain, Model|null $model, string $containKey = 'contain'): array
+    {
+        $normalized = [];
+
+        if ($contain === '' || $contain === []) {
+            return $normalized;
+        }
+
+        if (is_string($contain)) {
+            $contain = array_reduce(
+                explode('.', $contain) |> array_reverse(...),
+                static fn(array $acc, string $value): array => $value ?
+                    [
+                        $value => [
+                            $containKey => $acc,
+                        ],
+                    ] :
+                    $acc,
+                []
+            );
+        }
+
+        foreach ($contain as $key => $value) {
+            if (is_numeric($key)) {
+                $newContain = static::normalizePaths($value, $model, $containKey);
+                $normalized = static::mergeContain($normalized, $newContain, $containKey);
+
+                continue;
+            }
+
+            if (!is_array($value)) {
+                $value = [$containKey => $value];
+            }
+
+            // A junction can supply a query-local target without modifying the shared model.
+            $relationship = $value['relationship'] ?? $model?->getRelationship($key);
+
+            if ($model && (!($relationship instanceof Relationship) || $relationship->getSource() !== $model)) {
+                throw new OrmException(sprintf(
+                    'Model `%s` does not have a relationship to `%s`.',
+                    $model->getAlias(),
+                    $key
+                ));
+            }
+
+            // Eager loading passes resolved paths to the related query.
+            if ($containKey === 'contain' && isset($value['relationship'], $value['contain'])) {
+                $normalized = static::mergeContain($normalized, [$key => $value]);
+
+                continue;
+            }
+
+            if ($containKey === 'contain') {
+                $value['relationship'] = $relationship;
+            }
+
+            $value[$containKey] ??= [];
+
+            foreach ($value as $k => $v) {
+                if (is_numeric($k)) {
+                    $value[$containKey][] = $v;
+                    unset($value[$k]);
+                } else if (ctype_upper($k[0])) {
+                    $value[$containKey][$k] = $v;
+                    unset($value[$k]);
+                }
+            }
+
+            if ($relationship instanceof MorphTo) {
+                if ($containKey === 'contain') {
+                    $value = $relationship->normalizeContain($value);
+                } else {
+                    $target = $relationship->getAssociatedTarget($value['type'] ?? null);
+                    $value[$containKey] = static::normalizePaths($value[$containKey], $target, $containKey);
+                }
+            } else if ($value[$containKey] !== []) {
+                $value[$containKey] = static::normalizePaths($value[$containKey], $relationship?->getTarget(), $containKey);
+            }
+
+            $normalized = static::mergeContain($normalized, [$key => $value], $containKey);
+        }
+
+        return $normalized;
     }
 
     /**
@@ -2241,7 +2335,7 @@ class Model implements EventListenerInterface
 
         $associated = null;
         if ($options['associated'] !== null) {
-            $associated = static::normalizeContain($options['associated'], $this, 'associated')['associated'];
+            $associated = static::normalizePaths($options['associated'], $this, 'associated');
         }
 
         $accessible = null;
@@ -2865,12 +2959,16 @@ class Model implements EventListenerInterface
 
             $fields = $index->getColumns();
 
-            $supported = array_all(
-                $fields,
-                static fn(mixed $field): bool => is_string($field) &&
-                    $schema->hasColumn($field) &&
-                    $schema->column($field)->supportsInsertMatching()
-            );
+            $supported = array_all($fields, static function(mixed $field) use ($schema): bool {
+                if (!is_string($field) || !$schema->hasColumn($field)) {
+                    return false;
+                }
+
+                $column = $schema->column($field);
+
+                return $column->type() instanceof IntegerType ||
+                    in_array($column->getType(), ['varchar', 'character varying', 'text'], true);
+            });
 
             if ($supported && $fields !== []) {
                 $keys[] = array_flip($fields);
@@ -3213,98 +3311,5 @@ class Model implements EventListenerInterface
         }
 
         $entity->set($field, $relation);
-    }
-
-    /**
-     * Normalizes nested paths, deferring validation until a dynamic morph target is known.
-     *
-     * @param array<mixed>|string $contain The selected paths.
-     * @param Model|null $model The model for this level, if known.
-     * @param string $containKey The key for nested paths.
-     * @return array<string, mixed> The normalized paths.
-     */
-    protected static function normalizePaths(array|string $contain, Model|null $model, string $containKey): array
-    {
-        $normalized = [];
-
-        if ($contain === '' || $contain === []) {
-            return $normalized;
-        }
-
-        if (is_string($contain)) {
-            $contain = array_reduce(
-                explode('.', $contain) |> array_reverse(...),
-                static fn(array $acc, string $value): array => $value ?
-                    [
-                        $value => [
-                            $containKey => $acc,
-                        ],
-                    ] :
-                    $acc,
-                []
-            );
-        }
-
-        foreach ($contain as $key => $value) {
-            if (is_numeric($key)) {
-                $newContain = static::normalizePaths($value, $model, $containKey);
-                $normalized = static::mergeContain($normalized, $newContain, $containKey);
-
-                continue;
-            }
-
-            if (!is_array($value)) {
-                $value = [$containKey => $value];
-            }
-
-            // A junction can supply a query-local target without modifying the shared model.
-            $relationship = $value['relationship'] ?? $model?->getRelationship($key);
-
-            if ($model && (!($relationship instanceof Relationship) || $relationship->getSource() !== $model)) {
-                throw new OrmException(sprintf(
-                    'Model `%s` does not have a relationship to `%s`.',
-                    $model->getAlias(),
-                    $key
-                ));
-            }
-
-            // Eager loading passes resolved paths to the related query.
-            if ($containKey === 'contain' && isset($value['relationship'], $value['contain'])) {
-                $normalized = static::mergeContain($normalized, [$key => $value]);
-
-                continue;
-            }
-
-            if ($containKey === 'contain') {
-                $value['relationship'] = $relationship;
-            }
-
-            $value[$containKey] ??= [];
-
-            foreach ($value as $k => $v) {
-                if (is_numeric($k)) {
-                    $value[$containKey][] = $v;
-                    unset($value[$k]);
-                } else if (ctype_upper($k[0])) {
-                    $value[$containKey][$k] = $v;
-                    unset($value[$k]);
-                }
-            }
-
-            if ($relationship instanceof MorphTo) {
-                if ($containKey === 'contain') {
-                    $value = $relationship->normalizeContain($value);
-                } else {
-                    $target = $relationship->getAssociatedTarget($value['type'] ?? null);
-                    $value[$containKey] = static::normalizePaths($value[$containKey], $target, $containKey);
-                }
-            } else if ($value[$containKey] !== []) {
-                $value[$containKey] = static::normalizePaths($value[$containKey], $relationship?->getTarget(), $containKey);
-            }
-
-            $normalized = static::mergeContain($normalized, [$key => $value], $containKey);
-        }
-
-        return $normalized;
     }
 }

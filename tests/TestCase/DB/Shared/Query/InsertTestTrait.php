@@ -173,6 +173,28 @@ trait InsertTestTrait
         );
     }
 
+    public function testInsertBatchNamedRows(): void
+    {
+        $this->db->insert()
+            ->into('test')
+            ->values([
+                'first' => ['name' => 'First'],
+                'second' => ['name' => 'Second'],
+            ])
+            ->execute();
+
+        $this->assertArraysAreIdentical(
+            [
+                ['name' => 'First'],
+                ['name' => 'Second'],
+            ],
+            $this->db->select('name')
+                ->from('test')
+                ->orderBy(['id' => 'ASC'])
+                ->toArray()
+        );
+    }
+
     public function testInsertId(): void
     {
         $this->db->insert()

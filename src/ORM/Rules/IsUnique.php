@@ -83,7 +83,7 @@ class IsUnique implements BatchRuleInterface
             }
         }
 
-        return CandidateQuery::maxRows($this->fields);
+        return Model::keyBatchSize($this->fields);
     }
 
     /**

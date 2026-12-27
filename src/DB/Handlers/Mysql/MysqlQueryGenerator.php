@@ -8,11 +8,7 @@ use Fyre\DB\QueryGenerator;
 use Fyre\DB\ValueBinder;
 use Override;
 
-use function array_filter;
-use function array_keys;
 use function array_map;
-use function array_merge;
-use function array_unique;
 use function implode;
 use function in_array;
 
@@ -48,15 +44,9 @@ class MysqlQueryGenerator extends QueryGenerator
     #[Override]
     protected function buildOnConflict(array $conflictKeys, array $values, array $excludeUpdateKeys): string
     {
-        $excludeUpdateKeys = array_merge($conflictKeys, $excludeUpdateKeys) |> array_unique(...);
-
         $query = ' ON DUPLICATE KEY UPDATE ';
 
-        $query .= array_keys($values[0] ?? [])
-            |> array_filter(
-                ?,
-                static fn(int|string $column): bool => !in_array($column, $excludeUpdateKeys, true)
-            )
+        $query .= static::getUpsertColumns($conflictKeys, $values, $excludeUpdateKeys)
             |> array_map(function(int|string $column): string {
                 $column = $this->connection->quoteIdentifierPart((string) $column);
 

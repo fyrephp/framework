@@ -101,6 +101,14 @@ trait SqliteConnectionTrait
         SQL);
 
         $db->query(<<<'SQL'
+            CREATE TABLE prices (
+                id INTEGER NOT NULL,
+                amount DECIMAL(10,2) NOT NULL UNIQUE,
+                PRIMARY KEY (id)
+            )
+        SQL);
+
+        $db->query(<<<'SQL'
             CREATE TABLE composite_items (
                 tenant_id INTEGER NOT NULL,
                 id INTEGER NOT NULL,

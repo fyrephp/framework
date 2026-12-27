@@ -249,21 +249,4 @@ trait ColumnTestTrait
                 ->hasColumn('invalid')
         );
     }
-
-    public function testSupportsInsertMatching(): void
-    {
-        $table = $this->schema->table('test');
-
-        $this->assertTrue(
-            $table->column('id')->supportsInsertMatching()
-        );
-
-        $this->assertTrue(
-            $table->column('name')->supportsInsertMatching()
-        );
-
-        $this->assertFalse(
-            $table->column('price')->supportsInsertMatching()
-        );
-    }
 }

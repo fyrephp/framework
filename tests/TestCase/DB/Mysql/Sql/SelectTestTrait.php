@@ -146,6 +146,24 @@ trait SelectTestTrait
         );
     }
 
+    public function testSelectForUpdateEpilog(): void
+    {
+        $query = $this->db->select()
+            ->from('test')
+            ->forUpdate(skipLocked: true)
+            ->epilog('/* trace */');
+
+        $this->assertSame(
+            'SELECT * FROM `test` FOR UPDATE SKIP LOCKED /* trace */',
+            $query->sql()
+        );
+
+        $this->assertSame(
+            'SELECT * FROM `test` /* trace */',
+            $query->forUpdate(enabled: false)->sql()
+        );
+    }
+
     public function testSelectForUpdateSkipLocked(): void
     {
         $this->assertSame(

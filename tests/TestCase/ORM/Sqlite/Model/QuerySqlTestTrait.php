@@ -5,6 +5,9 @@ namespace Tests\TestCase\ORM\Sqlite\Model;
 
 use Fyre\DB\Expressions\ConditionExpression;
 use Fyre\DB\Query;
+use Fyre\Event\Event;
+
+use function str_starts_with;
 
 trait QuerySqlTestTrait
 {
@@ -80,6 +83,33 @@ trait QuerySqlTestTrait
                     ])
                     ->limit(1),
             ])->sql()
+        );
+    }
+
+    public function testSaveManyBatchDecimalUniqueKey(): void
+    {
+        $Prices = $this->modelRegistry->use('Prices');
+
+        $prices = $Prices->newEntities([
+            ['amount' => '2.50'],
+            ['amount' => '1.00'],
+        ]);
+
+        $inserts = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$inserts): void {
+            if (str_starts_with($sql, 'INSERT')) {
+                $inserts++;
+            }
+        });
+
+        $Prices->saveManyOrFail($prices, batchSize: 2);
+
+        $this->assertSame(2, $inserts);
+
+        $this->assertNotSame(
+            $prices[0]->get('id'),
+            $prices[1]->get('id')
         );
     }
 }

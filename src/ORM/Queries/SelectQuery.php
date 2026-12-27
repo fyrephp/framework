@@ -208,12 +208,12 @@ class SelectQuery extends \Fyre\DB\Queries\SelectQuery
      */
     public function contain(array|string $contain, bool $overwrite = false): static
     {
-        $contain = Model::normalizeContain($contain, $this->model);
+        $contain = Model::normalizePaths($contain, $this->model);
 
         if ($overwrite) {
-            $this->contain = $contain['contain'];
+            $this->contain = $contain;
         } else {
-            $this->contain = Model::mergeContain($this->contain, $contain['contain']);
+            $this->contain = Model::mergeContain($this->contain, $contain);
         }
 
         $this->dirty();

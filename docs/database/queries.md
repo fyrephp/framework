@@ -230,7 +230,7 @@ Optimizer hints are supported by MySQL and MariaDB 12 or newer. Other connection
 
 Use `epilog()` for trusted, static SQL at the end of a statement. Never concatenate untrusted input into it.
 
-`forUpdate()` sets the epilog on a select query. Call `epilog()` without arguments to clear it.
+Call `epilog()` without arguments to clear the tail SQL. This leaves any row lock in place.
 
 ## Select queries
 
@@ -271,6 +271,8 @@ $job = $db->select()
     ->execute()
     ->first();
 ```
+
+The lock clause precedes any epilog, regardless of call order. Use `forUpdate(enabled: false)` to clear the lock on a query before execution.
 
 MySQL, MariaDB and PostgreSQL support row locking. The query builder throws a `BadMethodCallException` if the connection lacks the requested lock mode.
 

@@ -22,7 +22,6 @@ use function array_map;
 use function array_values;
 use function count;
 use function in_array;
-use function min;
 
 /**
  * Matches rule inputs by position using the target columns' comparison rules.
@@ -31,24 +30,12 @@ use function min;
  */
 class CandidateQuery
 {
-    // SQLite limits a compound SELECT to 500 terms, including the empty first term.
-    protected const UNION_TERM_LIMIT = 500;
-
     /**
      * @var array<string, string>
      */
     protected array $columns = [];
 
     protected Connection $connection;
-
-    /**
-     * @param string[] $fields The target columns.
-     * @return positive-int The number of inputs that fit in one query.
-     */
-    public static function maxRows(array $fields): int
-    {
-        return Model::keyBatchSize($fields) |> min(?, self::UNION_TERM_LIMIT - 1);
-    }
 
     /**
      * Constructs a CandidateQuery.
@@ -106,6 +93,8 @@ class CandidateQuery
      * @param array<int, array<string, mixed>> $values The input rows.
      * @param bool $includeDuplicates Whether to include duplicates within the group.
      * @return array<int, true> The matching positions.
+     *
+     * @throws InvalidArgumentException If a duplicate check exceeds the key batch size.
      */
     public function matches(array $values, bool $includeDuplicates = false): array
     {
@@ -113,11 +102,15 @@ class CandidateQuery
             return [];
         }
 
-        $limit = static::maxRows($this->columns);
+        $limit = Model::keyBatchSize($this->columns);
 
-        // IsUnique limits the group before saving so one window sees every candidate.
-        if ($includeDuplicates || count($values) <= $limit) {
+        if (count($values) <= $limit) {
             return $this->execute($values, $includeDuplicates);
+        }
+
+        // Duplicate checks need one window over the whole save group.
+        if ($includeDuplicates) {
+            throw new InvalidArgumentException('The uniqueness check exceeds the key batch size.');
         }
 
         $batches = array_chunk($values, $limit, true);
