@@ -518,7 +518,7 @@ class DatabaseQueue extends Queue
             ->limit(1);
 
         if ($lock) {
-            $query->epilog('FOR UPDATE SKIP LOCKED');
+            $query->forUpdate(skipLocked: true);
         }
 
         /** @var JobRow|null $job */

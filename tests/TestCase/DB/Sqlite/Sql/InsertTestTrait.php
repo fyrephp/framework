@@ -197,6 +197,28 @@ trait InsertTestTrait
         );
     }
 
+    public function testInsertReturning(): void
+    {
+        $this->assertSame(
+            'INSERT INTO "test" ("value") VALUES (1) RETURNING *',
+            $this->db->insert()
+                ->into('test')
+                ->values([
+                    ['value' => 1],
+                ])
+                ->returning()
+                ->sql()
+        );
+    }
+
+    public function testInsertReturningEmpty(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('RETURNING fields must be non-empty column names.');
+
+        $this->db->insert()->returning([]);
+    }
+
     public function testInsertSelectQuery(): void
     {
         $this->assertSame(

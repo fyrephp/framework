@@ -108,6 +108,19 @@ trait DeleteTestTrait
         );
     }
 
+    public function testDeleteReturning(): void
+    {
+        $this->assertSame(
+            'DELETE FROM "test" RETURNING "tenant_id", "order" ORDER BY "id" DESC LIMIT 1',
+            $this->db->delete()
+                ->from('test')
+                ->orderBy(['id' => 'DESC'])
+                ->limit(1)
+                ->returning(['tenant_id', 'order'])
+                ->sql()
+        );
+    }
+
     public function testDeleteTables(): void
     {
         $this->assertSame(

@@ -12,6 +12,7 @@ use Fyre\DB\Queries\Traits\FromTrait;
 use Fyre\DB\Queries\Traits\JoinTrait;
 use Fyre\DB\Queries\Traits\LimitTrait;
 use Fyre\DB\Queries\Traits\OrderByTrait;
+use Fyre\DB\Queries\Traits\ReturningTrait;
 use Fyre\DB\Queries\Traits\WhereTrait;
 use Fyre\DB\Query;
 use Fyre\DB\ValueBinder;
@@ -36,6 +37,7 @@ class DeleteQuery extends Query
     use OrderByTrait {
         orderBy as protected _orderBy;
     }
+    use ReturningTrait;
     use WhereTrait;
 
     #[Override]

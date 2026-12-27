@@ -6,6 +6,7 @@ namespace Fyre\DB\Queries;
 use Fyre\Core\Traits\MacroTrait;
 use Fyre\DB\Queries\Traits\EpilogTrait;
 use Fyre\DB\Queries\Traits\IntoTrait;
+use Fyre\DB\Queries\Traits\ReturningTrait;
 use Fyre\DB\Query;
 use Fyre\DB\ValueBinder;
 use Override;
@@ -22,6 +23,7 @@ class InsertQuery extends Query
     use EpilogTrait;
     use IntoTrait;
     use MacroTrait;
+    use ReturningTrait;
 
     /**
      * @var array<string, mixed>[]

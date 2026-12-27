@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 namespace Fyre\DB\Queries;
 
+use BadMethodCallException;
 use Closure;
 use Fyre\Core\Traits\MacroTrait;
 use Fyre\DB\Connection;
+use Fyre\DB\DbFeature;
 use Fyre\DB\Pagination\CursorPage;
 use Fyre\DB\Pagination\Page;
 use Fyre\DB\Pagination\PageWithTotal;
@@ -125,6 +127,27 @@ class SelectQuery extends Query
         }
 
         return $result;
+    }
+
+    /**
+     * Locks the selected rows for the current transaction.
+     *
+     * @param bool $skipLocked Whether to skip rows locked by other transactions.
+     * @return static The SelectQuery instance.
+     *
+     * @throws BadMethodCallException If the requested lock is not supported.
+     */
+    public function forUpdate(bool $skipLocked = false): static
+    {
+        if (!$this->connection->supports(DbFeature::SelectForUpdate)) {
+            throw new BadMethodCallException('SELECT FOR UPDATE is not supported by this connection.');
+        }
+
+        if ($skipLocked && !$this->connection->supports(DbFeature::SkipLocked)) {
+            throw new BadMethodCallException('SKIP LOCKED is not supported by this connection.');
+        }
+
+        return $this->epilog($skipLocked ? 'FOR UPDATE SKIP LOCKED' : 'FOR UPDATE');
     }
 
     /**

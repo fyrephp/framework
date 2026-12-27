@@ -82,6 +82,20 @@ trait InsertFromTestTrait
         );
     }
 
+    public function testInsertFromReturning(): void
+    {
+        $query = $this->db->select()
+            ->from('test2');
+
+        $this->assertSame(
+            'INSERT INTO "test" SELECT * FROM "test2" RETURNING "id", "name"',
+            $this->db->insertFrom($query)
+                ->into('test')
+                ->returning(['id', 'name'])
+                ->sql()
+        );
+    }
+
     public function testInsertFromSelectQuery(): void
     {
         $query = $this->db->select()

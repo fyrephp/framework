@@ -138,6 +138,30 @@ trait InsertTestTrait
         );
     }
 
+    public function testInsertReturning(): void
+    {
+        $query = $this->db->insert()
+            ->into('test')
+            ->values([
+                ['value' => 1],
+            ]);
+
+        $this->assertSame(
+            'INSERT INTO "test" ("value") VALUES (1) RETURNING *',
+            $query->sql()
+        );
+
+        $this->assertSame(
+            '',
+            $query->getEpilog()
+        );
+
+        $this->assertSame(
+            'INSERT INTO "test" ("value") VALUES (1) RETURNING "id"',
+            $query->returning('id')->sql()
+        );
+    }
+
     public function testInsertSelectQuery(): void
     {
         $this->assertSame(

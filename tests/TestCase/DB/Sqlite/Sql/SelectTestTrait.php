@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Tests\TestCase\DB\Sqlite\Sql;
 
+use BadMethodCallException;
 use Fyre\DB\Expressions\LiteralExpression;
 use Fyre\DB\Queries\SelectQuery;
 use Fyre\DB\Query;
@@ -144,6 +145,14 @@ trait SelectTestTrait
                 ->from('test')
                 ->sql()
         );
+    }
+
+    public function testSelectForUpdate(): void
+    {
+        $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageIs('SELECT FOR UPDATE is not supported by this connection.');
+
+        $this->db->select()->forUpdate();
     }
 
     public function testSelectFull(): void

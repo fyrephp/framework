@@ -146,6 +146,18 @@ trait SelectTestTrait
         );
     }
 
+    public function testSelectForUpdateSkipLocked(): void
+    {
+        $this->assertSame(
+            'SELECT * FROM `test` LIMIT 1 FOR UPDATE SKIP LOCKED',
+            $this->db->select()
+                ->from('test')
+                ->limit(1)
+                ->forUpdate(skipLocked: true)
+                ->sql()
+        );
+    }
+
     public function testSelectFull(): void
     {
         $this->assertSame(

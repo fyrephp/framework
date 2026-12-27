@@ -8,6 +8,7 @@ use Fyre\DB\Connection;
 use Fyre\DB\Expressions\LiteralExpression;
 use Fyre\DB\Queries\Traits\EpilogTrait;
 use Fyre\DB\Queries\Traits\IntoTrait;
+use Fyre\DB\Queries\Traits\ReturningTrait;
 use Fyre\DB\Query;
 use Fyre\DB\ValueBinder;
 use Override;
@@ -19,6 +20,7 @@ class InsertFromQuery extends Query
 {
     use EpilogTrait;
     use IntoTrait;
+    use ReturningTrait;
 
     /**
      * @var string[]

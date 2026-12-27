@@ -13,6 +13,7 @@ Build SQL queries from a `Connection` to read and write rows directly. Use the [
   - [Optimizer hints](#optimizer-hints)
   - [Tail SQL (`epilog()`)](#tail-sql-epilog)
 - [Select queries](#select-queries)
+  - [Row locking](#row-locking)
   - [Pagination](#pagination)
   - [Per-group limits](#per-group-limits)
   - [Joins](#joins)
@@ -227,18 +228,9 @@ Optimizer hints are supported by MySQL and MariaDB 12 or newer. Other connection
 
 ### Tail SQL (`epilog()`)
 
-`epilog()` appends raw SQL at the end of the compiled statement. A common use is row locking with `FOR UPDATE`.
+Use `epilog()` for trusted, static SQL at the end of a statement. Never concatenate untrusted input into it.
 
-Because `epilog()` is raw SQL, keep it to trusted, static strings (never concatenate untrusted input into it).
-
-```php
-$row = $db->select('*')
-    ->from('users')
-    ->where(['id' => $id])
-    ->epilog('FOR UPDATE')
-    ->execute()
-    ->first();
-```
+`forUpdate()` sets the epilog on a select query. Call `epilog()` without arguments to clear it.
 
 ## Select queries
 
@@ -264,6 +256,23 @@ Key methods you’ll use most often:
 
 - Core composition: `select()`, `distinct()`, `from()`, `join()`, `where()`, `groupBy()`, `having()`, `orderBy()`, `limit()`, `offset()`, `groupLimit()`
 - CTEs and set operations: `with()`, `withRecursive()`, `union()`, `unionAll()`, `except()`, `intersect()`
+
+### Row locking
+
+Use `forUpdate()` inside a [transaction](connections.md#transactions) to lock selected rows until the transaction ends. Pass `skipLocked: true` to skip rows another worker has locked.
+
+```php
+$job = $db->select()
+    ->from('jobs')
+    ->where(['status' => 'pending'])
+    ->orderBy(['id' => 'ASC'])
+    ->limit(1)
+    ->forUpdate(skipLocked: true)
+    ->execute()
+    ->first();
+```
+
+MySQL, MariaDB and PostgreSQL support row locking. The query builder throws a `BadMethodCallException` if the connection lacks the requested lock mode.
 
 ### Pagination
 
@@ -491,6 +500,17 @@ $db->insert()
     ->execute();
 ```
 
+On PostgreSQL, SQLite and MariaDB, use `returning()` with `insert()` or `insertFrom()` to read the inserted rows. Pass a column name or an array of column names, or omit the argument to return every column. PostgreSQL defaults to `RETURNING *` when no epilog is set.
+
+```php
+$user = $db->insert()
+    ->into('users')
+    ->values([$data])
+    ->returning(['id', 'email'])
+    ->execute()
+    ->first();
+```
+
 ## Update queries
 
 Use `update()` with `set()` and `where()` to change matching rows:
@@ -517,6 +537,8 @@ $db->delete()
     ->where(['created <' => $beforeDateTime])
     ->execute();
 ```
+
+On PostgreSQL and SQLite, call `returning('id')` before `execute()` to read the IDs of deleted rows. As with inserts, `returning()` throws a `BadMethodCallException` if the connection lacks support for that query type.
 
 Additional delete clauses are connection-dependent:
 

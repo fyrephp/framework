@@ -199,6 +199,14 @@ trait DeleteTestTrait
         );
     }
 
+    public function testDeleteReturning(): void
+    {
+        $this->expectException(BadMethodCallException::class);
+        $this->expectExceptionMessageIs('This connection does not support RETURNING for this query.');
+
+        $this->db->delete()->returning('id');
+    }
+
     public function testDeleteUsing(): void
     {
         $this->expectException(BadMethodCallException::class);

@@ -67,7 +67,7 @@ abstract class QueryGenerator
 {
     use DebugTrait;
 
-    protected const AUTO_INSERT_RETURNING = false;
+    protected const DEFAULT_INSERT_EPILOG = '';
 
     protected const WRAP_UNION_QUERIES = true;
 
@@ -170,6 +170,7 @@ abstract class QueryGenerator
             );
             $sql .= $this->buildJoin($query->getJoin(), $binder);
             $sql .= $this->buildWhere($query->getWhere(), $binder);
+            $sql .= $query->getReturning() |> $this->buildReturning(...);
             $sql .= $this->buildOrderBy($query->getOrderBy());
             $sql .= $this->buildLimit($query->getLimit(), 0);
             $sql .= $this->buildEpilog($query->getEpilog());
@@ -190,12 +191,8 @@ abstract class QueryGenerator
     public function compileInsert(InsertQuery $query, ValueBinder|null $binder = null): string
     {
         return $this->withQuery($query, function() use ($query, $binder): string {
-            if (static::AUTO_INSERT_RETURNING && !$query->getEpilog()) {
-                $query->epilog('RETURNING *');
-            }
-
             $sql = $this->buildInsert($query->getTable(), $query->getValues(), $query->getHints(), $binder);
-            $sql .= $this->buildEpilog($query->getEpilog());
+            $sql .= $this->buildInsertEpilog($query);
 
             return $sql;
         });
@@ -213,10 +210,6 @@ abstract class QueryGenerator
     public function compileInsertFrom(InsertFromQuery $query, ValueBinder|null $binder = null): string
     {
         return $this->withQuery($query, function() use ($query, $binder): string {
-            if (static::AUTO_INSERT_RETURNING && !$query->getEpilog()) {
-                $query->epilog('RETURNING *');
-            }
-
             $sql = $this->buildInsertFrom(
                 $query->getTable(),
                 $query->getFrom(),
@@ -224,7 +217,7 @@ abstract class QueryGenerator
                 $query->getHints(),
                 $binder
             );
-            $sql .= $query->getEpilog() |> $this->buildEpilog(...);
+            $sql .= $this->buildInsertEpilog($query);
 
             return $sql;
         });
@@ -914,6 +907,24 @@ abstract class QueryGenerator
     }
 
     /**
+     * Generates the RETURNING clause and epilog for an INSERT query.
+     *
+     * @param InsertFromQuery|InsertQuery $query The insert query.
+     * @return string The query string.
+     */
+    protected function buildInsertEpilog(InsertFromQuery|InsertQuery $query): string
+    {
+        $fields = $query->getReturning();
+        $epilog = $query->getEpilog();
+
+        if ($fields === [] && $epilog === '') {
+            $epilog = static::DEFAULT_INSERT_EPILOG;
+        }
+
+        return $this->buildReturning($fields).$this->buildEpilog($epilog);
+    }
+
+    /**
      * Generates an INSERT query from another query.
      *
      * @param array<mixed> $tables The tables.
@@ -1050,6 +1061,26 @@ abstract class QueryGenerator
         $query .= implode(', ', $fields);
 
         return $query;
+    }
+
+    /**
+     * Generates the RETURNING portion of the query.
+     *
+     * @param string[] $fields The column names.
+     * @return string The query string.
+     */
+    protected function buildReturning(array $fields): string
+    {
+        if ($fields === []) {
+            return '';
+        }
+
+        $columns = array_map(
+            fn(string $field): string => $field === '*' ? '*' : $this->connection->quoteIdentifierPart($field),
+            $fields
+        );
+
+        return ' RETURNING '.implode(', ', $columns);
     }
 
     /**

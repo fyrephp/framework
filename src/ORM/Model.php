@@ -70,7 +70,6 @@ use function ctype_upper;
 use function explode;
 use function floor;
 use function get_debug_type;
-use function implode;
 use function in_array;
 use function is_array;
 use function is_int;
@@ -2073,12 +2072,9 @@ class Model implements EventListenerInterface
         $connection = $this->getConnection();
 
         if ($connection->supports(DbFeature::DeleteReturning) && $this->hasIntegerKeys($keys)) {
-            $fields = array_map($connection->quoteIdentifierPart(...), $primaryKeys)
-                |> implode(', ', ?);
-
             $rows = $this->deleteQuery()
                 ->where($conditions)
-                ->epilog('RETURNING '.$fields)
+                ->returning($primaryKeys)
                 ->execute()
                 ->all();
 
@@ -2105,7 +2101,7 @@ class Model implements EventListenerInterface
             $locked = $connection->select($primaryKeys)
                 ->from($this->getTable())
                 ->where($conditions)
-                ->epilog('FOR UPDATE')
+                ->forUpdate()
                 ->execute()
                 ->count();
 
@@ -2375,10 +2371,7 @@ class Model implements EventListenerInterface
         $fields = [$id, ...$columns];
 
         if ($connection->supports(DbFeature::InsertReturning)) {
-            $returning = array_map($connection->quoteIdentifierPart(...), $fields)
-                |> implode(', ', ?);
-
-            $result = $query->epilog('RETURNING '.$returning)->execute();
+            $result = $query->returning($fields)->execute();
         } else {
             $conditions = QueryGenerator::normalizeConditions($columns, $keys);
             assert($conditions !== null);

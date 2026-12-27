@@ -158,6 +158,17 @@ trait SelectTestTrait
         );
     }
 
+    public function testSelectForUpdate(): void
+    {
+        $this->assertSame(
+            'SELECT * FROM "test" FOR UPDATE',
+            $this->db->select()
+                ->from('test')
+                ->forUpdate()
+                ->sql()
+        );
+    }
+
     public function testSelectFull(): void
     {
         $this->assertSame(
