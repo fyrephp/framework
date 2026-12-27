@@ -42,7 +42,7 @@ $dateTime = new DateTime(
 $time = Time::createFromArray([15, 4, 5, 250]);
 ```
 
-The constructor accepts any time string supported by PHP's native `DateTimeImmutable`, plus optional time-zone and locale overrides. After parsing, each class retains only the fields it represents.
+The constructor accepts a native `DateTimeInterface` value or any time string supported by PHP's `DateTimeImmutable`. You can override the time zone and locale. Native values use their own time zone by default, and each class retains only the fields it represents.
 
 Time zones may be identifiers such as `Australia/Brisbane` or offsets such as `+10:00` and `+1000`.
 
@@ -50,7 +50,7 @@ These factories are available on all three classes:
 
 | Method | Creates a value from |
 | --- | --- |
-| `__construct($time = null, $timeZone = null, $locale = null)` | a PHP-compatible time string; `null` means now |
+| `__construct($time = null, $timeZone = null, $locale = null)` | a native `DateTimeInterface` value, a time string, or `null` for now |
 | `now($timeZone = null, $locale = null)` | the current value in the selected source time zone |
 | `createFromFormat($formatString, $dateString, $timeZone = null, $locale = null)` | a value matching an ICU pattern |
 | `createFromNativeDateTime($dateTime, $timeZone = null, $locale = null)` | any native `DateTimeInterface` value |

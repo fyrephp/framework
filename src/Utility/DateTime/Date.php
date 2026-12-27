@@ -269,7 +269,7 @@ class Date extends AbstractDateTime
         $field = static::getAdjustmentField($timeUnit);
 
         if ($relative) {
-            $other = $other->getTime() |> $other->withTimeValue(...);
+            $other = clone $other;
             $adjust = false;
 
             foreach (['year', 'month', 'week', 'day'] as $unit) {

@@ -18,6 +18,7 @@ use function implode;
 use function is_string;
 use function lcfirst;
 use function ltrim;
+use function mb_check_encoding;
 use function preg_replace;
 use function random_int;
 use function rtrim;
@@ -750,6 +751,10 @@ abstract class Str
      */
     public static function transliterate(string $string): string
     {
+        if (mb_check_encoding($string, 'ASCII')) {
+            return $string;
+        }
+
         $locale = setlocale(LC_CTYPE, '0');
         setlocale(LC_CTYPE, 'en_US.UTF8');
 

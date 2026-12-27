@@ -62,6 +62,26 @@ trait BodyTestTrait
         );
     }
 
+    public function testFullBodyEmpty(): void
+    {
+        $this->email->setBodyText('');
+
+        $this->assertArraysAreIdentical(
+            ['', '', ''],
+            $this->email->getFullBody()
+        );
+    }
+
+    public function testFullBodyTrailingNewlines(): void
+    {
+        $this->email->setBodyText("First\r\n\r\n0\n\r\n");
+
+        $this->assertArraysAreIdentical(
+            ['First', '', '0', '', ''],
+            $this->email->getFullBody()
+        );
+    }
+
     public function testFullBodyWrapHtml(): void
     {
         $tag = '<'.str_repeat('a', 1000).'>';
@@ -78,6 +98,18 @@ trait BodyTestTrait
                 '',
                 '',
             ],
+            $this->email->getFullBody()
+        );
+    }
+
+    public function testFullBodyWrapText(): void
+    {
+        $line = str_repeat('a', 998);
+
+        $this->email->setBodyText("First\n".$line.' '.$line.' Last');
+
+        $this->assertArraysAreIdentical(
+            ['First', '', $line, $line, 'Last', '', ''],
             $this->email->getFullBody()
         );
     }

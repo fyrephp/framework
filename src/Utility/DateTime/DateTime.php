@@ -16,6 +16,7 @@ use function abs;
 use function array_combine;
 use function array_pad;
 use function floor;
+use function in_array;
 use function str_pad;
 use function strtolower;
 
@@ -416,23 +417,33 @@ class DateTime extends AbstractDateTime
         $field = static::getAdjustmentField($timeUnit);
 
         if ($relative) {
-            $other = $this->getTimeZone() |> $other->withTimeZone(...);
+            $other = clone $other;
+            $other->getTime() |> $other->calendar->setTime(...);
+            $this->calendar->getTimeZone() |> $other->calendar->setTimeZone(...);
+
+            $clockUnit = in_array($timeUnit, ['hour', 'minute', 'second'], true);
             $adjust = false;
 
-            foreach (['year', 'month', 'week', 'day', 'hour', 'minute', 'second', 'millisecond'] as $timeUnit) {
-                $tempField = static::getAdjustmentField($timeUnit);
+            foreach (['year', 'month', 'week', 'day', 'hour', 'minute', 'second', 'millisecond'] as $unit) {
+                $tempField = static::getAdjustmentField($unit);
+
+                if (!$adjust) {
+                    $adjust = $tempField === $field;
+
+                    continue;
+                }
 
                 if ($field === IntlCalendar::FIELD_WEEK_OF_YEAR && $tempField === IntlCalendar::FIELD_DATE) {
                     $tempField = IntlCalendar::FIELD_DAY_OF_WEEK;
                 }
 
-                if ($adjust) {
-                    $value = $this->calendar->get($tempField);
-                    $other->calendar->set($tempField, $value);
-                }
+                $value = $this->calendar->get($tempField);
 
-                if ($tempField === $field) {
-                    $adjust = true;
+                if ($clockUnit) {
+                    // Adjust by the difference to preserve the offset during a repeated hour.
+                    $other->calendar->add($tempField, $value - $other->calendar->get($tempField));
+                } else {
+                    $other->calendar->set($tempField, $value);
                 }
             }
         }

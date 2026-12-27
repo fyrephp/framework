@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Tests\TestCase\Utility\DateTime\DateTime;
 
 use DateMalformedStringException;
+use DateTimeImmutable;
 use Fyre\Utility\DateTime\DateTime;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -87,6 +88,38 @@ trait CreateTestTrait
         $this->assertLessThanOrEqual(
             $end,
             $now
+        );
+    }
+
+    public function testConstructorIndependentCalendars(): void
+    {
+        $first = new DateTime('2019-01-01 12:00:00', 'Australia/Brisbane');
+        $second = new DateTime('2019-01-02 12:00:00', 'Australia/Brisbane');
+
+        $this->assertSame(
+            '2019-01-01T02:00:00.000+00:00',
+            $first->toIsoString()
+        );
+
+        $this->assertSame(
+            '2019-01-02T02:00:00.000+00:00',
+            $second->toIsoString()
+        );
+    }
+
+    public function testConstructorNativeDateTime(): void
+    {
+        $native = new DateTimeImmutable('2019-01-01 00:00:00.123456 Australia/Brisbane');
+        $date = new DateTime($native);
+
+        $this->assertSame(
+            'Australia/Brisbane',
+            $date->getTimeZone()
+        );
+
+        $this->assertSame(
+            '2018-12-31T14:00:00.123+00:00',
+            $date->toIsoString()
         );
     }
 

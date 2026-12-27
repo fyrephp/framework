@@ -15,9 +15,11 @@ use function array_column;
 use function array_filter;
 use function array_key_first;
 use function array_keys;
+use function array_last;
 use function array_map;
 use function array_merge;
 use function array_pop;
+use function array_push;
 use function base64_encode;
 use function chunk_split;
 use function count;
@@ -36,7 +38,6 @@ use function md5;
 use function preg_match;
 use function preg_split;
 use function random_bytes;
-use function rtrim;
 use function sprintf;
 use function str_replace;
 use function strlen;
@@ -1022,12 +1023,15 @@ class Email
      */
     protected static function prepareBody(string $content, string $toCharset, string|null $fromCharset): array
     {
-        return str_replace(["\r\n", "\r"], "\n", $content)
+        $lines = str_replace(["\r\n", "\r"], "\n", $content)
             |> static::encodeString(?, $toCharset, $fromCharset)
-            |> static::wrap(...)
-            |> implode("\n", ?)
-            |> rtrim(?, "\n")
-            |> explode("\n", ?);
+            |> static::wrap(...);
+
+        while (count($lines) > 1 && array_last($lines) === '') {
+            array_pop($lines);
+        }
+
+        return $lines;
     }
 
     /**
@@ -1107,7 +1111,7 @@ class Email
                 $formatted[] = $currentLine;
                 $wrappedLines = wordwrap($part, $charLimit) |> explode("\n", ?);
                 $currentLine = array_pop($wrappedLines);
-                $formatted = array_merge($formatted, $wrappedLines);
+                array_push($formatted, ...$wrappedLines);
             }
 
             if ($currentLine !== null) {

@@ -119,21 +119,7 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
      */
     public static function createFromNativeDateTime(DateTimeInterface $dateTime, string|null $timeZone = null, string|null $locale = null): static
     {
-        $result = static::createFromTimestamp(
-            $dateTime->getTimestamp(),
-            $timeZone ?? $dateTime->format('e'),
-            $locale
-        );
-
-        $milliseconds = (int) $dateTime->format('v');
-
-        if ($milliseconds === 0) {
-            return $result;
-        }
-
-        return $result->withCalendarFields([
-            'millisecond' => $milliseconds,
-        ]);
+        return new static($dateTime, $timeZone, $locale);
     }
 
     /**
@@ -146,7 +132,9 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
      */
     public static function createFromTimestamp(int $timestamp, string|null $timeZone = null, string|null $locale = null): static
     {
-        return new static('@'.$timestamp, $timeZone, $locale);
+        $timeZone ??= static::$preserveSourceTimeZone ? 'UTC' : static::getDefaultTimeZone();
+
+        return new static(DateTimeImmutable::createFromTimestamp($timestamp), $timeZone, $locale);
     }
 
     /**
@@ -204,25 +192,29 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
     /**
      * Constructs the value.
      *
-     * @param string|null $time The value to parse.
+     * @param DateTimeInterface|string|null $time The native date and time, time string, or null for now.
      * @param string|null $timeZone The time zone to use.
      * @param string|null $locale The locale to use.
      */
-    public function __construct(string|null $time = null, string|null $timeZone = null, string|null $locale = null)
+    public function __construct(DateTimeInterface|string|null $time = null, string|null $timeZone = null, string|null $locale = null)
     {
         $this->locale = static::parseLocale($locale);
 
-        $sourceTimeZone = $timeZone;
-        $timeZone = static::parseTimeZone($timeZone);
-        $dateTime = new DateTimeImmutable($time ?? 'now', $timeZone);
+        if ($time instanceof DateTimeInterface) {
+            $dateTime = $time;
+            $zone = $timeZone === null ? $dateTime->getTimezone() : static::parseTimeZone($timeZone);
+        } else {
+            $zone = static::parseTimeZone($timeZone);
+            $dateTime = new DateTimeImmutable($time ?? 'now', $zone);
 
-        if ($sourceTimeZone === null && static::$preserveSourceTimeZone) {
-            $timeZone = $dateTime->getTimezone();
+            if ($timeZone === null && static::$preserveSourceTimeZone) {
+                $zone = $dateTime->getTimezone();
+            }
         }
 
         $timestampMs = ($dateTime->getTimestamp() * 1000) + (int) $dateTime->format('v');
 
-        $this->calendar = static::createCalendar($timestampMs, $timeZone, $this->locale);
+        $this->calendar = static::createCalendar($timestampMs, $zone, $this->locale);
         $this->normalizeCalendar();
     }
 
@@ -498,8 +490,17 @@ abstract class AbstractDateTime implements JsonSerializable, Stringable
      */
     protected static function createCalendar(float $time, DateTimeZone $timeZone, string $locale): IntlCalendar
     {
-        $calendar = IntlCalendar::createInstance($timeZone, $locale);
+        static $prototype = null;
+        static $context = null;
 
+        $key = [$locale, $timeZone->getName()];
+
+        if (!($prototype instanceof IntlCalendar) || $context !== $key) {
+            $prototype = IntlCalendar::createInstance($timeZone, $locale);
+            $context = $key;
+        }
+
+        $calendar = clone $prototype;
         $calendar->setTime($time);
 
         return $calendar;

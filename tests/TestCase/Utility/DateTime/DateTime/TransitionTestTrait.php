@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Tests\TestCase\Utility\DateTime\DateTime;
 
+use DateTimeImmutable;
 use Fyre\Utility\DateTime\DateTime;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -146,6 +147,19 @@ trait TransitionTestTrait
         );
     }
 
+    public function testDstTransitionDiff(): void
+    {
+        $first = new DateTime('2024-11-03 01:45:01.125-04:00', 'America/New_York');
+        $second = new DateTime('2024-11-03 01:45:01.125-05:00', 'America/New_York');
+
+        $this->assertSame(0, $first->diffInHours($first));
+        $this->assertSame(-1, $first->diffInHours($second));
+        $this->assertSame(1, $second->diffInHours($first));
+
+        $this->assertSame(60, $second->diffInMinutes($first));
+        $this->assertSame(3600, $second->diffInSeconds($first));
+    }
+
     public function testDstTransitionForward(): void
     {
         $date = DateTime::createFromArray([2023, 10, 1, 2, 0, 0, 0], 'Australia/Sydney');
@@ -201,6 +215,22 @@ trait TransitionTestTrait
         $this->assertSame(
             'Sat Sep 02 2023 00:00:00 +1000 (Australia/Sydney)',
             $date2->toString()
+        );
+    }
+
+    public function testDstTransitionFromNativeDateTime(): void
+    {
+        $first = new DateTimeImmutable('2024-11-03 01:45:01.125-04:00');
+        $second = new DateTimeImmutable('2024-11-03 01:45:01.125-05:00');
+
+        $this->assertSame(
+            '2024-11-03T05:45:01.125+00:00',
+            DateTime::createFromNativeDateTime($first, 'America/New_York')->toIsoString()
+        );
+
+        $this->assertSame(
+            '2024-11-03T06:45:01.125+00:00',
+            DateTime::createFromNativeDateTime($second, 'America/New_York')->toIsoString()
         );
     }
 
