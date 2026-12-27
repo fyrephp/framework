@@ -77,22 +77,6 @@ class CandidateQuery
     }
 
     /**
-     * Finds values that match a stored row or an earlier input in this group.
-     *
-     * @param array<int, array<string, mixed>> $values The input rows.
-     * @return array<int, true> The conflicting positions.
-     */
-    public function conflicts(array $values): array
-    {
-        if ($values === []) {
-            return [];
-        }
-
-        // All candidates must be visible to the same window function.
-        return $this->execute($values, includeDuplicates: true);
-    }
-
-    /**
      * Checks one input against stored rows, optionally excluding the row being updated.
      *
      * @param array<string, mixed> $values The input values.
@@ -121,14 +105,26 @@ class CandidateQuery
     }
 
     /**
-     * Finds references that match stored rows.
+     * Finds inputs that match stored rows or, optionally, earlier inputs.
      *
      * @param array<int, array<string, mixed>> $values The input rows.
+     * @param bool $includeDuplicates Whether to include duplicates within the group.
      * @return array<int, true> The matching positions.
      */
-    public function matches(array $values): array
+    public function matches(array $values, bool $includeDuplicates = false): array
     {
-        $batches = static::maxRows($this->columns) |> array_chunk($values, ?, true);
+        if ($values === []) {
+            return [];
+        }
+
+        $limit = static::maxRows($this->columns);
+
+        // IsUnique limits the group before saving so one window sees every candidate.
+        if ($includeDuplicates || count($values) <= $limit) {
+            return $this->execute($values, $includeDuplicates);
+        }
+
+        $batches = array_chunk($values, $limit, true);
         $matched = [];
 
         foreach ($batches as $batch) {

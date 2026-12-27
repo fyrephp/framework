@@ -89,7 +89,7 @@ class IsUnique implements BatchRuleInterface
         }
 
         $lookup = new CandidateQuery($model, $this->fields, Model::WRITE);
-        $matched = $lookup->conflicts($candidates);
+        $matched = $lookup->matches($candidates, includeDuplicates: true);
         $failed = array_intersect_key($entities, $matched);
 
         foreach ($failed as $entity) {

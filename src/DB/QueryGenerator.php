@@ -42,10 +42,12 @@ use function filter_var;
 use function gettype;
 use function implode;
 use function in_array;
+use function intdiv;
 use function is_array;
 use function is_int;
 use function is_numeric;
 use function is_string;
+use function max;
 use function preg_match;
 use function preg_replace;
 use function sprintf;
@@ -331,6 +333,31 @@ abstract class QueryGenerator
 
             return $sql;
         });
+    }
+
+    /**
+     * Calculates how many rows of the same shape fit in one batch UPDATE.
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $data The columns to update.
+     * @param array<string, mixed> $key The primary key values.
+     * @param int $parameterLimit The maximum number of bound parameters.
+     * @return positive-int The maximum number of rows.
+     */
+    public function getUpdateBatchSize(array $data, array $key, int $parameterLimit): int
+    {
+        $columns = array_diff_key($data, $key) |> count(...);
+
+        if ($columns === 0) {
+            return 1;
+        }
+
+        // Each CASE binds the key and value. The WHERE clause binds the key again.
+        $keySize = count($key);
+        $parameters = $columns * ($keySize + 1) + $keySize;
+
+        return intdiv($parameterLimit, $parameters) |> max(1, ?);
     }
 
     /**

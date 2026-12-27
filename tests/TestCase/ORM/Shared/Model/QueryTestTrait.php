@@ -46,6 +46,29 @@ trait QueryTestTrait
     }
 
     /**
+     * @return array<string, array{bool, bool, int}>
+     */
+    public static function saveManyBatchRuleFailureProvider(): array
+    {
+        return [
+            'validation' => [true, false, 1],
+            'earlier cancellation' => [true, true, 0],
+            'events disabled' => [false, false, 1],
+        ];
+    }
+
+    /**
+     * @return array<string, array{int|null}>
+     */
+    public static function saveManyBatchSizeProvider(): array
+    {
+        return [
+            'ordered' => [null],
+            'batched' => [2],
+        ];
+    }
+
+    /**
      * @return array<string, array{string}>
      */
     public static function saveManyOrFailProvider(): array
@@ -1379,6 +1402,50 @@ trait QueryTestTrait
         );
     }
 
+    #[DataProvider('saveManyBatchRuleFailureProvider')]
+    public function testSaveManyBatchRuleFailureOrder(bool $events, bool $cancel, int $failedIndex): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $Items->getRules()
+            ->add(static fn(Item $entity): bool => $entity->name !== 'Third')
+            ->add(static fn(Item $entity): bool => $entity->name !== 'Second');
+
+        $items = $Items->newEntities([
+            ['name' => 'First'],
+            ['name' => 'Second'],
+            ['name' => 'Third'],
+        ]);
+
+        $checked = [];
+
+        $Items->getEventManager()->on(
+            'ORM.afterRules',
+            static function(Event $event, Item $entity) use (&$checked, $cancel): void {
+                $checked[] = $entity->name;
+
+                if ($cancel) {
+                    $event->setResult(false);
+                }
+            }
+        );
+
+        $caught = null;
+
+        try {
+            $Items->saveManyOrFail($items, events: $events, batchSize: 3);
+        } catch (PersistenceFailedException $e) {
+            $caught = $e;
+        }
+
+        $this->assertInstanceOf(PersistenceFailedException::class, $caught);
+        $this->assertSame($items[$failedIndex], $caught->getEntity());
+        $this->assertSame('Failed to save entities for model `Items`.', $caught->getMessage());
+
+        $this->assertSame($events ? ['First'] : [], $checked);
+        $this->assertSame(0, $Items->find()->count());
+    }
+
     public function testSaveManyBatchSizeInvalid(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -1479,6 +1546,35 @@ trait QueryTestTrait
 
         $this->assertFalse($items[0]->isDirty());
         $this->assertFalse($items[1]->isDirty());
+    }
+
+    #[DataProvider('saveManyBatchSizeProvider')]
+    public function testSaveManyChangedPrimaryKeyAfterCheckExists(int|null $batchSize): void
+    {
+        $this->expectException(OrmException::class);
+        $this->expectExceptionMessageIs('Primary key values for model `Items` must not be changed.');
+
+        $Items = $this->modelRegistry->use('Items');
+
+        $Items->insertQuery()
+            ->values([
+                ['id' => 1, 'name' => 'First'],
+                ['id' => 2, 'name' => 'Second'],
+            ])
+            ->execute();
+
+        $items = $Items->newEntities([
+            ['id' => 1, 'name' => 'Updated first'],
+            ['id' => 2, 'name' => 'Updated second'],
+        ]);
+
+        $Items->getEventManager()->on('ORM.beforeSave', static function(Event $event, Item $entity): void {
+            if ($entity->id === 1) {
+                $entity->set('id', 10);
+            }
+        });
+
+        $Items->saveMany($items, batchSize: $batchSize);
     }
 
     public function testSaveManyChecksCompositeKeysInBatches(): void

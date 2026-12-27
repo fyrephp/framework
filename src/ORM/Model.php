@@ -47,15 +47,14 @@ use Traversable;
 use function array_all;
 use function array_any;
 use function array_chunk;
+use function array_column;
 use function array_diff_assoc;
-use function array_diff_key;
 use function array_filter;
 use function array_first;
 use function array_flip;
 use function array_intersect;
 use function array_intersect_key;
 use function array_key_exists;
-use function array_key_first;
 use function array_keys;
 use function array_map;
 use function array_merge;
@@ -75,6 +74,7 @@ use function is_numeric;
 use function is_string;
 use function iterator_to_array;
 use function max;
+use function min;
 use function preg_replace;
 use function serialize;
 use function sprintf;
@@ -84,6 +84,12 @@ use const ARRAY_FILTER_USE_KEY;
 
 /**
  * Represents an ORM model and provides persistence/query helpers.
+ *
+ * @phpstan-type SaveRecord array{
+ *     entity: TEntity,
+ *     key: array<string, mixed>|null,
+ *     data: array<string, mixed>
+ * }
  *
  * @template TEntity of Entity = Entity
  */
@@ -1486,7 +1492,7 @@ class Model implements EventListenerInterface
         $rollback = true;
 
         try {
-            if (!$this->performSave($entity, $options)) {
+            if ($this->performSaveBatch([$entity], $options) !== true) {
                 return false;
             }
 
@@ -2066,21 +2072,6 @@ class Model implements EventListenerInterface
     }
 
     /**
-     * Dispatches a save event and returns its result if propagation stopped.
-     *
-     * @param string $name The event name.
-     * @param TEntity $entity The Entity.
-     * @param array<mixed> $options The save options.
-     * @return bool|null The result, or null to continue saving.
-     */
-    protected function dispatchSaveEvent(string $name, Entity $entity, array $options): bool|null
-    {
-        $event = $this->dispatchEvent($name, ['entity' => $entity, 'options' => $options]);
-
-        return $event->isPropagationStopped() ? (bool) $event->getResult() : null;
-    }
-
-    /**
      * Runs a save event in input order, skipping entities handled by a listener.
      *
      * @param string $name The event name.
@@ -2090,53 +2081,25 @@ class Model implements EventListenerInterface
      */
     protected function dispatchSaveEvents(string $name, array &$entities, array $options): Entity|null
     {
-        foreach ($entities as $i => $entity) {
-            $result = $this->dispatchSaveEvent($name, $entity, $options);
+        if (!$options['events']) {
+            return null;
+        }
 
-            if ($result === false) {
+        foreach ($entities as $i => $entity) {
+            $event = $this->dispatchEvent($name, ['entity' => $entity, 'options' => $options]);
+
+            if (!$event->isPropagationStopped()) {
+                continue;
+            }
+
+            if (!$event->getResult()) {
                 return $entity;
             }
 
-            if ($result === true) {
-                unset($entities[$i]);
-            }
+            unset($entities[$i]);
         }
 
         return null;
-    }
-
-    /**
-     * Schedules cleanup and saves related children after the row is written.
-     *
-     * @param TEntity $entity The Entity.
-     * @param array<mixed> $options The save options.
-     * @return bool Whether the save was successful.
-     */
-    protected function finishSave(Entity $entity, array $options): bool
-    {
-        if ($options['clean']) {
-            $fields = Closure::bind(function(): array {
-                /** @var Entity $this */
-                return $this->fields;
-            }, $entity, Entity::class)();
-
-            $this->getConnection()->afterCommit(function() use ($entity, $fields): void {
-                $entity
-                    ->cleanFields($fields)
-                    ->setNew(false)
-                    ->setModelAlias($this->getAlias());
-            }, 200);
-        }
-
-        if ($options['saveRelated'] && !$this->saveChildren($entity, $options)) {
-            return false;
-        }
-
-        if ($options['events']) {
-            return $this->dispatchSaveEvent('ORM.afterSave', $entity, $options) ?? true;
-        }
-
-        return true;
     }
 
     /**
@@ -2397,59 +2360,7 @@ class Model implements EventListenerInterface
     }
 
     /**
-     * Saves a single Entity.
-     *
-     * @param TEntity $entity The Entity.
-     * @param array<mixed> $options The options for saving.
-     * @return bool Whether the save was successful.
-     */
-    protected function performSave(Entity $entity, array $options): bool
-    {
-        $key = $this->saveKey($entity);
-
-        if ($options['checkRules']) {
-            if ($options['events']) {
-                $result = $this->dispatchSaveEvent('ORM.beforeRules', $entity, $options);
-
-                if ($result !== null) {
-                    return $result;
-                }
-            }
-
-            if (!$this->getRules()->validate($entity)) {
-                return false;
-            }
-
-            if ($options['events']) {
-                $result = $this->dispatchSaveEvent('ORM.afterRules', $entity, $options);
-
-                if ($result !== null) {
-                    return $result;
-                }
-            }
-        }
-
-        if ($options['events']) {
-            $result = $this->dispatchSaveEvent('ORM.beforeSave', $entity, $options);
-
-            if ($result !== null) {
-                return $result;
-            }
-        }
-
-        $data = $this->prepareSave($entity, $options);
-
-        if ($data === false) {
-            return false;
-        }
-
-        $this->writeRecord($entity, $key, $data);
-
-        return $this->finishSave($entity, $options);
-    }
-
-    /**
-     * Checks the rules for a batch before writing compatible rows together.
+     * Saves one entity or a batch of independent entities.
      *
      * @param non-empty-list<TEntity> $entities The entities.
      * @param array<mixed> $options The save options.
@@ -2457,51 +2368,126 @@ class Model implements EventListenerInterface
      */
     protected function performSaveBatch(array $entities, array $options): Entity|true
     {
-        if (count($entities) === 1) {
-            return $this->performSave($entities[0], $options) ? true : $entities[0];
-        }
-
         $keys = array_map($this->saveKey(...), $entities);
 
-        if (!$options['checkRules']) {
-            return $this->saveRecords($entities, $keys, $options);
-        }
-
-        if ($options['events']) {
+        if ($options['checkRules']) {
+            $single = count($entities) === 1;
             $cancelled = $this->dispatchSaveEvents('ORM.beforeRules', $entities, $options);
 
-            if ($cancelled) {
-                return $cancelled;
+            if ($cancelled || $entities === []) {
+                return $cancelled ?? true;
             }
 
-            if ($entities === []) {
-                return true;
+            $rules = $this->getRules();
+            $failed = null;
+
+            if ($single) {
+                if (!$rules->validate($entities[0])) {
+                    return $entities[0];
+                }
+            } else {
+                $failures = $rules->validateMany($entities);
+
+                // Only entities preceding the first failure receive afterRules.
+                if ($failures !== []) {
+                    $first = array_keys($failures) |> min(...);
+                    $failed = $entities[$first];
+
+                    $entities = array_filter(
+                        $entities,
+                        static fn(int $i): bool => $i < $first,
+                        ARRAY_FILTER_USE_KEY
+                    );
+                }
+            }
+
+            $failed = $this->dispatchSaveEvents('ORM.afterRules', $entities, $options) ?? $failed;
+
+            if ($failed) {
+                return $failed;
             }
         }
 
-        $failed = $this->getRules()->validateMany($entities);
+        $cancelled = $this->dispatchSaveEvents('ORM.beforeSave', $entities, $options);
+
+        if ($cancelled || $entities === []) {
+            return $cancelled ?? true;
+        }
+
+        $records = [];
 
         foreach ($entities as $i => $entity) {
-            if (isset($failed[$i])) {
+            if ($options['saveRelated'] && !$this->saveParents($entity, $options)) {
                 return $entity;
             }
 
-            if (!$options['events']) {
-                continue;
+            $key = null;
+
+            if (!$entity->isNew()) {
+                $key = $keys[$i] ?? $this->saveKey($entity);
+                $primaryKeys = $this->getPrimaryKey();
+
+                if (
+                    $entity->extractOriginalChanged($primaryKeys) !== [] ||
+                    $entity->extract($primaryKeys) !== $key
+                ) {
+                    throw new OrmException(sprintf(
+                        'Primary key values for model `%s` must not be changed.',
+                        $this->getAlias()
+                    ));
+                }
             }
 
-            $result = $this->dispatchSaveEvent('ORM.afterRules', $entity, $options);
+            $data = $this->getSchema()->columnNames()
+                |> $entity->extractDirty(...)
+                |> $this->toDatabaseSchema(...);
 
-            if ($result === false) {
-                return $entity;
-            }
-
-            if ($result === true) {
-                unset($entities[$i]);
+            if ($key === null || $data !== []) {
+                $records[] = [
+                    'entity' => $entity,
+                    'key' => $key,
+                    'data' => $data,
+                ];
             }
         }
 
-        return $this->saveRecords($entities, $keys, $options);
+        if (count($records) === 1) {
+            $this->writeBatch($records);
+        } else if ($records !== []) {
+            foreach ($this->writeBatches($records) as $batch) {
+                $this->writeBatch($batch);
+            }
+        }
+
+        foreach ($entities as $entity) {
+            if ($options['clean']) {
+                $fields = Closure::bind(function(): array {
+                    /** @var Entity $this */
+                    return $this->fields;
+                }, $entity, Entity::class)();
+
+                $this->getConnection()->afterCommit(function() use ($entity, $fields): void {
+                    $entity
+                        ->cleanFields($fields)
+                        ->setNew(false)
+                        ->setModelAlias($this->getAlias());
+                }, 200);
+            }
+
+            if ($options['saveRelated'] && !$this->saveChildren($entity, $options)) {
+                return $entity;
+            }
+
+            if ($options['events']) {
+                $event = $this->dispatchEvent('ORM.afterSave', ['entity' => $entity, 'options' => $options]);
+
+                if ($event->isPropagationStopped() && !$event->getResult()) {
+                    return $entity;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -2564,21 +2550,13 @@ class Model implements EventListenerInterface
         $rollback = true;
 
         try {
-            if ($batchSize > 1) {
-                $batches = $this->saveBatches($entities, $batchSize, $options['checkRules']);
+            $batches = $this->saveBatches($entities, $batchSize ?? 1, $options['checkRules']);
 
-                foreach ($batches as $batch) {
-                    $result = $this->performSaveBatch($batch, $options);
+            foreach ($batches as $batch) {
+                $result = $this->performSaveBatch($batch, $options);
 
-                    if ($result !== true) {
-                        return $result;
-                    }
-                }
-            } else {
-                foreach ($entities as $entity) {
-                    if (!$this->performSave($entity, $options)) {
-                        return $entity;
-                    }
+                if ($result !== true) {
+                    return $result;
                 }
             }
 
@@ -2599,33 +2577,6 @@ class Model implements EventListenerInterface
         }
 
         return true;
-    }
-
-    /**
-     * Saves required parents and converts the resulting dirty fields for storage.
-     *
-     * @param TEntity $entity The Entity.
-     * @param array<mixed> $options The save options.
-     * @return array<string, mixed>|false The row data, or false if a parent save failed.
-     */
-    protected function prepareSave(Entity $entity, array $options): array|false
-    {
-        if ($options['saveRelated'] && !$this->saveParents($entity, $options)) {
-            return false;
-        }
-
-        $primaryKeys = $this->getPrimaryKey();
-
-        if (!$entity->isNew() && $entity->extractOriginalChanged($primaryKeys) !== []) {
-            throw new OrmException(sprintf(
-                'Primary key values for model `%s` must not be changed.',
-                $this->getAlias()
-            ));
-        }
-
-        return $this->getSchema()->columnNames()
-            |> $entity->extractDirty(...)
-            |> $this->toDatabaseSchema(...);
     }
 
     /**
@@ -2663,6 +2614,14 @@ class Model implements EventListenerInterface
      */
     protected function saveBatches(array $entities, int $batchSize, bool $checkRules): Generator
     {
+        if ($batchSize === 1) {
+            foreach ($entities as $entity) {
+                yield [$entity];
+            }
+
+            return;
+        }
+
         $batches = array_chunk($entities, $batchSize);
 
         foreach ($batches as $batch) {
@@ -2740,214 +2699,54 @@ class Model implements EventListenerInterface
     }
 
     /**
-     * Writes rows after their integrity rules have passed.
+     * Writes a group of compatible records.
      *
-     * @param array<int, TEntity> $entities The entities.
-     * @param array<int, array<string, mixed>|null> $keys The original update keys.
-     * @param array<mixed> $options The save options.
-     * @return TEntity|true The failed Entity, or true on success.
+     * @param non-empty-list<SaveRecord> $records The records.
      */
-    protected function saveRecords(array $entities, array $keys, array $options): Entity|true
+    protected function writeBatch(array $records): void
     {
-        if ($options['events']) {
-            $cancelled = $this->dispatchSaveEvents('ORM.beforeSave', $entities, $options);
+        $first = $records[0];
 
-            if ($cancelled) {
-                return $cancelled;
-            }
-        }
+        if ($first['key'] !== null) {
+            if (count($records) === 1) {
+                $conditions = $this->getPrimaryKey() |> QueryGenerator::combineConditions(?, $first['key']);
 
-        if ($entities === []) {
-            return true;
-        }
+                $this->updateAll($first['data'], $conditions);
 
-        $rows = [];
-
-        foreach ($entities as $i => $entity) {
-            $row = $this->prepareSave($entity, $options);
-
-            if ($row === false) {
-                return $entity;
+                return;
             }
 
-            if ($entity->isNew()) {
-                $keys[$i] = null;
-            } else if ($row === []) {
-                continue;
-            } else {
-                $keys[$i] ??= $this->saveKey($entity);
+            $rows = [];
+
+            foreach ($records as $record) {
+                $rows[] = $record['key'] + $record['data'];
             }
 
-            $rows[$i] = $row;
-        }
-
-        foreach ($this->writeBatches($rows, $keys) as $batch) {
-            $this->writeBatch($batch, $keys, $entities);
-        }
-
-        foreach ($entities as $entity) {
-            if (!$this->finishSave($entity, $options)) {
-                return $entity;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * Persists one group of rows using the original input positions.
-     *
-     * @param non-empty-array<int, array<string, mixed>> $rows The dirty database values.
-     * @param array<int, array<string, mixed>|null> $keys The original update keys.
-     * @param array<int, TEntity> $entities The entities.
-     */
-    protected function writeBatch(array $rows, array $keys, array $entities): void
-    {
-        $first = array_key_first($rows);
-
-        if (count($rows) === 1) {
-            $this->writeRecord($entities[$first], $keys[$first], $rows[$first]);
-
-            return;
-        }
-
-        if ($keys[$first] === null) {
-            $this->insertQuery()
-                ->values(array_values($rows))
+            $this->updateBatchQuery()
+                ->set($rows, $this->getPrimaryKey())
                 ->execute();
 
-            $connection = $this->getConnection();
-
-            foreach ($rows as $i => $row) {
-                $connection->afterRollback($entities[$i]->setNew(true, ...));
-            }
-
             return;
         }
 
-        $data = [];
+        $rows = array_column($records, 'data');
 
-        foreach ($rows as $i => $row) {
-            $data[] = $keys[$i] + $row;
-        }
-
-        $this->updateBatchQuery()
-            ->set($data, $this->getPrimaryKey())
+        $result = $this->insertQuery()
+            ->values($rows)
             ->execute();
-    }
 
-    /**
-     * Groups consecutive writes with matching columns and distinct keys.
-     *
-     * @param array<int, array<string, mixed>> $rows The dirty database values.
-     * @param array<int, array<string, mixed>|null> $keys The original update keys.
-     * @return Generator<int, non-empty-array<int, array<string, mixed>>> The rows for each statement.
-     */
-    protected function writeBatches(array $rows, array $keys): Generator
-    {
-        $primaryKeys = $this->getPrimaryKey() |> array_flip(...);
-        $batch = [];
-        $indexes = [];
+        $connection = $this->getConnection();
 
-        foreach ($rows as $i => $row) {
-            $insert = $keys[$i] === null;
-            $key = $keys[$i] ?? array_intersect_key($row, $primaryKeys);
-            $limit = $this->writeBatchSize($row, $key, $insert);
-            $index = static::indexKey($key);
-
-            if ($batch !== []) {
-                $first = array_key_first($batch);
-                $inserting = $keys[$first] === null;
-
-                if (
-                    $insert !== $inserting ||
-                    array_keys($batch[$first]) !== array_keys($row) ||
-                    isset($indexes[$index]) ||
-                    count($batch) >= $limit
-                ) {
-                    yield $batch;
-
-                    $batch = [];
-                    $indexes = [];
-                }
-            }
-
-            if ($limit === 1) {
-                yield [$i => $row];
-
-                continue;
-            }
-
-            $batch[$i] = $row;
-            $indexes[$index] = true;
+        foreach ($records as $record) {
+            $connection->afterRollback($record['entity']->setNew(true, ...));
         }
 
-        if ($batch !== []) {
-            yield $batch;
-        }
-    }
-
-    /**
-     * Limits writes by the number of bound parameters and the available keys.
-     *
-     * @param array<string, mixed> $row The dirty database values.
-     * @param array<string, mixed> $key The primary key values.
-     * @param bool $insert Whether to insert the row.
-     * @return positive-int The maximum number of rows.
-     */
-    protected function writeBatchSize(array $row, array $key, bool $insert): int
-    {
-        if ($insert) {
-            $primaryKeys = $this->getPrimaryKey();
-
-            if ($key === [] || count($key) !== count($primaryKeys) || in_array(null, $key, true)) {
-                return 1;
-            }
-
-            $parameters = count($row);
-        } else {
-            $columns = array_diff_key($row, $key) |> count(...);
-
-            if ($columns === 0) {
-                return 1;
-            }
-
-            // Each CASE binds the key and value. The WHERE clause binds the key again.
-            $keySize = count($key);
-            $parameters = $columns * ($keySize + 1) + $keySize;
-        }
-
-        return intdiv(static::WRITE_PARAMETER_LIMIT, $parameters) |> max(1, ?);
-    }
-
-    /**
-     * Writes a single row and assigns any database-generated key values.
-     *
-     * @param TEntity $entity The Entity.
-     * @param array<string, mixed>|null $key The original update key.
-     * @param array<string, mixed> $data The dirty database values.
-     */
-    protected function writeRecord(Entity $entity, array|null $key, array $data): void
-    {
-        if (!$entity->isNew()) {
-            if ($data !== []) {
-                $key ??= $this->saveKey($entity);
-                assert($key !== null);
-
-                $conditions = $this->getPrimaryKey() |> QueryGenerator::combineConditions(?, $key);
-                $this->updateAll($data, $conditions);
-            }
-
+        if (count($records) > 1) {
             return;
         }
 
-        $newData = $this->insertQuery()
-            ->values([$data])
-            ->execute()
-            ->fetch() ?? [];
-
-        $this->getConnection()->afterRollback($entity->setNew(true, ...));
-
+        $entity = $first['entity'];
+        $newData = $result->fetch() ?? [];
         $schema = $this->getSchema();
         $primaryKeys = $this->getPrimaryKey();
         $autoIncrementKey = $this->getAutoIncrementKey();
@@ -2962,7 +2761,7 @@ class Model implements EventListenerInterface
             if (array_key_exists($primaryKey, $newData)) {
                 $value = $newData[$primaryKey];
             } else if ($primaryKey === $autoIncrementKey) {
-                $value = $this->getConnection()->insertId();
+                $value = $connection->insertId();
             } else {
                 continue;
             }
@@ -2972,6 +2771,69 @@ class Model implements EventListenerInterface
                 ->parse($value);
 
             $this->setTemporaryField($entity, $primaryKey, $value);
+        }
+    }
+
+    /**
+     * Groups consecutive writes with matching columns and distinct keys.
+     *
+     * @param list<SaveRecord> $records The prepared records.
+     * @return Generator<int, non-empty-list<SaveRecord>> The records for each statement.
+     */
+    protected function writeBatches(array $records): Generator
+    {
+        $primaryKeys = $this->getPrimaryKey() |> array_flip(...);
+        $batch = [];
+        $indexes = [];
+        $limit = 0;
+
+        foreach ($records as $record) {
+            $data = $record['data'];
+            $insert = $record['key'] === null;
+            $key = $record['key'] ?? array_intersect_key($data, $primaryKeys);
+            $index = static::indexKey($key);
+
+            $hasKey = $key !== [] &&
+                count($key) === count($primaryKeys) &&
+                !in_array(null, $key, true);
+
+            if ($batch !== []) {
+                $inserting = $batch[0]['key'] === null;
+
+                if (
+                    !$hasKey ||
+                    $insert !== $inserting ||
+                    array_keys($batch[0]['data']) !== array_keys($data) ||
+                    isset($indexes[$index]) ||
+                    count($batch) >= $limit
+                ) {
+                    yield $batch;
+
+                    $batch = [];
+                    $indexes = [];
+                }
+            }
+
+            // Inserts with generated keys need their own statement to retrieve the key.
+            if (!$hasKey) {
+                yield [$record];
+
+                continue;
+            }
+
+            if ($batch === []) {
+                $limit = $insert ?
+                    intdiv(static::WRITE_PARAMETER_LIMIT, count($data)) :
+                    $this->getConnection()->generator()
+                        ->getUpdateBatchSize($data, $key, static::WRITE_PARAMETER_LIMIT);
+            }
+
+            $batch[] = $record;
+            $indexes[$index] = true;
+        }
+
+        if ($batch !== []) {
+            yield $batch;
         }
     }
 
