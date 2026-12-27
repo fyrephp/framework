@@ -299,6 +299,100 @@ trait QueryTestTrait
         );
     }
 
+    public function testDeleteManyBatchCascade(): void
+    {
+        $this->db->enableForeignKeys();
+
+        $Parents = $this->modelRegistry->use('CascadeParents');
+        $Children = $this->modelRegistry->use('CascadeChildren');
+
+        $Parents->hasMany('CascadeChildren', ['dependent' => true]);
+
+        $parents = $Parents->newEntities([
+            ['id' => 1, 'cascade_children' => [['id' => 1]]],
+            ['id' => 2, 'cascade_children' => [['id' => 2]]],
+            ['id' => 3, 'cascade_children' => [['id' => 3]]],
+        ]);
+
+        $Parents->saveManyOrFail($parents);
+
+        $lookups = 0;
+        $deleted = [];
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$lookups): void {
+            if (str_contains($sql, 'CascadeChildren__id')) {
+                $lookups++;
+            }
+        });
+
+        $Children->getEventManager()->on('ORM.afterDelete', static function(Event $event, Entity $entity) use (&$deleted): void {
+            $deleted[] = $entity->get('cascade_parent_id');
+        });
+
+        $this->assertTrue(
+            $Parents->deleteManyOrFail([$parents[2], $parents[0]], batchSize: 2)
+        );
+
+        $this->assertSame(1, $lookups);
+        $this->assertSame([3, 1], $deleted);
+        $this->assertSame(1, $Parents->find()->count());
+        $this->assertSame(2, $Children->find()->firstOrFail()->get('cascade_parent_id'));
+    }
+
+    public function testDeleteManyBatchCascadeFailure(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $users = $Users->newEntities([
+            ['name' => 'First', 'posts' => [['title' => 'First post']]],
+            ['name' => 'Second', 'posts' => [['title' => 'failBeforeDelete']]],
+        ]);
+
+        $Users->saveManyOrFail($users);
+
+        $caught = null;
+
+        try {
+            $Users->deleteManyOrFail($users, batchSize: 2);
+        } catch (PersistenceFailedException $e) {
+            $caught = $e;
+        }
+
+        $this->assertInstanceOf(PersistenceFailedException::class, $caught);
+        $this->assertSame($users[1], $caught->getEntity());
+
+        $this->assertSame(2, $Users->find()->count());
+        $this->assertSame(2, $Posts->find()->count());
+    }
+
+    public function testDeleteManyBatchCascadeStringKeys(): void
+    {
+        $Parents = $this->modelRegistry->use('CascadeParents');
+        $Children = $this->modelRegistry->use('CascadeChildren');
+
+        $Parents->hasMany('CascadeChildren');
+
+        $Parents->insertQuery()
+            ->values([['id' => 1], ['id' => 2]])
+            ->execute();
+
+        $Children->insertQuery()
+            ->values([['id' => 1, 'cascade_parent_id' => 1]])
+            ->execute();
+
+        $parents = $Parents->newEntities([
+            ['id' => '01'],
+            ['id' => '02'],
+        ], parse: false, new: false);
+
+        $this->assertTrue(
+            $Parents->deleteMany($parents, batchSize: 2)
+        );
+
+        $this->assertNull($Children->get(1)->get('cascade_parent_id'));
+    }
+
     public function testDeleteManyBatchCompositeKeys(): void
     {
         $CompositeItems = $this->modelRegistry->use('CompositeItems');
@@ -1432,6 +1526,48 @@ trait QueryTestTrait
 
         $this->assertFalse($items[0]->isDirty());
         $this->assertFalse($items[1]->isDirty());
+    }
+
+    public function testSaveManyBatchGeneratedIds(): void
+    {
+        $Parents = $this->modelRegistry->use('CascadeParents');
+        $Children = $this->modelRegistry->use('CascadeChildren');
+
+        $Parents->hasMany('CascadeChildren', ['batchSize' => 2]);
+
+        $parents = $Parents->newEntities([
+            ['code' => 'B', 'cascade_children' => [['id' => 1], ['id' => 2]]],
+            ['code' => 'A', 'cascade_children' => [['id' => 3]]],
+            ['code' => null],
+            ['code' => null],
+        ]);
+
+        $inserts = 0;
+        $saved = [];
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$inserts): void {
+            if (str_starts_with($sql, 'INSERT')) {
+                $inserts++;
+            }
+        });
+
+        $Children->getEventManager()->on('ORM.afterSave', static function(Event $event, Entity $entity) use (&$saved): void {
+            $saved[] = $entity->get('cascade_parent_id');
+        });
+
+        $this->assertTrue(
+            $Parents->saveManyOrFail($parents, batchSize: 4)
+        );
+
+        $this->assertSame(5, $inserts);
+        $this->assertSame('B', $Parents->get($parents[0]->get('id'))->get('code'));
+        $this->assertSame('A', $Parents->get($parents[1]->get('id'))->get('code'));
+        $this->assertNotSame($parents[2]->get('id'), $parents[3]->get('id'));
+
+        $this->assertSame(
+            [$parents[0]->get('id'), $parents[0]->get('id'), $parents[1]->get('id')],
+            $saved
+        );
     }
 
     public function testSaveManyBatchInsertColumns(): void

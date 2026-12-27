@@ -117,6 +117,8 @@ class HasMany extends Relationship
             }
         }
 
+        $options['batchSize'] ??= $this->batchSize;
+
         if (!$target->saveMany(
             $children,
             $saveRelated,

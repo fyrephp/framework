@@ -11,6 +11,14 @@ use InvalidArgumentException;
 
 trait RelationshipTestTrait
 {
+    public function testRelationshipBatchSizeInvalid(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessageIs('Batch size must be greater than zero.');
+
+        $this->modelRegistry->use('Items')->hasMany('Children', ['batchSize' => 0]);
+    }
+
     public function testRelationshipClassAlias(): void
     {
         $Items = $this->modelRegistry->use('Items');

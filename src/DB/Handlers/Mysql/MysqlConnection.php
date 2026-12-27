@@ -220,6 +220,10 @@ class MysqlConnection extends Connection
     #[Override]
     public function supports(DbFeature $feature): bool
     {
+        if ($feature === DbFeature::InsertReturning) {
+            return str_contains($this->version(), 'MariaDB');
+        }
+
         if ($feature === DbFeature::OptimizerHints) {
             $version = $this->version();
 

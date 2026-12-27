@@ -244,6 +244,7 @@ class ManyToMany extends Relationship
                 'foreignKey' => $this->getForeignKey(),
                 'bindingKey' => $this->getBindingKey(),
                 'dependent' => true,
+                'batchSize' => $this->batchSize,
             ],
         ]);
     }
@@ -490,6 +491,8 @@ class ManyToMany extends Relationship
             return false;
         }
 
+        $options['batchSize'] ??= $this->batchSize;
+
         if (!$target->saveMany(
             $relations,
             $saveRelated,
@@ -551,6 +554,17 @@ class ManyToMany extends Relationship
         }
 
         return true;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    #[Override]
+    public function setBatchSize(int|null $batchSize): static
+    {
+        $this->sourceRelationship = null;
+
+        return parent::setBatchSize($batchSize);
     }
 
     /**

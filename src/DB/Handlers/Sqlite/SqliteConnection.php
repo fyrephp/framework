@@ -171,6 +171,7 @@ class SqliteConnection extends Connection
             DbFeature::DeleteLimit,
             DbFeature::DeleteOrderBy,
             DbFeature::DeleteReturning,
+            DbFeature::InsertReturning,
             DbFeature::UpdateFrom => true,
             default => false,
         };

@@ -60,6 +60,7 @@ trait SqliteConnectionTrait
         $db->query(<<<'SQL'
             CREATE TABLE cascade_parents (
                 id INTEGER NOT NULL,
+                code VARCHAR(64) NULL UNIQUE,
                 PRIMARY KEY (id)
             )
         SQL);

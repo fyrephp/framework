@@ -45,6 +45,8 @@ abstract class Relationship
 {
     use DebugTrait;
 
+    protected int|null $batchSize = null;
+
     /**
      * @var string|string[]
      */
@@ -116,6 +118,10 @@ abstract class Relationship
             }
 
             $this->$property = $options[$property];
+        }
+
+        if (isset($options['batchSize'])) {
+            $this->setBatchSize($options['batchSize']);
         }
 
         if (isset($options['foreignKey'])) {
@@ -291,6 +297,14 @@ abstract class Relationship
         $result = $query->getResult();
 
         return new Collection($result->toList());
+    }
+
+    /**
+     * Returns the batch size for related writes.
+     */
+    public function getBatchSize(): int|null
+    {
+        return $this->batchSize;
     }
 
     /**
@@ -589,6 +603,25 @@ abstract class Relationship
     ): bool;
 
     /**
+     * Sets the batch size for independent related writes.
+     *
+     * @param int|null $batchSize The maximum number of related entities per batch.
+     * @return static The Relationship instance.
+     *
+     * @throws InvalidArgumentException If the batch size is less than one.
+     */
+    public function setBatchSize(int|null $batchSize): static
+    {
+        if ($batchSize !== null && $batchSize < 1) {
+            throw new InvalidArgumentException('Batch size must be greater than zero.');
+        }
+
+        $this->batchSize = $batchSize;
+
+        return $this;
+    }
+
+    /**
      * Sets the binding key.
      *
      * @param string|string[] $bindingKey The binding key.
@@ -745,9 +778,29 @@ abstract class Relationship
             return true;
         }
 
-        $target = $this->getTarget();
+        return $this->unlinkRelated($relations, $cascade, $events, ...$options);
+    }
 
+    /**
+     * Unlinks previously loaded children within the parent's transaction.
+     *
+     * @internal
+     *
+     * @param iterable<template-type<TTarget, Model, 'TEntity'>> $relations The related entities.
+     * @param bool $cascade Whether to delete related children.
+     * @param bool $events Whether to trigger events.
+     * @param mixed ...$options The delete options.
+     */
+    public function unlinkRelated(
+        array|Traversable $relations,
+        bool $cascade = true,
+        bool $events = true,
+        mixed ...$options
+    ): bool {
+        $target = $this->getTarget();
         $nullableKeys = $this->getNullableFields();
+
+        $options['batchSize'] ??= $this->batchSize;
 
         if ($this->isDependent() || $nullableKeys === []) {
             return $target->deleteMany($relations, $cascade, $events, ...$options);
@@ -759,11 +812,7 @@ abstract class Relationship
             }
         }
 
-        if (!$target->saveMany($relations, ...$options)) {
-            return false;
-        }
-
-        return true;
+        return $target->saveMany($relations, ...$options);
     }
 
     /**

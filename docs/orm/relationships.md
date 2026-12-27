@@ -466,6 +466,15 @@ Some relationship types add additional options:
 - `HasMany`: `saveStrategy` (`append` or `replace`), `sort`
 - `ManyToMany`: `through`, `targetForeignKey`, `saveStrategy` (`append` or `replace`), `sort`
 
+To group independent writes within a related collection, set `batchSize` on the relationship.
+
+```php
+$this->hasMany('Posts', ['batchSize' => 100]);
+$this->manyToMany('Tags', ['batchSize' => 50]);
+```
+
+Each parent saves its own collection. For `ManyToMany`, the size applies to both the related records and the junction rows. Unlinking uses the same size for dependent deletes or updates to nullable foreign keys. The [batching rules for saves](saving.md#batching-checks-and-writes) also apply here. A size passed to the parent’s `saveMany()` or `deleteMany()` only affects the parents.
+
 ## Composite relationship keys
 
 When order IDs are unique within a tenant, match each order item using both the tenant and the order ID. For example, `orders` has a primary key of `(tenant_id, id)` and `order_items` references it with `(tenant_id, order_id)`.

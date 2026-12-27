@@ -184,7 +184,8 @@ trait ManyToManyTestTrait
         );
     }
 
-    public function testManyToManyDeleteMany(): void
+    #[DataProvider('batchSizeProvider')]
+    public function testManyToManyDeleteMany(int|null $batchSize): void
     {
         $Posts = $this->modelRegistry->use('Posts');
 
@@ -222,7 +223,7 @@ trait ManyToManyTestTrait
         );
 
         $this->assertTrue(
-            $Posts->deleteMany($posts)
+            $Posts->deleteMany($posts, batchSize: $batchSize)
         );
 
         $this->assertSame(

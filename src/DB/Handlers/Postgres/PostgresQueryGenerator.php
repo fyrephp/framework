@@ -24,6 +24,9 @@ use function strtoupper;
  */
 class PostgresQueryGenerator extends QueryGenerator
 {
+    #[Override]
+    protected const AUTO_INSERT_RETURNING = true;
+
     /**
      * {@inheritDoc}
      */

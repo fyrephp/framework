@@ -11,6 +11,7 @@ use Fyre\ORM\Queries\SelectQuery;
 use Override;
 
 use function array_all;
+use function array_any;
 use function array_intersect_key;
 use function implode;
 
@@ -37,7 +38,7 @@ class IsUnique implements BatchRuleInterface
     #[Override]
     public function __invoke(Entity $entity, Model $model, Lang $lang): bool
     {
-        if ($this->fields === []) {
+        if ($this->fields === [] || (!$this->callback && !$this->hasChanges($entity))) {
             return true;
         }
 
@@ -67,6 +68,10 @@ class IsUnique implements BatchRuleInterface
         }
 
         foreach ($entities as $entity) {
+            if (!$this->hasChanges($entity)) {
+                continue;
+            }
+
             if (!$entity->isNew() || !array_all($this->fields, $entity->isDirty(...))) {
                 return 1;
             }
@@ -79,18 +84,38 @@ class IsUnique implements BatchRuleInterface
     public function validateMany(array $entities, Model $model, Lang $lang): array
     {
         $candidates = [];
+        $failed = [];
 
         foreach ($entities as $i => $entity) {
+            if (!$this->hasChanges($entity)) {
+                continue;
+            }
+
             $values = $entity->extract($this->fields);
 
-            if (!$this->allowsNull($model, $values)) {
-                $candidates[$i] = $model->toDatabaseSchema($values);
+            if ($this->allowsNull($model, $values)) {
+                continue;
             }
+
+            $lookup ??= new CandidateQuery($model, $this->fields, Model::WRITE);
+
+            // A listener may have dirtied a key after batching. Exclude the entity's
+            // own row, but compare a new value with the other inputs in this batch.
+            if (!$entity->isNew() && $lookup->exists($values)) {
+                if ($lookup->exists($values, exclude: $entity)) {
+                    $failed[$i] = $entity;
+                }
+
+                continue;
+            }
+
+            $candidates[$i] = $model->toDatabaseSchema($values);
         }
 
-        $lookup = new CandidateQuery($model, $this->fields, Model::WRITE);
-        $matched = $lookup->matches($candidates, includeDuplicates: true);
-        $failed = array_intersect_key($entities, $matched);
+        if (isset($lookup) && $candidates !== []) {
+            $failed += $lookup->matches($candidates, includeDuplicates: true)
+                |> array_intersect_key($entities, ?);
+        }
 
         foreach ($failed as $entity) {
             $this->setErrors($entity, $lang);
@@ -117,6 +142,14 @@ class IsUnique implements BatchRuleInterface
         }
 
         return false;
+    }
+
+    /**
+     * Checks whether the entity is new or any unique field is dirty.
+     */
+    protected function hasChanges(Entity $entity): bool
+    {
+        return $entity->isNew() || array_any($this->fields, $entity->isDirty(...));
     }
 
     /**

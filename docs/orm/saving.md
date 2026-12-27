@@ -167,9 +167,12 @@ $Posts->saveManyOrFail($posts, batchSize: 250);
 
 For 1,000 new posts with supplied IDs, author IDs and slugs, this example uses four author lookups, four uniqueness checks and four inserts, plus the primary key lookups when `checkExists` is enabled.
 
-- **Inserts** can share a statement when every primary key value is supplied, including application-generated UUIDs. The ORM inserts rows that need generated IDs individually so each ID goes to the correct entity.
+- **Inserts** can share a statement when every primary key value is supplied, including application-generated UUIDs.
+- **Auto-increment IDs** can also be batched when each row supplies a distinct, non-null value for a stable unique index. The index can combine integer and variable-length text columns. For example, a unique index on `slug` lets the ORM match each generated ID to its post. Without a suitable index, the ORM inserts rows individually.
 - **Updates** can share a statement when they change the same columns on distinct primary keys. Composite keys are supported. A uniqueness rule that requires ordered validation also keeps the writes individual.
 - **Grouping** applies to consecutive rows. A different set of columns, a repeated key or a switch between inserting and updating starts a new statement. Omitted columns keep their database defaults. The ORM can split statements further to stay within parameter limits.
+
+PostgreSQL, SQLite 3.35+ and MariaDB use `RETURNING` to retrieve generated IDs. MySQL looks up the unique keys on the write connection in the same transaction. The ORM matches the actual key values regardless of result order. Use ordered saves if triggers or database conversions can rewrite those values. A failed match rolls back the transaction.
 
 Each batch runs in phases. Within a phase, callbacks run in input order.
 
@@ -178,7 +181,7 @@ Each batch runs in phases. Within a phase, callbacks run in input order.
 3. Write the rows and assign generated keys.
 4. Save all related children. Run `ORM.afterSave` only after all writes and related saves in the group succeed.
 
-If a listener cancels the operation, dispatch stops immediately. A failure rolls back writes from every batch. Callbacks that already ran in earlier phases or completed batches cannot be undone. Cleanup and `ORM.afterSaveCommit` wait for the outer transaction to commit. Related collections keep their own save order.
+If a listener cancels the operation, dispatch stops immediately. A failure rolls back writes from every batch. Callbacks that already ran in earlier phases or completed batches cannot be undone. Cleanup and `ORM.afterSaveCommit` wait for the outer transaction to commit. Related collections keep their own save order unless you [configure batching on the relationship](relationships.md#common-relationship-options).
 
 Keep the default order if a rule, listener or trigger depends on another entity in the collection, or if a save callback changes a key after validation. Omitting `batchSize`, passing `null` or passing `1` preserves that order. Values below `1` throw `InvalidArgumentException`.
 

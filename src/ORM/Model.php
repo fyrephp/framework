@@ -91,7 +91,8 @@ use const ARRAY_FILTER_USE_KEY;
  * @phpstan-type SaveRecord array{
  *     entity: TEntity,
  *     key: array<string, mixed>|null,
- *     data: array<string, mixed>
+ *     data: array<string, mixed>,
+ *     match?: array<string, int|string>
  * }
  *
  * @template TEntity of Entity = Entity
@@ -2055,25 +2056,71 @@ class Model implements EventListenerInterface
     }
 
     /**
-     * Deletes child entities.
+     * Loads children by relationship and unlinks them in parent order.
      *
-     * @param TEntity[] $entities The entities.
+     * @param non-empty-array<int, TEntity> $entities The entities.
+     * @param non-empty-array<int, array<string, mixed>> $keys The primary keys by entity position.
      * @param array<string, mixed> $options The delete options.
-     * @return bool Whether the delete was successful.
+     * @return TEntity|null The parent whose children could not be unlinked.
      */
-    protected function deleteChildren(array $entities, array $options): bool
+    protected function deleteChildren(array $entities, array $keys, array $options): Entity|null
     {
-        foreach ($this->relationships as $relationship) {
+        $parents = [];
+
+        if (count($keys) > 1 && $this->hasIntegerKeys($keys)) {
+            foreach ($keys as $i => $key) {
+                $index = static::indexKey($key);
+                $parents[$index] ??= $i;
+            }
+        }
+
+        $findOptions = $options;
+        unset($findOptions['cascade'], $findOptions['events']);
+
+        foreach ($this->relationships as $name => $relationship) {
             if (!$relationship->isOwningSide()) {
                 continue;
             }
 
-            if (!$relationship->unlinkAll($entities, ...$options)) {
-                return false;
+            if ($parents === [] || (array) $relationship->getBindingKey() !== $this->getPrimaryKey()) {
+                foreach ($entities as $entity) {
+                    if (!$relationship->unlinkAll([$entity], ...$options)) {
+                        return $entity;
+                    }
+                }
+
+                continue;
+            }
+
+            if ($relationship instanceof ManyToMany) {
+                $relationship = $relationship->getSourceRelationship();
+            }
+
+            $foreignKeys = (array) $relationship->getForeignKey();
+            $relations = $relationship->findRelated($entities, ...$findOptions);
+            $children = [];
+
+            foreach ($relations as $relation) {
+                $index = $relation->extract($foreignKeys) |> static::indexKey(...);
+
+                if (!isset($parents[$index])) {
+                    throw new OrmException(sprintf(
+                        'Failed to match a related entity for relationship `%s`.',
+                        $name
+                    ));
+                }
+
+                $children[$parents[$index]][] = $relation;
+            }
+
+            foreach ($entities as $i => $entity) {
+                if (isset($children[$i]) && !$relationship->unlinkRelated($children[$i], ...$options)) {
+                    return $entity;
+                }
             }
         }
 
-        return true;
+        return null;
     }
 
     /**
@@ -2099,21 +2146,7 @@ class Model implements EventListenerInterface
 
         $connection = $this->getConnection();
 
-        // A returned key must identify its input without relying on database collation.
-        $returning = false;
-
-        if ($connection->supports(DbFeature::DeleteReturning)) {
-            $schema = $this->getSchema();
-
-            $returning = array_all($primaryKeys, static function(string $field) use ($schema, $keys): bool {
-                $type = $schema->column($field)->type();
-
-                return $type instanceof IntegerType &&
-                    array_all($keys, static fn(array $key): bool => is_int($key[$field]));
-            });
-        }
-
-        if ($returning) {
+        if ($connection->supports(DbFeature::DeleteReturning) && $this->hasIntegerKeys($keys)) {
             $fields = array_map($connection->quoteIdentifierPart(...), $primaryKeys)
                 |> implode(', ', ?);
 
@@ -2234,6 +2267,24 @@ class Model implements EventListenerInterface
                 yield from array_chunk($batch, $limit);
             }
         }
+    }
+
+    /**
+     * Checks whether primary keys can be matched without database-specific comparisons.
+     *
+     * @param array<int, array<string, mixed>> $keys The primary key values.
+     */
+    protected function hasIntegerKeys(array $keys): bool
+    {
+        $schema = $this->getSchema();
+        $primaryKeys = $this->getPrimaryKey();
+
+        return array_all($primaryKeys, static function(string $field) use ($schema, $keys): bool {
+            $type = $schema->column($field)->type();
+
+            return $type instanceof IntegerType &&
+                array_all($keys, static fn(array $key): bool => is_int($key[$field]));
+        });
     }
 
     /**
@@ -2386,6 +2437,64 @@ class Model implements EventListenerInterface
     }
 
     /**
+     * Matches generated IDs by unique key, independent of the database's result order.
+     *
+     * @param InsertQuery $query The insert query.
+     * @param non-empty-list<SaveRecord> $records The records.
+     */
+    protected function insertWithGeneratedIds(InsertQuery $query, array $records): void
+    {
+        $connection = $this->getConnection();
+        $id = $this->getAutoIncrementKey();
+        assert($id !== null);
+
+        $keys = array_column($records, 'match');
+        $columns = array_keys($keys[0]);
+        $fields = [$id, ...$columns];
+
+        if ($connection->supports(DbFeature::InsertReturning)) {
+            $returning = array_map($connection->quoteIdentifierPart(...), $fields)
+                |> implode(', ', ?);
+
+            $result = $query->epilog('RETURNING '.$returning)->execute();
+        } else {
+            $conditions = QueryGenerator::normalizeConditions($columns, $keys);
+            assert($conditions !== null);
+
+            $query->execute();
+
+            $result = $connection->select($fields)
+                ->from($this->getTable())
+                ->where($conditions)
+                ->execute();
+        }
+
+        $rows = $result->all();
+        $ids = [];
+
+        foreach ($rows as $row) {
+            $index = array_intersect_key($row, $keys[0]) |> static::indexKey(...);
+            $ids[$index] = $row[$id];
+        }
+
+        $type = $this->getSchema()->column($id)->type();
+
+        foreach ($keys as $i => $key) {
+            $index = static::indexKey($key);
+            $value = $type->parse($ids[$index] ?? null);
+
+            if ($value === null) {
+                throw new OrmException(sprintf(
+                    'Failed to match a generated ID for model `%s`.',
+                    $this->getAlias()
+                ));
+            }
+
+            $this->setTemporaryField($records[$i]['entity'], $id, $value);
+        }
+    }
+
+    /**
      * Returns the number of primary keys that fit in a single statement.
      *
      * @return positive-int The maximum number of keys.
@@ -2426,11 +2535,15 @@ class Model implements EventListenerInterface
             $key = $entity->extract($primaryKeys);
             $this->checkPrimaryKey($key);
 
-            if ($options['cascade'] && !$this->deleteChildren([$entity], $options)) {
-                return $entity;
-            }
-
             $keys[$i] = $key;
+        }
+
+        if ($options['cascade'] && $this->relationships !== []) {
+            $failed = $this->deleteChildren($entities, $keys, $options);
+
+            if ($failed) {
+                return $failed;
+            }
         }
 
         $failed = $this->deleteRows($entities, $keys);
@@ -2480,17 +2593,6 @@ class Model implements EventListenerInterface
         }
 
         $batchSize ??= 1;
-
-        if ($batchSize > 1 && $options['cascade']) {
-            $cascade = array_any(
-                $this->relationships,
-                static fn(Relationship $relationship): bool => $relationship->isOwningSide()
-            );
-
-            if ($cascade) {
-                $batchSize = 1;
-            }
-        }
 
         if ($batchSize > 1) {
             $batchSize = $this->keyBatchSize() |> min($batchSize, ?);
@@ -2825,6 +2927,46 @@ class Model implements EventListenerInterface
     }
 
     /**
+     * Returns unique indexes suitable for matching generated IDs to inserted rows.
+     *
+     * @return list<array<string, int>> The unique key columns indexed by name.
+     */
+    protected function uniqueInsertKeys(): array
+    {
+        if (count($this->getPrimaryKey()) !== 1 || !$this->getAutoIncrementKey()) {
+            return [];
+        }
+
+        $schema = $this->getSchema();
+        $keys = [];
+
+        foreach ($schema->indexes() as $index) {
+            if ($index->isPrimary() || !$index->isUnique()) {
+                continue;
+            }
+
+            $fields = $index->getColumns();
+
+            $supported = array_all($fields, static function(mixed $field) use ($schema): bool {
+                if (!is_string($field) || !$schema->hasColumn($field)) {
+                    return false;
+                }
+
+                $column = $schema->column($field);
+
+                return $column->type() instanceof IntegerType ||
+                    in_array($column->getType(), ['varchar', 'character varying', 'text'], true);
+            });
+
+            if ($supported && $fields !== []) {
+                $keys[] = array_flip($fields);
+            }
+        }
+
+        return $keys;
+    }
+
+    /**
      * Writes a group of compatible records.
      *
      * @param non-empty-list<SaveRecord> $records The records.
@@ -2855,17 +2997,21 @@ class Model implements EventListenerInterface
             return;
         }
 
-        $rows = array_column($records, 'data');
-
-        $result = $this->insertQuery()
-            ->values($rows)
-            ->execute();
-
         $connection = $this->getConnection();
 
         foreach ($records as $record) {
             $connection->afterRollback($record['entity']->setNew(true, ...));
         }
+
+        $query = array_column($records, 'data') |> $this->insertQuery()->values(...);
+
+        if (count($records) > 1 && isset($first['match'])) {
+            $this->insertWithGeneratedIds($query, $records);
+
+            return;
+        }
+
+        $result = $query->execute();
 
         if (count($records) > 1) {
             return;
@@ -2912,24 +3058,37 @@ class Model implements EventListenerInterface
         $batch = [];
         $indexes = [];
         $limit = 0;
+        $batchKeys = [];
 
         foreach ($records as $record) {
             $data = $record['data'];
             $insert = $record['key'] === null;
             $key = $record['key'] ?? array_intersect_key($data, $primaryKeys);
-            $index = static::indexKey($key);
 
-            $hasKey = $key !== [] &&
-                count($key) === count($primaryKeys) &&
-                !in_array(null, $key, true);
+            if (count($key) !== count($primaryKeys) || in_array(null, $key, true)) {
+                $key = [];
+                $uniqueKeys ??= $this->uniqueInsertKeys();
+
+                foreach ($uniqueKeys as $fields) {
+                    $values = array_intersect_key($data, $fields);
+
+                    if (count($values) === count($fields) && !in_array(null, $values, true)) {
+                        $key = $values;
+                        $record['match'] = $key;
+                        break;
+                    }
+                }
+            }
+
+            $index = static::indexKey($key);
 
             if ($batch !== []) {
                 $inserting = $batch[0]['key'] === null;
 
                 if (
-                    !$hasKey ||
                     $insert !== $inserting ||
                     array_keys($batch[0]['data']) !== array_keys($data) ||
+                    array_keys($key) !== $batchKeys ||
                     isset($indexes[$index]) ||
                     count($batch) >= $limit
                 ) {
@@ -2940,14 +3099,14 @@ class Model implements EventListenerInterface
                 }
             }
 
-            // Inserts with generated keys need their own statement to retrieve the key.
-            if (!$hasKey) {
+            if ($key === []) {
                 yield [$record];
 
                 continue;
             }
 
             if ($batch === []) {
+                $batchKeys = array_keys($key);
                 $limit = $insert ?
                     intdiv(static::WRITE_PARAMETER_LIMIT, count($data)) :
                     $this->getConnection()->generator()

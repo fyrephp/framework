@@ -223,6 +223,30 @@ trait CompositeRelationshipTestTrait
         );
     }
 
+    public function testCompositeHasManyBatchCascade(): void
+    {
+        $Orders = $this->modelRegistry->use('Orders');
+        $OrderItems = $this->modelRegistry->use('OrderItems');
+
+        $Orders->OrderItems->setDependent(true);
+
+        $orders = $Orders->newEntities([
+            ...static::ORDERS_WITH_ITEMS,
+            ['tenant_id' => 3, 'id' => 42, 'order_items' => [['name' => 'Monitor']]],
+        ]);
+
+        $Orders->saveManyOrFail($orders);
+
+        $this->assertTrue(
+            $Orders->deleteMany([$orders[2], $orders[0]], batchSize: 2)
+        );
+
+        $this->assertSame(
+            ['Mouse'],
+            $OrderItems->find()->all()->extract('name')->toList()
+        );
+    }
+
     public function testCompositeHasManyCascade(): void
     {
         $Orders = $this->modelRegistry->use('Orders');

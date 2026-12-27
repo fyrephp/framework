@@ -257,7 +257,8 @@ trait HasManyTestTrait
         );
     }
 
-    public function testHasManyDeleteManyUnlink(): void
+    #[DataProvider('batchSizeProvider')]
+    public function testHasManyDeleteManyUnlink(int|null $batchSize): void
     {
         $Users = $this->modelRegistry->use('Users');
 
@@ -297,7 +298,7 @@ trait HasManyTestTrait
         );
 
         $this->assertTrue(
-            $Users->deleteMany($users)
+            $Users->deleteMany($users, batchSize: $batchSize)
         );
 
         $this->assertArraysAreIdentical(

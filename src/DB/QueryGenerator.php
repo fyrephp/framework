@@ -67,6 +67,8 @@ abstract class QueryGenerator
 {
     use DebugTrait;
 
+    protected const AUTO_INSERT_RETURNING = false;
+
     protected const WRAP_UNION_QUERIES = true;
 
     protected Query|null $currentQuery = null;
@@ -177,8 +179,7 @@ abstract class QueryGenerator
     /**
      * Compiles an InsertQuery to SQL.
      *
-     * Note: When the connection supports {@see DbFeature::InsertReturning} and the query has
-     * no epilog, this will set the epilog to `RETURNING *`.
+     * Note: PostgreSQL defaults to `RETURNING *` when the query has no epilog.
      *
      * @param InsertQuery $query The InsertQuery.
      * @param ValueBinder|null $binder The ValueBinder.
@@ -187,7 +188,7 @@ abstract class QueryGenerator
     public function compileInsert(InsertQuery $query, ValueBinder|null $binder = null): string
     {
         return $this->withQuery($query, function() use ($query, $binder): string {
-            if ($this->connection->supports(DbFeature::InsertReturning) && !$query->getEpilog()) {
+            if (static::AUTO_INSERT_RETURNING && !$query->getEpilog()) {
                 $query->epilog('RETURNING *');
             }
 
@@ -201,8 +202,7 @@ abstract class QueryGenerator
     /**
      * Compiles an InsertFromQuery to SQL.
      *
-     * Note: When the connection supports {@see DbFeature::InsertReturning} and the query has
-     * no epilog, this will set the epilog to `RETURNING *`.
+     * Note: PostgreSQL defaults to `RETURNING *` when the query has no epilog.
      *
      * @param InsertFromQuery $query The InsertFromQuery.
      * @param ValueBinder|null $binder The ValueBinder.
@@ -211,7 +211,7 @@ abstract class QueryGenerator
     public function compileInsertFrom(InsertFromQuery $query, ValueBinder|null $binder = null): string
     {
         return $this->withQuery($query, function() use ($query, $binder): string {
-            if ($this->connection->supports(DbFeature::InsertReturning) && !$query->getEpilog()) {
+            if (static::AUTO_INSERT_RETURNING && !$query->getEpilog()) {
                 $query->epilog('RETURNING *');
             }
 

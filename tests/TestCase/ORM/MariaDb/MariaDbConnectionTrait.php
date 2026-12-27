@@ -64,7 +64,8 @@ trait MariaDbConnectionTrait
     {
         $db->query(<<<'SQL'
             CREATE TABLE cascade_parents (
-                id INT(10) UNSIGNED NOT NULL,
+                id INT(10) UNSIGNED NOT NULL AUTO_INCREMENT,
+                code VARCHAR(64) NULL UNIQUE,
                 PRIMARY KEY (id)
             ) COLLATE='utf8mb4_unicode_ci' ENGINE=InnoDB
         SQL);

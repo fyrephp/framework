@@ -739,6 +739,34 @@ trait RulesTestTrait
         $this->assertSame(0, $Items->find()->count());
     }
 
+    public function testIsUniqueBatchBeforeRules(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->getRules()
+            ->add(RuleSet::isUnique(['title']));
+
+        $posts = $Posts->newEntities([
+            ['title' => 'First'],
+            ['title' => 'Second'],
+        ]);
+
+        $Posts->saveManyOrFail($posts);
+
+        $posts[0]->set('content', 'Edited');
+        $posts[1]->set('content', 'Edited');
+
+        $Posts->getEventManager()->on('ORM.beforeRules', static function(Event $event, Post $entity): void {
+            $entity->set('title', 'Duplicate');
+        });
+
+        $this->assertFalse(
+            $Posts->saveMany($posts, batchSize: 2)
+        );
+
+        $this->assertNotEmpty($posts[1]->getError('title'));
+    }
+
     public function testIsUniqueBatchCallback(): void
     {
         $Items = $this->modelRegistry->use('Items');
@@ -1115,6 +1143,79 @@ trait RulesTestTrait
             ],
             $items[1]->getErrors()
         );
+    }
+
+    public function testIsUniqueUnchanged(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $Posts->getRules()
+            ->add(RuleSet::isUnique(['user_id', 'title']));
+
+        $posts = $Posts->newEntities([
+            ['user_id' => 1, 'title' => 'First'],
+            ['user_id' => 2, 'title' => 'First'],
+        ]);
+
+        $Posts->saveManyOrFail($posts);
+
+        $queries = [];
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$queries): void {
+            if (str_starts_with($sql, 'UPDATE') || str_starts_with($sql, 'SELECT')) {
+                $queries[] = $sql;
+            }
+        });
+
+        $posts[0]->set('content', 'First edit');
+
+        $this->assertTrue(
+            $Posts->save($posts[0])
+        );
+
+        $posts[0]->set('content', 'Edited again');
+        $posts[1]->set('content', 'Second edit');
+
+        $this->assertTrue(
+            $Posts->saveMany($posts, batchSize: 2)
+        );
+
+        $this->assertCount(2, $queries);
+        $this->assertStringStartsWith('UPDATE', $queries[0]);
+        $this->assertStringStartsWith('UPDATE', $queries[1]);
+
+        $posts[1]->set('user_id', 1);
+
+        $this->assertFalse(
+            $Posts->save($posts[1])
+        );
+
+        $this->assertNotEmpty($posts[1]->getError('title'));
+    }
+
+    public function testIsUniqueUnchangedCallback(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $posts = $Posts->newEntities([
+            ['title' => 'Same'],
+            ['title' => 'Same'],
+        ]);
+
+        $Posts->saveManyOrFail($posts);
+
+        $Posts->getRules()->add(RuleSet::isUnique(
+            ['title'],
+            callback: static fn(SelectQuery $query): SelectQuery => $query->where(['title !=' => 'Ignored'])
+        ));
+
+        $posts[0]->set('content', 'Edited');
+
+        $this->assertFalse(
+            $Posts->save($posts[0])
+        );
+
+        $this->assertNotEmpty($posts[0]->getError('title'));
     }
 
     public function testIsUniqueUpdate(): void

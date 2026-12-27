@@ -3,11 +3,67 @@ declare(strict_types=1);
 
 namespace Tests\TestCase\ORM\Shared\Model;
 
+use Fyre\Event\Event;
 use Fyre\ORM\Exceptions\OrmException;
 use InvalidArgumentException;
 
+use function str_starts_with;
+
 trait MorphToManyTestTrait
 {
+    public function testMorphToManyBatchJunction(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+        $Taggings = $this->modelRegistry->use('Taggings');
+
+        $Items->morphToMany('Tags', [
+            ...static::TAGGING_OPTIONS,
+            'batchSize' => 2,
+        ]);
+
+        $item = $Items->newEntity([
+            'name' => 'Item',
+            'tags' => [
+                ['id' => 2, 'tag' => 'Second'],
+                ['id' => 1, 'tag' => 'First'],
+            ],
+        ]);
+
+        $inserts = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$inserts): void {
+            if (str_starts_with($sql, 'INSERT')) {
+                $inserts++;
+            }
+        });
+
+        $this->db->begin();
+
+        try {
+            $Items->saveOrFail($item);
+
+            $this->assertSame(3, $inserts);
+
+            foreach ($item->get('tags') as $tag) {
+                $link = $tag->get('_joinData');
+                $stored = $Taggings->get($link->get('id'));
+
+                $this->assertSame($item->id, $stored->get('subject_id'));
+                $this->assertSame($tag->get('id'), $stored->get('tag_id'));
+            }
+        } finally {
+            $this->db->rollback();
+        }
+
+        $this->assertNull($item->id);
+        $this->assertSame(0, $Taggings->find()->count());
+
+        foreach ($item->get('tags') as $tag) {
+            $this->assertNull($tag->get('_joinData'));
+            $this->assertTrue($tag->isNew());
+        }
+    }
+
     public function testMorphToManyBindingKeyConflict(): void
     {
         $this->expectException(InvalidArgumentException::class);

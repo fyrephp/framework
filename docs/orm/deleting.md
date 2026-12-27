@@ -73,7 +73,9 @@ All groups share one transaction. A cancellation stops dispatch immediately. A f
 
 PostgreSQL and SQLite 3.35+ can return deleted integer keys, including composite keys. MySQL and MariaDB lock the matching rows before deleting them together. PostgreSQL also uses a locking read for other key types. If the ORM cannot reliably match rows to inputs, it deletes them individually. A repeated key fails on its second occurrence. `deleteManyOrFail()` identifies the first failed entity in input order.
 
-The ORM may reduce the group size to stay within parameter limits. When cascading into owning-side relationships, it keeps the existing per-entity order. [Soft deletes](#soft-deletes-with-softdeletetrait) run as individual saves inside the `beforeDelete` listener, so their own callbacks can run before another entity fails.
+The ORM may reduce the group size to stay within parameter limits. For relationships bound to the parent's integer primary key, including composite keys, it loads the related rows once per relationship per group. It unlinks children in parent order before deleting the parents. Other binding keys use individual lookups. A child failure identifies the parent whose unlink failed.
+
+[Soft deletes](#soft-deletes-with-softdeletetrait) run as individual saves inside the `beforeDelete` listener, so their own callbacks can run before another entity fails.
 
 Omit `batchSize` or pass `null` or `1` when a listener or trigger depends on a preceding delete. Values below `1` throw `InvalidArgumentException`.
 

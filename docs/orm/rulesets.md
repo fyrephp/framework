@@ -171,7 +171,8 @@ $rules->add(RuleSet::isUnique(['email']));
 
 Notes:
 
-- For updates, the current entity’s primary key is excluded from the uniqueness check.
+- New entities are checked on insert. On update, a plain rule skips the lookup when none of its fields are dirty. Changing any part of a composite key triggers a check that excludes the current row.
+- A rule with a query callback still checks unchanged values because the callback may depend on other fields.
 - If `$allowMultipleNulls` is `true`, any nullable `null` value in the checked fields makes the rule pass immediately.
 - The check uses the write connection with ORM events disabled so it can see earlier writes in the same transaction.
 
@@ -179,7 +180,7 @@ Use `$callback` to further constrain the query, or `$message` to bypass language
 
 When [saving a batch](saving.md#batching-checks-and-writes) of new entities, the database checks stored rows and compares the supplied values within the batch. The first occurrence of a new value passes. Later duplicates fail in input order. Composite rules compare the full combination of fields. Keep a unique constraint on the database to protect against concurrent writes.
 
-The ORM saves a group in order if it includes updates, omits a checked field or uses a uniqueness query callback. This lets each check see earlier writes, including values supplied by database defaults.
+The ORM saves a group in order if an update changes a checked field, an insert omits a checked field or the rule uses a query callback. This lets each check see earlier writes, including values supplied by database defaults.
 
 ### `RuleSet::existsIn()`
 
