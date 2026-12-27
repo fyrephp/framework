@@ -173,7 +173,7 @@ class Container implements ContainerInterface
     public function afterResolving(string $alias, Closure $callback): static
     {
         if (isset($this->instances[$alias])) {
-            $callback($this->instances[$alias]);
+            $this->runAfterResolvingCallbacks($alias, $this->instances[$alias], [$callback]);
         }
 
         $this->afterResolvingCallbacks[$alias][] = $callback;
@@ -558,7 +558,9 @@ class Container implements ContainerInterface
                 $instance = $this->call($factory, $arguments);
             }
 
-            $this->runAfterResolvingCallbacks($alias, $instance);
+            foreach ($this->afterResolvingCallbacks[$alias] ?? [] as $callback) {
+                $callback($instance);
+            }
         } finally {
             $dependencies = array_pop($this->dependencyStack) ?? [];
             array_pop($this->aliasStack);
@@ -570,15 +572,7 @@ class Container implements ContainerInterface
             return $instance;
         }
 
-        foreach ($dependencies as $dependency) {
-            $key = array_search($dependency, $this->instances, true);
-
-            if ($key !== false) {
-                $this->dependencyMap[$key] ??= [];
-                $this->dependencyMap[$key][$alias] = true;
-            }
-        }
-
+        $this->recordDependencies($alias, $dependencies);
         $this->instances[$alias] = $instance;
         $this->addDependenciesToStack([$instance]);
 
@@ -606,6 +600,23 @@ class Container implements ContainerInterface
             }
 
             $this->dependencyStack[$lastIndex][] = $argument;
+        }
+    }
+
+    /**
+     * Records the shared services used to resolve an instance.
+     *
+     * @param string $alias The alias.
+     * @param object[] $dependencies The dependencies.
+     */
+    protected function recordDependencies(string $alias, array $dependencies): void
+    {
+        foreach ($dependencies as $dependency) {
+            $key = array_search($dependency, $this->instances, true);
+
+            if ($key !== false && $key !== $alias) {
+                $this->dependencyMap[$key][$alias] = true;
+            }
         }
     }
 
@@ -792,16 +803,31 @@ class Container implements ContainerInterface
     }
 
     /**
-     * Runs the callbacks registered for a resolved alias.
+     * Tracks dependencies when configuring an instance outside the normal resolution stack.
      *
      * @param string $alias The alias.
      * @param mixed $instance The resolved value.
+     * @param Closure[]|null $callbacks The callbacks to run, or null for all registered callbacks.
      */
-    protected function runAfterResolvingCallbacks(string $alias, mixed $instance): void
+    protected function runAfterResolvingCallbacks(string $alias, mixed $instance, array|null $callbacks = null): void
     {
-        foreach ($this->afterResolvingCallbacks[$alias] ?? [] as $callback) {
-            $callback($instance);
+        $callbacks ??= $this->afterResolvingCallbacks[$alias] ?? [];
+
+        if ($callbacks === []) {
+            return;
         }
+
+        $this->dependencyStack[] = [];
+
+        try {
+            foreach ($callbacks as $callback) {
+                $callback($instance);
+            }
+        } finally {
+            $dependencies = array_pop($this->dependencyStack) ?? [];
+        }
+
+        $this->recordDependencies($alias, $dependencies);
     }
 
     /**

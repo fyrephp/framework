@@ -1162,7 +1162,7 @@ abstract class Relationship
             }
         }
 
-        return $target->saveMany($relations, ...$options);
+        return $target->saveMany($relations, ...$options, events: $events);
     }
 
     /**

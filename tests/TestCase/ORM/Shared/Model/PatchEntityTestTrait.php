@@ -602,6 +602,34 @@ trait PatchEntityTestTrait
         );
     }
 
+    public function testPatchEntityHasManyUnsavedChildren(): void
+    {
+        $Users = $this->modelRegistry->use('Users');
+        $user = $Users->newEntity([
+            'posts' => [
+                ['title' => 'First'],
+                ['title' => 'Second'],
+            ],
+        ]);
+
+        [$first, $second] = $user->posts;
+
+        $Users->patchEntity($user, [
+            'posts' => [
+                ['id' => null, 'title' => 'Updated first'],
+                ['id' => '', 'title' => 'Updated second'],
+                ['id' => null, 'title' => 'Third'],
+            ],
+        ]);
+
+        $this->assertSame($first, $user->posts[0]);
+        $this->assertSame($second, $user->posts[1]);
+
+        $this->assertSame('Updated first', $first->title);
+        $this->assertSame('Updated second', $second->title);
+        $this->assertSame('Third', $user->posts[2]->title);
+    }
+
     public function testPatchEntityHasOne(): void
     {
         $Users = $this->modelRegistry->use('Users');

@@ -775,7 +775,19 @@ class Collection implements Countable, IteratorAggregate, JsonSerializable, Stri
      */
     public function last(): mixed
     {
-        return $this->toArray() |> array_last(...);
+        $items = $this->getItems();
+
+        if (is_array($items)) {
+            return array_last($items);
+        }
+
+        $last = null;
+
+        foreach ($items as $item) {
+            $last = $item;
+        }
+
+        return $last;
     }
 
     /**

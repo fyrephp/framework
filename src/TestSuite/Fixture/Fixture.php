@@ -14,6 +14,7 @@ use Fyre\ORM\Relationships\MorphTo;
 use ReflectionClass;
 use RuntimeException;
 
+use function array_filter;
 use function array_keys;
 use function array_map;
 use function array_unique;
@@ -23,6 +24,9 @@ use function is_string;
 use function preg_replace;
 use function spl_object_id;
 use function sprintf;
+use function strtok;
+
+use const ARRAY_FILTER_USE_BOTH;
 
 /**
  * Provides a base class for test fixtures.
@@ -211,7 +215,26 @@ abstract class Fixture
                 foreach ($targets as $target) {
                     $models[] = $target;
 
-                    $collect($target, $data['associated']);
+                    $nested = $data['associated'];
+
+                    if ($nested === []) {
+                        continue;
+                    }
+
+                    if ($relationship instanceof MorphTo && !is_string($data['type'] ?? null)) {
+                        // Only the selected type needs to support a nested path.
+                        $nested = array_filter(
+                            (array) $nested,
+                            static fn(mixed $path, int|string $key): bool => $target->hasRelationship(
+                                is_string($key) ? $key : (string) strtok($path, '.')
+                            ),
+                            ARRAY_FILTER_USE_BOTH
+                        );
+
+                        $nested = Model::normalizeContain($nested, $target, 'associated')['associated'];
+                    }
+
+                    $collect($target, $nested);
                 }
             }
         };

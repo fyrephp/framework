@@ -80,7 +80,10 @@ trait FixtureTestTrait
 
     public function testMorphToTypeCallback(): void
     {
-        $posts = $this->container->build(PostsFactory::class);
+        $posts = $this->container->build(PostsFactory::class)
+            ->state([
+                'comments' => [['content' => 'First comment']],
+            ]);
 
         $fixture = new class ($this->modelRegistry, $posts) extends NotesFixture
         {
@@ -91,13 +94,16 @@ trait FixtureTestTrait
             public function associated(): array
             {
                 return [
-                    'Subject' => ['type' => static fn(array $data): string => 'post'],
+                    'Subject' => [
+                        'type' => static fn(array $data): string => 'post',
+                        'associated' => ['Comments'],
+                    ],
                 ];
             }
         };
 
         $this->assertSame(
-            ['notes', 'items', 'posts'],
+            ['notes', 'items', 'posts', 'comments'],
             $fixture->getTables()
         );
 
@@ -106,6 +112,11 @@ trait FixtureTestTrait
         $this->assertSame(
             'post',
             $fixture->getModel()->find()->firstOrFail()->get('subject_type')
+        );
+
+        $this->assertSame(
+            'First comment',
+            $this->modelRegistry->use('Comments')->find()->firstOrFail()->get('content')
         );
     }
 

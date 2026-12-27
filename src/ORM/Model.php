@@ -3162,11 +3162,13 @@ class Model implements EventListenerInterface
                     |> array_map(strval(...), ?)
                     |> static::indexKey(...);
 
-                $indexedRelations[$index] ??= $current;
+                $indexedRelations[$index][] = $current;
             }
         }
 
         $relations = [];
+        $offsets = [];
+
         foreach ($data as $value) {
             if (!is_array($value)) {
                 assert(is_string($firstKey));
@@ -3177,12 +3179,19 @@ class Model implements EventListenerInterface
             $relation = null;
 
             if ($indexedRelations !== [] && array_all($targetKeys, array_key_exists(?, $value))) {
-                $index = array_map(
+                $key = array_map(
                     static fn(string $key): string => (string) $value[$key],
                     $targetKeys
-                ) |> static::indexKey(...);
+                );
 
-                $relation = $indexedRelations[$index] ?? null;
+                $index = static::indexKey($key);
+                $offset = $offsets[$index] ?? 0;
+                $relation = $indexedRelations[$index][$offset] ?? null;
+
+                // Blank IDs match unsaved children in input order, once each.
+                if ($relation && in_array('', $key, true)) {
+                    $offsets[$index] = $offset + 1;
+                }
             }
 
             if ($relation) {

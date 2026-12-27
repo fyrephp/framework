@@ -227,6 +227,26 @@ final class ContainerTest extends TestCase
         $this->assertArraysAreIdentical([$first, $second], $resolved);
     }
 
+    public function testAfterResolvingExistingInstanceDependency(): void
+    {
+        $this->container
+            ->scoped(InnerService::class)
+            ->singleton(Service::class);
+
+        $first = $this->container->use(Service::class);
+
+        $this->container->afterResolving(Service::class, function(): void {
+            $this->container->use(InnerService::class);
+        });
+
+        $this->container->clearScoped();
+
+        $this->assertNotSame(
+            $first,
+            $this->container->use(Service::class)
+        );
+    }
+
     public function testAfterResolvingFailure(): void
     {
         $this->expectException(RuntimeException::class);
@@ -274,6 +294,25 @@ final class ContainerTest extends TestCase
         $this->container->instance(Service::class, $service);
 
         $this->assertArraysAreIdentical(['first', 'second'], $calls);
+    }
+
+    public function testAfterResolvingReplacementDependency(): void
+    {
+        $this->container
+            ->scoped(InnerService::class)
+            ->singleton(Service::class)
+            ->afterResolving(Service::class, function(): void {
+                $this->container->use(InnerService::class);
+            });
+
+        $replacement = $this->container->build(Service::class);
+        $this->container->replaceInstance(Service::class, $replacement);
+        $this->container->clearScoped();
+
+        $this->assertNotSame(
+            $replacement,
+            $this->container->use(Service::class)
+        );
     }
 
     public function testAfterResolvingScoped(): void

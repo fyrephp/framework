@@ -688,6 +688,34 @@ trait QueryTestTrait
         );
     }
 
+    #[DataProvider('batchSizeProvider')]
+    public function testDeleteManyCascadeWithoutEvents(int|null $batchSize): void
+    {
+        $Parents = $this->modelRegistry->use('CascadeParents');
+        $Children = $this->modelRegistry->use('CascadeChildren');
+        $Parents->hasMany('CascadeChildren', ['dependent' => false]);
+
+        $parents = $Parents->newEntities([['id' => 1], ['id' => 2]]);
+        $children = $Children->newEntities([
+            ['id' => 1, 'cascade_parent_id' => 1],
+            ['id' => 2, 'cascade_parent_id' => 2],
+        ]);
+
+        $Parents->saveManyOrFail($parents);
+        $Children->saveManyOrFail($children);
+
+        $Children->getEventManager()->on('ORM.beforeSave', function(): void {
+            $this->fail('Unlinking children must respect the events option.');
+        });
+
+        $Parents->deleteManyOrFail($parents, events: false, batchSize: $batchSize);
+
+        $this->assertSame(
+            [null, null],
+            $Children->find()->all()->extract('cascade_parent_id')->toList()
+        );
+    }
+
     public function testDeleteManyChangedCompositePrimaryKey(): void
     {
         $CompositeItems = $this->modelRegistry->use('CompositeItems');
