@@ -177,7 +177,7 @@ Notes:
 
 Use `$callback` to further constrain the query, or `$message` to bypass language lookup for failures.
 
-When [saving a batch](saving.md#batching-integrity-checks) of new entities, the database checks stored rows and compares the supplied values within the batch. The first occurrence of a new value passes. Later duplicates fail in input order. Composite rules compare the full combination of fields. Keep a unique constraint on the database to protect against concurrent writes.
+When [saving a batch](saving.md#batching-checks-and-writes) of new entities, the database checks stored rows and compares the supplied values within the batch. The first occurrence of a new value passes. Later duplicates fail in input order. Composite rules compare the full combination of fields. Keep a unique constraint on the database to protect against concurrent writes.
 
 The ORM saves a group in order if it includes updates, omits a checked field or uses a uniqueness query callback. This lets each check see earlier writes, including values supplied by database defaults.
 

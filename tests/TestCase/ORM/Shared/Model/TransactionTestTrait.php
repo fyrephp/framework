@@ -1165,6 +1165,118 @@ trait TransactionTestTrait
         );
     }
 
+    public function testSaveManyBatchCallbacks(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $items = $Items->newEntities([
+            ['id' => 1, 'name' => 'First'],
+            ['id' => 2, 'name' => 'Second'],
+        ]);
+
+        $events = [];
+
+        $Items->getEventManager()->on('ORM.beforeSave', static function(Event $event, Item $entity) use (&$events): void {
+            $events[] = 'before'.$entity->id;
+            $entity->name .= ' saved';
+        });
+
+        $Items->getEventManager()->on('ORM.afterSave', static function(Event $event, Item $entity) use (&$events): void {
+            $events[] = 'after'.$entity->id;
+            $entity->name .= ' changed';
+        });
+
+        $Items->getEventManager()->on('ORM.afterSaveCommit', static function(Event $event, Item $entity) use (&$events): void {
+            $events[] = 'commit'.$entity->id;
+        });
+
+        $this->assertTrue(
+            $Items->saveMany($items, batchSize: 2)
+        );
+
+        $this->assertSame(
+            ['before1', 'before2', 'after1', 'after2', 'commit1', 'commit2'],
+            $events
+        );
+
+        $this->assertSame(
+            ['First saved', 'Second saved'],
+            $Items->find(orderBy: ['id' => 'ASC'])
+                ->all()
+                ->extract('name')
+                ->toList()
+        );
+
+        $this->assertSame('First saved', $items[0]->getOriginal('name'));
+        $this->assertSame('Second saved changed', $items[1]->name);
+        $this->assertTrue($items[0]->isDirty('name'));
+        $this->assertTrue($items[1]->isDirty('name'));
+    }
+
+    public function testSaveManyBatchFailureRollsBack(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $items = $Items->newEntities([
+            ['id' => 1, 'name' => 'First'],
+            ['id' => 2, 'name' => 'Second'],
+            ['id' => 3, 'name' => 'Third'],
+            ['id' => 4, 'name' => 'failAfterSave'],
+        ]);
+
+        $this->assertFalse(
+            $Items->saveMany($items, batchSize: 2)
+        );
+
+        $this->assertSame(0, $Items->find()->count());
+
+        foreach ($items as $item) {
+            $this->assertTrue($item->isNew());
+            $this->assertTrue($item->isDirty());
+        }
+    }
+
+    public function testSaveManyBatchOuterRollback(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $items = $Items->newEntities([
+            ['id' => 41, 'name' => 'First'],
+            ['id' => 42, 'name' => 'Second'],
+            ['name' => 'Generated'],
+        ]);
+
+        $commits = 0;
+
+        $Items->getEventManager()->on('ORM.afterSaveCommit', static function() use (&$commits): void {
+            $commits++;
+        });
+
+        $this->db->begin();
+
+        try {
+            $Items->saveManyOrFail($items, batchSize: 3);
+
+            $this->assertSame(3, $Items->find()->count());
+            $this->assertNotNull($items[2]->id);
+            $this->assertSame(0, $commits);
+        } finally {
+            $this->db->rollback();
+        }
+
+        $this->assertSame(0, $commits);
+        $this->assertSame(0, $Items->find()->count());
+
+        $this->assertSame(41, $items[0]->id);
+        $this->assertSame(42, $items[1]->id);
+        $this->assertNull($items[2]->id);
+
+        foreach ($items as $item) {
+            $this->assertTrue($item->isNew());
+            $this->assertTrue($item->isDirty());
+        }
+    }
+
     public function testSaveManyChecksExistenceOnWriteConnection(): void
     {
         $Items = $this->modelRegistry->use('Items');

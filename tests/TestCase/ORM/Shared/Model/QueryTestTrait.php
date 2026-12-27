@@ -22,6 +22,7 @@ use Tests\Mock\Entities\User;
 use function array_map;
 use function range;
 use function str_contains;
+use function str_starts_with;
 
 trait QueryTestTrait
 {
@@ -1214,6 +1215,170 @@ trait QueryTestTrait
         $this->assertNull($posts[0]->id);
     }
 
+    public function testSaveManyBatchCompositeUpdates(): void
+    {
+        $CompositeItems = $this->modelRegistry->use('CompositeItems');
+
+        $items = $CompositeItems->newEntities([
+            ['tenant_id' => 1, 'id' => 42, 'name' => 'First'],
+            ['tenant_id' => 2, 'id' => 42, 'name' => 'Second'],
+        ]);
+
+        $CompositeItems->saveManyOrFail($items, batchSize: 2);
+
+        $items[0]->set('name', 'Updated');
+        $items[1]->set('name', null);
+
+        $updates = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$updates): void {
+            if (str_starts_with($sql, 'UPDATE')) {
+                $updates++;
+            }
+        });
+
+        $this->assertTrue(
+            $CompositeItems->saveMany($items, batchSize: 2)
+        );
+
+        $this->assertSame(1, $updates);
+
+        $this->assertSame(
+            ['Updated', null],
+            $CompositeItems->find(orderBy: ['tenant_id' => 'ASC'])
+                ->all()
+                ->extract('name')
+                ->toList()
+        );
+
+        $this->assertFalse($items[0]->isDirty());
+        $this->assertFalse($items[1]->isDirty());
+    }
+
+    public function testSaveManyBatchInsertColumns(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $notes = $Notes->newEntities([
+            ['id' => 1, 'name' => 'First'],
+            ['id' => 2, 'name' => 'Second'],
+            ['id' => 3, 'name' => 'Third', 'tenant_id' => 2],
+            ['id' => 4, 'name' => 'Fourth', 'tenant_id' => 3],
+        ]);
+
+        $inserts = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$inserts): void {
+            if (str_starts_with($sql, 'INSERT')) {
+                $inserts++;
+            }
+        });
+
+        $this->assertTrue(
+            $Notes->saveMany($notes, checkRules: false, batchSize: 4)
+        );
+
+        $this->assertSame(2, $inserts);
+
+        $this->assertSame(
+            [1, 1, 2, 3],
+            $Notes->find(orderBy: ['id' => 'ASC'])
+                ->all()
+                ->extract('tenant_id')
+                ->toList()
+        );
+
+        foreach ($notes as $note) {
+            $this->assertFalse($note->isNew());
+            $this->assertFalse($note->isDirty());
+            $this->assertSame('Notes', $note->getModelAlias());
+        }
+    }
+
+    public function testSaveManyBatchMixedWrites(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $Items->insertQuery()
+            ->values([
+                ['id' => 1, 'name' => 'Existing'],
+                ['id' => 2, 'name' => 'Other'],
+            ])
+            ->execute();
+
+        $items = $Items->newEntities([
+            ['id' => 1, 'name' => 'First'],
+            ['id' => 2, 'name' => 'Second'],
+            ['id' => 1, 'name' => 'Last'],
+            ['id' => 3, 'name' => 'New'],
+            ['id' => 4, 'name' => 'Another'],
+        ]);
+
+        $writes = [];
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$writes): void {
+            if (str_starts_with($sql, 'UPDATE')) {
+                $writes[] = 'update';
+            } else if (str_starts_with($sql, 'INSERT')) {
+                $writes[] = 'insert';
+            }
+        });
+
+        $this->assertTrue(
+            $Items->saveMany($items, batchSize: 5)
+        );
+
+        $this->assertSame(['update', 'update', 'insert'], $writes);
+
+        $this->assertSame(
+            ['Last', 'Second', 'New', 'Another'],
+            $Items->find(orderBy: ['id' => 'ASC'])
+                ->all()
+                ->extract('name')
+                ->toList()
+        );
+    }
+
+    public function testSaveManyBatchParameterLimits(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $items = range(1, 500)
+            |> array_map(static fn(int $id): array => [
+                'id' => $id,
+                'name' => 'Item '.$id,
+            ], ?)
+            |> $Items->newEntities(...);
+
+        $inserts = 0;
+        $updates = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$inserts, &$updates): void {
+            if (str_starts_with($sql, 'INSERT')) {
+                $inserts++;
+            } else if (str_starts_with($sql, 'UPDATE')) {
+                $updates++;
+            }
+        });
+
+        $Items->saveManyOrFail($items, events: false, batchSize: 500);
+
+        $this->assertSame(2, $inserts);
+
+        foreach ($items as $item) {
+            $item->name = 'Updated';
+        }
+
+        $Items->saveManyOrFail($items, events: false, batchSize: 500);
+
+        $this->assertSame(2, $updates);
+
+        $this->assertSame(
+            500,
+            $Items->find(conditions: ['name' => 'Updated'])->count()
+        );
+    }
+
     public function testSaveManyBatchSizeInvalid(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -1242,6 +1407,78 @@ trait QueryTestTrait
         $this->assertTrue(
             $Posts->saveMany($posts, batchSize: 1)
         );
+    }
+
+    public function testSaveManyBatchUpdateColumns(): void
+    {
+        $Posts = $this->modelRegistry->use('Posts');
+
+        $posts = $Posts->newEntities([
+            ['title' => 'First', 'user_id' => 1],
+            ['title' => 'Second', 'user_id' => 2],
+            ['title' => 'Third', 'user_id' => 3],
+        ]);
+
+        $Posts->saveManyOrFail($posts, batchSize: 3);
+
+        $posts[0]->set('user_id', 4);
+        $posts[1]->set('user_id', null);
+        $posts[2]->set('title', 'Updated');
+
+        $updates = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$updates): void {
+            if (str_starts_with($sql, 'UPDATE')) {
+                $updates++;
+            }
+        });
+
+        $this->assertTrue(
+            $Posts->saveMany($posts, batchSize: 3)
+        );
+
+        $this->assertSame(2, $updates);
+
+        $stored = $Posts->find(orderBy: ['id' => 'ASC'])->all();
+
+        $this->assertSame(
+            [4, null, 3],
+            $stored->extract('user_id')->toList()
+        );
+
+        $this->assertSame(
+            ['First', 'Second', 'Updated'],
+            $stored->extract('title')->toList()
+        );
+    }
+
+    public function testSaveManyBatchUpdateMissingAndUnchanged(): void
+    {
+        $Items = $this->modelRegistry->use('Items');
+
+        $items = $Items->newEntities([
+            ['name' => 'First'],
+            ['name' => 'Second'],
+        ]);
+
+        $Items->saveManyOrFail($items);
+
+        $Items->deleteAll(['id' => $items[1]->id]);
+
+        $items[0]->setDirty('name');
+        $items[1]->set('name', 'Missing');
+
+        $this->assertTrue(
+            $Items->saveMany($items, batchSize: 2)
+        );
+
+        $this->assertSame(
+            ['First'],
+            $Items->find()->all()->extract('name')->toList()
+        );
+
+        $this->assertFalse($items[0]->isDirty());
+        $this->assertFalse($items[1]->isDirty());
     }
 
     public function testSaveManyChecksCompositeKeysInBatches(): void

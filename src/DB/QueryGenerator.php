@@ -1247,7 +1247,9 @@ abstract class QueryGenerator
             $quotedColumn = $this->connection->quoteIdentifierPart($column);
             $sql = $quotedColumn.' = CASE';
 
-            $useElse = false;
+            // PostgreSQL needs a typed CASE branch when every result is a placeholder.
+            $useElse = $binder !== null;
+
             foreach ($data as $j => $values) {
                 if (!array_key_exists($column, $values)) {
                     $useElse = true;

@@ -13,6 +13,7 @@ Build or patch an entity to parse and validate input, then call `save()` to writ
 - [Saving entities](#saving-entities)
   - [Saving one entity](#saving-one-entity)
   - [Saving many entities](#saving-many-entities)
+    - [Batching checks and writes](#batching-checks-and-writes)
   - [Throwing on failure](#throwing-on-failure)
   - [Saving related entities](#saving-related-entities)
   - [Primary key population](#primary-key-population)
@@ -137,7 +138,7 @@ Important behaviors:
 - Entities that are neither new nor dirty are filtered out before saving.
 - If the filtered list is empty, `saveMany()` returns `true`.
 - If any remaining entity or nested entity has errors, `saveMany()` returns `false`.
-- With `checkExists` enabled, the ORM looks up distinct, complete primary keys for new entities in batches on the write connection. It still saves each entity in input order, including repeated keys.
+- With `checkExists` enabled, the ORM looks up distinct, complete primary keys for new entities in batches on the write connection. By default, each entity is saved in input order, including repeated keys.
 - Any failure rolls back all changes.
 
 ```php
@@ -149,9 +150,9 @@ $users = $Users->newEntities([
 $Users->saveMany($users);
 ```
 
-#### Batching integrity checks
+#### Batching checks and writes
 
-For independent entities, pass `batchSize` to `saveMany()` or `saveManyOrFail()` to group [reference and uniqueness checks](rulesets.md#built-in-rules).
+For independent entities, pass `batchSize` to `saveMany()` or `saveManyOrFail()` to group [reference and uniqueness checks](rulesets.md#built-in-rules), inserts and updates.
 
 ```php
 use Fyre\ORM\RuleSet;
@@ -164,11 +165,22 @@ $posts = $Posts->newEntities($data);
 $Posts->saveManyOrFail($posts, batchSize: 250);
 ```
 
-For 1,000 new posts with author IDs and slugs, this takes four author lookups and four uniqueness queries. Each post still gets its own insert. All batches share one transaction, so a failure in a later batch rolls back earlier writes.
+For 1,000 new posts with supplied IDs, author IDs and slugs, this example uses four author lookups, four uniqueness checks and four inserts, plus the primary key lookups when `checkExists` is enabled.
 
-Within each group, `ORM.beforeRules` runs for the group, then each rule runs across the group in registration order. Successful checks are followed by `ORM.afterRules`. The ORM then saves each entity in input order, including its save events and related entities. The batch size applies only to the current collection. The ORM may use smaller groups to stay within query limits.
+- **Inserts** can share a statement when every primary key value is supplied, including application-generated UUIDs. The ORM inserts rows that need generated IDs individually so each ID goes to the correct entity.
+- **Updates** can share a statement when they change the same columns on distinct primary keys. Composite keys are supported. A uniqueness rule that requires ordered validation also keeps the writes individual.
+- **Grouping** applies to consecutive rows. A different set of columns, a repeated key or a switch between inserting and updating starts a new statement. Omitted columns keep their database defaults. The ORM can split statements further to stay within parameter limits.
 
-Keep the default order if a rule or listener needs to see a previous entity's write, or if a save callback changes a key after validation. Omitting `batchSize`, passing `null` or passing `1` preserves that order. Values below `1` throw `InvalidArgumentException`.
+Each batch runs in phases. Within a phase, callbacks run in input order.
+
+1. Run `ORM.beforeRules`, check each rule across the group in registration order, then run `ORM.afterRules` for successful entities.
+2. Run `ORM.beforeSave`, save required parents and collect dirty fields.
+3. Write the rows and assign generated keys.
+4. Save each entity's children and run `ORM.afterSave`. These listeners can see all writes in the group.
+
+All batches share one transaction. A failure rolls back earlier writes. Cleanup and `ORM.afterSaveCommit` wait for the outer transaction to commit. Related collections keep their own save order.
+
+Keep the default order if a rule, listener or trigger depends on another entity in the collection, or if a save callback changes a key after validation. Omitting `batchSize`, passing `null` or passing `1` preserves that order. Values below `1` throw `InvalidArgumentException`.
 
 ### Throwing on failure
 

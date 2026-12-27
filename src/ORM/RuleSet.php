@@ -14,7 +14,9 @@ use Fyre\ORM\Rules\ExistsIn;
 use Fyre\ORM\Rules\IsUnique;
 
 use function array_intersect;
+use function count;
 use function implode;
+use function max;
 use function min;
 
 /**
@@ -147,16 +149,15 @@ class RuleSet
      */
     public function batchSize(array $entities): int
     {
-        $limit = null;
+        $limit = count($entities) |> max(1, ?);
 
         foreach ($this->rules as $rule) {
             if ($rule instanceof BatchRuleInterface) {
-                $size = $rule->batchSize($entities);
-                $limit = $limit === null ? $size : min($limit, $size);
+                $limit = $rule->batchSize($entities) |> min($limit, ?);
             }
         }
 
-        return $limit ?? 1;
+        return $limit;
     }
 
     /**
