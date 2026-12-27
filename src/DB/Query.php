@@ -16,6 +16,7 @@ use Stringable;
 
 use function array_is_list;
 use function array_merge;
+use function array_push;
 use function count;
 use function is_string;
 
@@ -231,5 +232,23 @@ abstract class Query implements Stringable
     protected function dirty(): void
     {
         $this->dirty = true;
+    }
+
+    /**
+     * Appends or replaces rows for a batch write.
+     *
+     * @param array<string, mixed>[] $rows The existing rows.
+     * @param array<string, mixed>[] $values The new rows.
+     * @param bool $overwrite Whether to replace the existing rows.
+     */
+    protected static function mergeRows(array &$rows, array $values, bool $overwrite): void
+    {
+        if ($overwrite) {
+            $rows = $values;
+        } else if ($rows !== [] && array_is_list($rows) && array_is_list($values)) {
+            array_push($rows, ...$values);
+        } else {
+            $rows = array_merge($rows, $values);
+        }
     }
 }

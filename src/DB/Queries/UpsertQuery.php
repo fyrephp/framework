@@ -11,9 +11,7 @@ use Fyre\DB\Query;
 use Fyre\DB\ValueBinder;
 use Override;
 
-use function array_is_list;
 use function array_merge;
-use function array_push;
 use function array_unique;
 
 /**
@@ -108,20 +106,15 @@ class UpsertQuery extends Query
      */
     public function values(array $values, array|string $excludeUpdateKeys = [], bool $overwrite = false): static
     {
+        static::mergeRows($this->values, $values, $overwrite);
+
         $excludeUpdateKeys = (array) $excludeUpdateKeys;
 
-        if ($overwrite) {
-            $this->values = $values;
-            $this->excludeUpdateKeys = $excludeUpdateKeys;
-        } else {
-            if ($this->values !== [] && array_is_list($this->values) && array_is_list($values)) {
-                array_push($this->values, ...$values);
-            } else {
-                $this->values = array_merge($this->values, $values);
-            }
-
-            $this->excludeUpdateKeys = array_merge($this->excludeUpdateKeys, $excludeUpdateKeys) |> array_unique(...);
+        if (!$overwrite) {
+            $excludeUpdateKeys = array_merge($this->excludeUpdateKeys, $excludeUpdateKeys) |> array_unique(...);
         }
+
+        $this->excludeUpdateKeys = $excludeUpdateKeys;
 
         $this->dirty();
 
