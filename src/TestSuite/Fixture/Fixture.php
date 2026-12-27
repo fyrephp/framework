@@ -160,7 +160,7 @@ abstract class Fixture
                     $associated,
                     guard: false,
                     validate: false,
-                    morphType: Factory::resolveMorphType(...)
+                    inferMorphTypes: true
                 );
 
             if (!$model->save($entity, checkExists: false, checkRules: false)) {

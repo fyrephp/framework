@@ -21,6 +21,7 @@ use Traversable;
 
 use function array_all;
 use function array_any;
+use function array_chunk;
 use function array_column;
 use function array_combine;
 use function array_keys;
@@ -131,7 +132,7 @@ class MorphTo extends Relationship
     }
 
     /**
-     * Checks the supplied keys and verifies existing rows in one query.
+     * Checks the supplied keys and verifies existing rows in batches.
      *
      * @internal
      *
@@ -175,24 +176,27 @@ class MorphTo extends Relationship
 
         $columns = array_unique([...$keys, ...$fields]) |> array_values(...);
         $aliases = array_map($this->source->aliasField(...), $keys);
-        $conditions = array_column($pending, 'key') |> QueryGenerator::normalizeConditions($aliases, ?);
+        $pendingKeys = array_column($pending, 'key');
+        $batches = Model::keyBatchSize($keys) |> array_chunk($pendingKeys, ?);
 
-        $rows = $this->source->find(
-            fields: $columns,
-            conditions: $conditions,
-            connectionType: Model::WRITE,
-            events: false
-        )->all();
+        foreach ($batches as $batch) {
+            $rows = $this->source->find(
+                fields: $columns,
+                conditions: QueryGenerator::normalizeConditions($aliases, $batch),
+                connectionType: Model::WRITE,
+                events: false
+            )->all();
 
-        foreach ($rows as $row) {
-            $index = $row->extract($keys) |> Model::indexKey(...);
+            foreach ($rows as $row) {
+                $index = $row->extract($keys) |> Model::indexKey(...);
 
-            if (!isset($pending[$index])) {
-                throw new OrmException('Unable to match the stored row to a morph reference.');
-            }
+                if (!isset($pending[$index])) {
+                    throw new OrmException('Unable to match the stored row to a morph reference.');
+                }
 
-            foreach ($pending[$index]['references'] as $values) {
-                $this->checkReference($row, $values);
+                foreach ($pending[$index]['references'] as $values) {
+                    $this->checkReference($row, $values);
+                }
             }
         }
     }
@@ -597,6 +601,35 @@ class MorphTo extends Relationship
     }
 
     /**
+     * Resolves the configured parent type for a row of nested data.
+     *
+     * @internal
+     *
+     * @param array<string, mixed> $data The source row.
+     * @param Closure|string|null $type The configured type or its resolver.
+     * @param bool $infer Whether to use a type already resolved by a factory or fixture.
+     * @return string The selected type.
+     *
+     * @throws OrmException If the row has no selected type.
+     */
+    public function resolveType(array $data, Closure|string|null $type, bool $infer = false): string
+    {
+        if ($infer && isset($data[$this->typeField])) {
+            return $data[$this->typeField];
+        }
+
+        if ($type instanceof Closure) {
+            $type = $type($data);
+        }
+
+        if ($type === null) {
+            throw new OrmException('Nested morph data requires an explicit associated type.');
+        }
+
+        return $type;
+    }
+
+    /**
      * {@inheritDoc}
      */
     #[Override]
@@ -708,6 +741,7 @@ class MorphTo extends Relationship
         bool $cascade = true,
         bool $events = true,
         array|Closure|ConditionExpression|string|null $conditions = null,
+        Closure|null $onFailure = null,
         mixed ...$options
     ): bool {
         return true;

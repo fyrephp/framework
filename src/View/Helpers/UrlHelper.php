@@ -5,11 +5,15 @@ namespace Fyre\View\Helpers;
 
 use DateTimeInterface;
 use Fyre\Http\Uri;
+use Fyre\Router\Route;
 use Fyre\Router\Router;
 use Fyre\Utility\HtmlHelper;
 use Fyre\View\Helper;
 use Fyre\View\View;
 use Psr\Http\Message\ServerRequestInterface;
+
+use function ltrim;
+use function parse_str;
 
 /**
  * Generates URLs for views.
@@ -36,6 +40,42 @@ class UrlHelper extends Helper
         parent::__construct($view, $options);
 
         $this->request = $this->view->getRequest();
+    }
+
+    /**
+     * Replaces the current URL's query, preserving the expiry of signed routes.
+     *
+     * @param array<string, mixed> $query The query parameters.
+     * @return string The URL.
+     */
+    public function current(array $query): string
+    {
+        $uri = $this->request->getUri();
+        $route = $this->request->getAttribute('route');
+
+        if (!($route instanceof Route) || !$route->isSigned()) {
+            $path = $uri->getPath() |> ltrim(?, '/');
+
+            return new Uri()
+                ->withPath('/'.$path)
+                ->withQueryParams($query)
+                ->getUri();
+        }
+
+        parse_str($uri->getQuery(), $params);
+        $expires = isset($params['expires']) ? (int) $params['expires'] : null;
+
+        unset($query['signature'], $query['expires']);
+
+        $arguments = $this->request->getAttribute('routeArguments', []);
+        $arguments['?'] = $query;
+
+        return $this->to(
+            (string) $route->getAlias(),
+            $arguments,
+            full: $uri->getHost() !== '',
+            expires: $expires
+        );
     }
 
     /**

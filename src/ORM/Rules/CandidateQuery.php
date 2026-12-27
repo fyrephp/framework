@@ -21,9 +21,7 @@ use function array_keys;
 use function array_map;
 use function array_values;
 use function count;
-use function floor;
 use function in_array;
-use function max;
 use function min;
 
 /**
@@ -49,10 +47,7 @@ class CandidateQuery
      */
     public static function maxRows(array $fields): int
     {
-        $width = count($fields) |> max(1, ?);
-        $rows = (int) floor(Model::KEY_PARAMETER_LIMIT / $width) |> max(1, ?);
-
-        return min($rows, self::UNION_TERM_LIMIT - 1);
+        return Model::keyBatchSize($fields) |> min(?, self::UNION_TERM_LIMIT - 1);
     }
 
     /**

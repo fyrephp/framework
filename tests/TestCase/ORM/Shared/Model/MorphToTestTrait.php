@@ -3,9 +3,12 @@ declare(strict_types=1);
 
 namespace Tests\TestCase\ORM\Shared\Model;
 
+use Fyre\Event\Event;
 use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Queries\SelectQuery;
 use InvalidArgumentException;
+
+use function str_contains;
 
 trait MorphToTestTrait
 {
@@ -386,6 +389,35 @@ trait MorphToTestTrait
         $this->assertSame(
             [],
             $post->get('comments')
+        );
+    }
+
+    public function testMorphToOwnershipBatchesKeys(): void
+    {
+        $Notes = $this->modelRegistry->use('Notes');
+
+        $references = [];
+
+        for ($id = 1; $id <= 501; $id++) {
+            $references[] = [
+                'entity' => $Notes->newEntity(['id' => $id]),
+                'values' => ['subject_type' => 'item', 'subject_id' => 1],
+            ];
+        }
+
+        $queries = 0;
+
+        $this->db->getEventManager()->on('Db.query', static function(Event $event, string $sql) use (&$queries): void {
+            if (str_contains($sql, 'Notes__subject_type')) {
+                $queries++;
+            }
+        });
+
+        $Notes->Subject->checkOwnership($references);
+
+        $this->assertSame(
+            2,
+            $queries
         );
     }
 

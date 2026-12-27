@@ -396,6 +396,50 @@ trait FactoryTestTrait
         );
     }
 
+    public function testMorphFactoryCallback(): void
+    {
+        $notes = new class ($this->modelRegistry) extends NotesFactory
+        {
+            #[Override]
+            protected string $classAlias = 'Notes';
+
+            #[Override]
+            public function associated(): array
+            {
+                return [
+                    'Subject' => ['type' => static fn(array $data): string => $data['name']],
+                ];
+            }
+        };
+
+        $posts = $this->container->build(PostsFactory::class);
+
+        $fromArray = $notes->make([
+            'name' => 'post',
+            'subject' => $posts->data(),
+        ]);
+
+        $fromFactory = $notes->make([
+            'name' => 'post',
+            'subject' => $posts,
+        ]);
+
+        $this->assertInstanceOf(
+            Post::class,
+            $fromArray->get('subject')
+        );
+
+        $this->assertInstanceOf(
+            Post::class,
+            $fromFactory->get('subject')
+        );
+
+        $this->assertSame(
+            'post',
+            $fromFactory->get('subject_type')
+        );
+    }
+
     public function testMorphFactoryConflictingType(): void
     {
         $this->expectException(OrmException::class);

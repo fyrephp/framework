@@ -669,9 +669,11 @@ class ManyToMany extends Relationship
         bool $cascade = true,
         bool $events = true,
         array|Closure|ConditionExpression|string|null $conditions = null,
+        Closure|null $onFailure = null,
         mixed ...$options
     ): bool {
-        return $this->getSourceRelationship()->unlinkAll($entities, $cascade, $events, $conditions, ...$options);
+        return $this->getSourceRelationship()
+            ->unlinkAll($entities, $cascade, $events, $conditions, $onFailure, ...$options);
     }
 
     /**

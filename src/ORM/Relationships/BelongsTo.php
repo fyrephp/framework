@@ -111,6 +111,7 @@ class BelongsTo extends Relationship
         bool $cascade = true,
         bool $events = true,
         array|Closure|ConditionExpression|string|null $conditions = null,
+        Closure|null $onFailure = null,
         mixed ...$options
     ): bool {
         return true;

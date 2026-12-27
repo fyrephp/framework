@@ -81,7 +81,9 @@ class BlogPlugin extends Plugin
 }
 ```
 
-Omit any callbacks the package does not need. If `boot()` throws, the registry removes the plugin and propagates the exception. Bindings and callbacks already registered by `boot()` remain in place.
+Omit any callbacks the package does not need.
+
+If `boot()` throws, the registry removes the plugin and propagates the exception. Bindings and callbacks already registered by `boot()` remain in place, so the registry rejects further registrations. Create a new application instance before retrying.
 
 The shared `PluginRegistry` exposes `has('Blog')`, `use('Blog')` and `all()` for checking registration, retrieving the plugin instance and listing plugins in registration order.
 

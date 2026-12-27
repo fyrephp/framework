@@ -53,6 +53,7 @@ Options apply only when the helper is first loaded. Later calls with different o
 
 | Method | Purpose |
 | --- | --- |
+| `current($query)` | replace the current URL's query parameters, re-signing signed routes with their original expiry |
 | `to($name, $arguments = [], $scheme = null, $host = null, $port = null, $full = null, $expires = null)` | generate a URL from a route alias, automatically signing it for [signed routes](../routing/url-generation.md#signed-urls) |
 | `path($path, $full = false)` | normalize a path, optionally resolving it against the router's base URI |
 | `link($content, $attributes = [], $escape = true)` | render an anchor with supplied attributes |

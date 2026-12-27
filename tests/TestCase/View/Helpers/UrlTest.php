@@ -5,6 +5,7 @@ namespace Tests\TestCase\View\Helpers;
 
 use Fyre\Core\Config;
 use Fyre\Core\Container;
+use Fyre\Http\Factories\ServerRequestFactory;
 use Fyre\Http\ServerRequest;
 use Fyre\Router\Router;
 use Fyre\View\CellRegistry;
@@ -19,9 +20,30 @@ use function time;
 
 final class UrlTest extends TestCase
 {
+    protected Container $container;
+
     protected Router $router;
 
     protected View $view;
+
+    public function testCurrentSigned(): void
+    {
+        $this->router->get('home/{id}', HomeController::class, as: 'home', signed: 900);
+
+        $expires = time() + 60;
+        $url = $this->router->url('home', ['id' => 1, '?' => ['page' => 2]], full: true, expires: $expires);
+
+        $request = $this->container->use(ServerRequestFactory::class)
+            ->createServerRequest('GET', $url)
+            |> $this->router->parseRequest(...);
+
+        $view = $this->container->build(View::class, ['request' => $request]);
+
+        $this->assertSame(
+            $this->router->url('home', ['id' => 1, '?' => ['sort' => 'title']], full: true, expires: $expires),
+            $view->Url->current(['sort' => 'title'])
+        );
+    }
 
     public function testLink(): void
     {
@@ -133,21 +155,21 @@ final class UrlTest extends TestCase
     #[Override]
     protected function setUp(): void
     {
-        $container = new Container();
-        $container->singleton(Config::class);
-        $container->singleton(TemplateLocator::class);
-        $container->singleton(HelperRegistry::class);
-        $container->singleton(CellRegistry::class);
-        $container->singleton(Router::class);
+        $this->container = new Container();
+        $this->container->singleton(Config::class);
+        $this->container->singleton(TemplateLocator::class);
+        $this->container->singleton(HelperRegistry::class);
+        $this->container->singleton(CellRegistry::class);
+        $this->container->singleton(Router::class);
 
-        $container->use(Config::class)
+        $this->container->use(Config::class)
             ->set('App.baseUri', 'https://test.com/')
             ->set('Router.signingKey', 'test-key');
 
-        $this->router = $container->use(Router::class);
+        $this->router = $this->container->use(Router::class);
 
-        $request = $container->build(ServerRequest::class);
+        $request = $this->container->build(ServerRequest::class);
 
-        $this->view = $container->build(View::class, ['request' => $request]);
+        $this->view = $this->container->build(View::class, ['request' => $request]);
     }
 }

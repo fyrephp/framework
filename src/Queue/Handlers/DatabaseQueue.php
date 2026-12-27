@@ -608,19 +608,20 @@ class DatabaseQueue extends Queue
         }
 
         $settled = $this->db->transactional(function() use ($message, $receipt, $action, $exception): bool {
-            $owned = match ($action) {
-                'failed' => $this->retainFailure($message, $receipt, $exception),
-                default => $this->deleteReservation($receipt),
+            [$owned, $counter] = match ($action) {
+                'complete' => [$this->deleteReservation($receipt), 'completed'],
+                'discard' => [$this->deleteReservation($receipt), null],
+                'failed' => [$this->retainFailure($message, $receipt, $exception), 'failed'],
+                'retry' => [$this->deleteReservation($receipt), 'failed'],
             };
 
-            if (!$owned || $action === 'discard') {
+            if (!$owned || $counter === null) {
                 return $owned;
             }
 
-            $queueId = $message->getQueue() |> static::queueId(...);
-            $counter = $action === 'complete' ? 'completed' : 'failed';
-
-            $this->increment($queueId, $counter);
+            $message->getQueue()
+                |> static::queueId(...)
+                |> $this->increment(?, $counter);
 
             if ($action === 'retry') {
                 // Insert at the back of the queue, even when delivery times are equal.

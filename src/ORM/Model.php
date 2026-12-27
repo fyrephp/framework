@@ -180,6 +180,21 @@ class Model implements EventListenerInterface
     }
 
     /**
+     * Returns the number of keys that fit in a single statement.
+     *
+     * @internal
+     *
+     * @param string[] $fields The key columns.
+     * @return positive-int The maximum number of keys.
+     */
+    public static function keyBatchSize(array $fields): int
+    {
+        $width = count($fields) |> max(1, ?);
+
+        return (int) floor(static::KEY_PARAMETER_LIMIT / $width) |> max(1, ?);
+    }
+
+    /**
      * Merges contain data recursively.
      *
      * @param array<string, array<string, mixed>> $contain The original contain.
@@ -1995,7 +2010,7 @@ class Model implements EventListenerInterface
             return;
         }
 
-        $batches = $this->keyBatchSize() |> array_chunk($values, ?);
+        $batches = static::keyBatchSize($primaryKeys) |> array_chunk($values, ?);
 
         $fields = array_map($this->aliasField(...), $primaryKeys);
         $matched = [];
@@ -2087,56 +2102,28 @@ class Model implements EventListenerInterface
     protected function deleteChildren(array $entities, array $keys, array $options): Entity|null
     {
         $primaryKeys = $this->getPrimaryKey();
-        $parents = [];
+        $batch = count($keys) > 1 && $this->hasIntegerKeys($keys);
 
-        if (count($keys) > 1 && $this->hasIntegerKeys($keys)) {
-            foreach ($keys as $i => $key) {
-                $index = static::indexKey($key);
-                $parents[$index] ??= $i;
-            }
-        }
-
-        $findOptions = $options;
-        unset($findOptions['cascade'], $findOptions['events']);
-
-        foreach ($this->relationships as $name => $relationship) {
+        foreach ($this->relationships as $relationship) {
             if (!$relationship->isOwningSide()) {
                 continue;
             }
 
-            if ($parents === [] || (array) $relationship->getBindingKey() !== $primaryKeys) {
-                foreach ($entities as $entity) {
-                    if (!$relationship->unlinkAll([$entity], ...$options)) {
-                        return $entity;
-                    }
+            if ($batch && (array) $relationship->getBindingKey() === $primaryKeys) {
+                $failed = 0;
+                $onFailure = static function(int $index) use (&$failed): void {
+                    $failed = $index;
+                };
+
+                if (!$relationship->unlinkAll($entities, ...$options, onFailure: $onFailure)) {
+                    return $entities[$failed];
                 }
 
                 continue;
             }
 
-            if ($relationship instanceof ManyToMany) {
-                $relationship = $relationship->getSourceRelationship();
-            }
-
-            $foreignKeys = (array) $relationship->getForeignKey();
-            $relations = $relationship->findRelated($entities, ...$findOptions);
-            $children = [];
-
-            foreach ($relations as $relation) {
-                $index = $relation->extract($foreignKeys) |> static::indexKey(...);
-
-                if (!isset($parents[$index])) {
-                    throw new OrmException(sprintf(
-                        'Failed to match a related entity for relationship `%s`.',
-                        $name
-                    ));
-                }
-
-                $children[$parents[$index]][] = $relation;
-            }
-
-            foreach ($entities as $i => $entity) {
-                if (isset($children[$i]) && !$relationship->unlinkRelated($children[$i], ...$options)) {
+            foreach ($entities as $entity) {
+                if (!$relationship->unlinkAll([$entity], ...$options)) {
                     return $entity;
                 }
             }
@@ -2415,13 +2402,11 @@ class Model implements EventListenerInterface
             );
 
             if ($relationship instanceof MorphTo) {
-                $type = $relationOptions['type'] ?? null;
-
-                if ($type instanceof Closure) {
-                    $relationOptions['type'] = $type($data);
-                } else if ($type === null && isset($options['morphType'])) {
-                    $relationOptions['type'] = $options['morphType']($relationship, $data);
-                }
+                $relationOptions['type'] = $relationship->resolveType(
+                    $data,
+                    $relationOptions['type'] ?? null,
+                    $options['inferMorphTypes'] ?? false
+                );
             }
 
             if (!$relationship->hasMultiple()) {
@@ -2515,18 +2500,6 @@ class Model implements EventListenerInterface
     }
 
     /**
-     * Returns the number of primary keys that fit in a single statement.
-     *
-     * @return positive-int The maximum number of keys.
-     */
-    protected function keyBatchSize(): int
-    {
-        $parametersPerKey = $this->getPrimaryKey() |> count(...) |> max(1, ?);
-
-        return (int) floor(static::KEY_PARAMETER_LIMIT / $parametersPerKey) |> max(1, ?);
-    }
-
-    /**
      * Deletes one entity or a batch of independent entities.
      *
      * @param non-empty-array<int, TEntity> $entities The entities.
@@ -2615,7 +2588,9 @@ class Model implements EventListenerInterface
         $batchSize ??= 1;
 
         if ($batchSize > 1) {
-            $batchSize = $this->keyBatchSize() |> min($batchSize, ?);
+            $batchSize = $this->getPrimaryKey()
+                |> static::keyBatchSize(...)
+                |> min($batchSize, ?);
         }
 
         $connection = $this->getConnection();
@@ -3299,10 +3274,6 @@ class Model implements EventListenerInterface
         $relation = $entity->get($field);
 
         if ($relationship instanceof MorphTo) {
-            if (!isset($options['type'])) {
-                throw new OrmException('Nested morph data requires an explicit associated type.');
-            }
-
             $target = $relationship->getTargetFor($options['type']);
             unset($options['type']);
 

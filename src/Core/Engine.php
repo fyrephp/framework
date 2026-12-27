@@ -71,6 +71,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Message\UploadedFileFactoryInterface;
 use Psr\Http\Message\UriFactoryInterface;
+use RuntimeException;
 
 use function defined;
 use function file_exists;
@@ -308,6 +309,7 @@ class Engine extends Container
      * @return static The Engine instance.
      *
      * @throws InvalidArgumentException If the plugin class is invalid or its name is already in use.
+     * @throws RuntimeException If a previous plugin failed to boot.
      */
     public function addPlugin(string $className): static
     {

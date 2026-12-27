@@ -69,22 +69,6 @@ abstract class Factory
     }
 
     /**
-     * Resolves the type of a nested parent from an expanded factory row.
-     *
-     * @internal
-     *
-     * @param MorphTo $relationship The parent relationship.
-     * @param array<string, mixed> $data The expanded row.
-     * @return string|null The stored type.
-     */
-    public static function resolveMorphType(MorphTo $relationship, array $data): string|null
-    {
-        $field = $relationship->getTypeField();
-
-        return $data[$field] ?? null;
-    }
-
-    /**
      * Constructs a Factory.
      *
      * @param ModelRegistry $modelRegistry The ModelRegistry.
@@ -188,7 +172,7 @@ abstract class Factory
         $associated = $this->associated();
 
         return $this->buildData($overrides, $model, $associated)
-            |> $model->newEntity(?, $associated, morphType: static::resolveMorphType(...));
+            |> $model->newEntity(?, $associated, inferMorphTypes: true);
     }
 
     /**
@@ -333,7 +317,7 @@ abstract class Factory
     }
 
     /**
-     * Resolves only fields containing factories, leaving plain input for the model.
+     * Expands nested factories and resolves configured morph types before hydration.
      *
      * @template TKey of array-key
      *
@@ -347,7 +331,10 @@ abstract class Factory
         Factory|Model|null $source,
         array|string|null $associated
     ): array {
-        $fields = array_filter($data, static::containsFactory(...));
+        $fields = array_filter(
+            $data,
+            static fn(mixed $value): bool => is_array($value) || $value instanceof Factory
+        );
 
         if ($fields === []) {
             return $data;
@@ -371,6 +358,13 @@ abstract class Factory
 
         foreach ($fields as $key => $value) {
             $relationship = $properties[$key] ?? null;
+            $alias = $relationship?->getName();
+            $options = $alias === null ? [] : ($associated[$alias] ?? []);
+            $nested = $options['associated'] ?? [];
+
+            if (!isset($options['type']) && $nested === [] && !static::containsFactory($value)) {
+                continue;
+            }
 
             if (!$relationship) {
                 $data[$key] = $value instanceof Factory ?
@@ -380,15 +374,11 @@ abstract class Factory
                 continue;
             }
 
-            $alias = $relationship->getName();
-
             if ($associated !== null && !isset($associated[$alias])) {
                 unset($data[$key]);
 
                 continue;
             }
-
-            $nested = $associated[$alias]['associated'] ?? [];
 
             if (!($relationship instanceof MorphTo)) {
                 $data[$key] = static::resolveAssociation($value, $relationship, $nested);
@@ -397,13 +387,14 @@ abstract class Factory
             }
 
             $field = $relationship->getTypeField();
-            $type = $associated[$alias]['type'] ?? $data[$field] ?? null;
+            $type = $options['type'] ?? $data[$field] ?? null;
 
             if ($value instanceof Factory) {
                 $type ??= $value->getModel() |> $relationship->getTypeFor(...);
             }
 
-            $target = $relationship->getTargetFor($type ?? '');
+            $type = $relationship->resolveType($data, $type);
+            $target = $relationship->getTargetFor($type);
 
             if (
                 ($value instanceof Factory && $value->getClassAlias() !== $target->getClassAlias()) ||

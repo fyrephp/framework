@@ -7,6 +7,7 @@ use Closure;
 use Fyre\Core\Traits\DebugTrait;
 use Fyre\DB\Expressions\ConditionExpression;
 use Fyre\DB\QueryGenerator;
+use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Queries\SelectQuery;
 use Fyre\Utility\Collection;
 use Fyre\Utility\Inflector;
@@ -28,6 +29,7 @@ use function in_array;
 use function is_array;
 use function is_numeric;
 use function is_string;
+use function iterator_to_array;
 use function sprintf;
 
 /**
@@ -764,6 +766,7 @@ abstract class Relationship
      * @param bool $cascade Whether to delete related children.
      * @param bool $events Whether to trigger events.
      * @param array<mixed>|Closure|ConditionExpression|string|null $conditions The WHERE conditions.
+     * @param Closure|null $onFailure Receives the index of the parent that failed during a batched cascade.
      * @param mixed ...$options The delete options.
      * @return bool Whether the unlink was successful.
      */
@@ -772,50 +775,54 @@ abstract class Relationship
         bool $cascade = true,
         bool $events = true,
         array|Closure|ConditionExpression|string|null $conditions = null,
+        Closure|null $onFailure = null,
         mixed ...$options
     ): bool {
+        if ($onFailure && !is_array($entities)) {
+            $entities = iterator_to_array($entities, false);
+        }
+
         $relations = $this->findRelated($entities, ...$options, conditions: $conditions);
 
         if ($relations->isEmpty()) {
             return true;
         }
 
-        return $this->unlinkRelated($relations, $cascade, $events, ...$options);
-    }
+        if (!$onFailure) {
+            return $this->unlinkRelated($relations, $cascade, $events, ...$options);
+        }
 
-    /**
-     * Unlinks previously loaded children within the parent's transaction.
-     *
-     * @internal
-     *
-     * @param iterable<template-type<TTarget, Model, 'TEntity'>> $relations The related entities.
-     * @param bool $cascade Whether to delete related children.
-     * @param bool $events Whether to trigger events.
-     * @param mixed ...$options The delete options.
-     * @return bool Whether the unlink was successful.
-     */
-    public function unlinkRelated(
-        array|Traversable $relations,
-        bool $cascade = true,
-        bool $events = true,
-        mixed ...$options
-    ): bool {
-        $target = $this->getTarget();
-        $nullableKeys = $this->getNullableFields();
+        [$bindingKeys, $foreignKeys] = $this->getKeyColumns();
+        $parents = [];
+        $children = [];
 
-        $options['batchSize'] ??= $this->batchSize;
-
-        if ($this->isDependent() || $nullableKeys === []) {
-            return $target->deleteMany($relations, $cascade, $events, ...$options);
+        foreach ($entities as $i => $entity) {
+            $index = $entity->extract($bindingKeys) |> Model::indexKey(...);
+            $parents[$index] ??= $i;
         }
 
         foreach ($relations as $relation) {
-            foreach ($nullableKeys as $key) {
-                $target->setTemporaryField($relation, $key, null);
+            $index = $relation->extract($foreignKeys) |> Model::indexKey(...);
+
+            if (!isset($parents[$index])) {
+                throw new OrmException(sprintf(
+                    'Failed to match a related entity for relationship `%s`.',
+                    $this->name
+                ));
+            }
+
+            $children[$parents[$index]][] = $relation;
+        }
+
+        foreach ($entities as $i => $entity) {
+            if (isset($children[$i]) && !$this->unlinkRelated($children[$i], $cascade, $events, ...$options)) {
+                $onFailure($i);
+
+                return false;
             }
         }
 
-        return $target->saveMany($relations, ...$options);
+        return true;
     }
 
     /**
@@ -1107,6 +1114,39 @@ abstract class Relationship
                 $model->setTemporaryField($child, $field, $value);
             }
         }
+    }
+
+    /**
+     * Unlinks previously loaded children within the parent's transaction.
+     *
+     * @param iterable<template-type<TTarget, Model, 'TEntity'>> $relations The related entities.
+     * @param bool $cascade Whether to delete related children.
+     * @param bool $events Whether to trigger events.
+     * @param mixed ...$options The delete options.
+     * @return bool Whether the unlink was successful.
+     */
+    protected function unlinkRelated(
+        array|Traversable $relations,
+        bool $cascade = true,
+        bool $events = true,
+        mixed ...$options
+    ): bool {
+        $target = $this->getTarget();
+        $nullableKeys = $this->getNullableFields();
+
+        $options['batchSize'] ??= $this->batchSize;
+
+        if ($this->isDependent() || $nullableKeys === []) {
+            return $target->deleteMany($relations, $cascade, $events, ...$options);
+        }
+
+        foreach ($relations as $relation) {
+            foreach ($nullableKeys as $key) {
+                $target->setTemporaryField($relation, $key, null);
+            }
+        }
+
+        return $target->saveMany($relations, ...$options);
     }
 
     /**

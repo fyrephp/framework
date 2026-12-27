@@ -7,14 +7,12 @@ use Fyre\DB\Pagination\CursorPage;
 use Fyre\DB\Pagination\Page;
 use Fyre\DB\Pagination\PageWithTotal;
 use Fyre\Http\Uri;
-use Fyre\Router\Route;
 use Fyre\View\Helper;
 use Fyre\View\View;
 use InvalidArgumentException;
 
 use function implode;
 use function is_string;
-use function ltrim;
 use function max;
 use function min;
 use function strtolower;
@@ -29,8 +27,6 @@ class PaginationHelper extends Helper
      */
     protected array $query;
 
-    protected Uri $uri;
-
     /**
      * Constructs a PaginationHelper.
      *
@@ -42,18 +38,19 @@ class PaginationHelper extends Helper
         parent::__construct($view, $options);
 
         $request = $view->getRequest();
-        $uri = $request->getUri();
+        $this->query = $request->getQueryParams();
 
-        if (!($uri instanceof Uri)) {
-            $uri = Uri::createFromString((string) $uri);
+        if ($this->query === []) {
+            $uri = $request->getUri();
+
+            if (!($uri instanceof Uri)) {
+                $uri = Uri::createFromString((string) $uri);
+            }
+
+            $this->query = $uri->getQueryParams();
         }
 
-        $this->query = $request->getQueryParams() ?: $uri->getQueryParams();
-
         unset($this->query['page'], $this->query['cursor']);
-
-        $path = $uri->getPath() |> ltrim(?, '/');
-        $this->uri = new Uri()->withPath('/'.$path);
     }
 
     /**
@@ -155,7 +152,7 @@ class PaginationHelper extends Helper
         $query['sort'] = $field;
         $query['direction'] = $active && $ascending ? 'desc' : 'asc';
 
-        $attributes['href'] = $this->url($query);
+        $attributes['href'] = $this->view->Url->current($query);
 
         return $this->view->Url->link($label ?? $field, $attributes);
     }
@@ -178,38 +175,8 @@ class PaginationHelper extends Helper
         $query = $this->query;
         $query[$key] = $position;
 
-        $attributes['href'] = $this->url($query);
+        $attributes['href'] = $this->view->Url->current($query);
 
         return $this->view->Url->link($label, $attributes);
-    }
-
-    /**
-     * Builds a URL with the updated query and preserves the original signed expiry.
-     *
-     * @param array<string, mixed> $query The query parameters.
-     * @return string The URL.
-     */
-    protected function url(array $query): string
-    {
-        $request = $this->view->getRequest();
-        $route = $request->getAttribute('route');
-
-        if (!($route instanceof Route) || !$route->isSigned()) {
-            return $this->uri->withQueryParams($query)->getUri();
-        }
-
-        $expires = isset($query['expires']) ? (int) $query['expires'] : null;
-
-        unset($query['signature'], $query['expires']);
-
-        $arguments = $request->getAttribute('routeArguments', []);
-        $arguments['?'] = $query;
-
-        return $this->view->Url->to(
-            (string) $route->getAlias(),
-            $arguments,
-            full: $request->getUri()->getHost() !== '',
-            expires: $expires
-        );
     }
 }

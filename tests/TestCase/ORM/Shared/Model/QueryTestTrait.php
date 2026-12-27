@@ -11,7 +11,9 @@ use Fyre\ORM\Entity;
 use Fyre\ORM\Exceptions\OrmException;
 use Fyre\ORM\Exceptions\PersistenceFailedException;
 use Fyre\ORM\Model;
+use Fyre\ORM\Relationships\HasMany;
 use Fyre\ORM\RuleSet;
+use Fyre\Utility\Inflector;
 use Generator;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -422,6 +424,40 @@ trait QueryTestTrait
 
         $this->assertNull(
             $Children->get(1)->get('cascade_parent_id')
+        );
+    }
+
+    public function testDeleteManyBatchCascadeUsesUnlinkAll(): void
+    {
+        $Parents = $this->modelRegistry->use('CascadeParents');
+        $parents = $Parents->newEntities([['id' => 1], ['id' => 2]]);
+
+        $Parents->saveManyOrFail($parents);
+
+        $children = $this->getMockBuilder(HasMany::class)
+            ->setConstructorArgs([
+                $this->modelRegistry,
+                $this->container->use(Inflector::class),
+                'CascadeChildren',
+                ['source' => $Parents],
+            ])
+            ->onlyMethods(['unlinkAll'])
+            ->getMock();
+
+        $children->expects($this->once())
+            ->method('unlinkAll')
+            ->with($parents)
+            ->willReturn(false);
+
+        $Parents->addRelationship($children);
+
+        $this->assertFalse(
+            $Parents->deleteMany($parents, batchSize: 2)
+        );
+
+        $this->assertSame(
+            2,
+            $Parents->find()->count()
         );
     }
 

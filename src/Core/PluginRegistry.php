@@ -5,6 +5,7 @@ namespace Fyre\Core;
 
 use Fyre\Core\Traits\DebugTrait;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 use function array_any;
@@ -19,6 +20,8 @@ use function strtolower;
 class PluginRegistry
 {
     use DebugTrait;
+
+    protected bool $bootFailed = false;
 
     /**
      * @var array<string, true>
@@ -46,9 +49,14 @@ class PluginRegistry
      * @return static The PluginRegistry instance.
      *
      * @throws InvalidArgumentException If the plugin class or name is invalid or the name is taken.
+     * @throws RuntimeException If a previous plugin failed to boot.
      */
     public function add(string $className): static
     {
+        if ($this->bootFailed) {
+            throw new RuntimeException('Cannot register plugins after a plugin failed to boot.');
+        }
+
         $key = Loader::normalizeClass($className) |> strtolower(...);
 
         if (isset($this->classes[$key])) {
@@ -85,6 +93,7 @@ class PluginRegistry
         try {
             $plugin->boot($this->app);
         } catch (Throwable $e) {
+            $this->bootFailed = true;
             unset($this->classes[$key], $this->plugins[$name]);
 
             throw $e;

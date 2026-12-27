@@ -88,10 +88,21 @@ final class PluginTest extends TestCase
         try {
             $this->app->addPlugin(FailedPlugin::class);
         } finally {
-
             $this->assertFalse(
                 $registry->has('Failed')
             );
+        }
+    }
+
+    public function testAddPluginFailurePreventsRetry(): void
+    {
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessageIs('Cannot register plugins after a plugin failed to boot.');
+
+        try {
+            $this->app->addPlugin(FailedPlugin::class);
+        } catch (RuntimeException) {
+            $this->app->addPlugin(FailedPlugin::class);
         }
     }
 
