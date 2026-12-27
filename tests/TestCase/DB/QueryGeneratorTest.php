@@ -42,15 +42,49 @@ final class QueryGeneratorTest extends TestCase
             [true],
         ]);
 
-        $this->assertSame('OR', $conditions->getConjunction());
+        $this->assertInstanceOf(
+            ConditionExpression::class,
+            $conditions
+        );
+
+        $this->assertSame(
+            'OR',
+            $conditions->getConjunction()
+        );
 
         $parts = $conditions->getConditions();
 
-        $this->assertCount(2, $parts);
-        $this->assertSame('IN', $parts[0]['operator']);
-        $this->assertSame([2, '2', 1, '02', true, 1.0], $parts[0]['value']);
-        $this->assertSame('IS', $parts[1]['operator']);
-        $this->assertNull($parts[1]['value']);
+        $this->assertCount(
+            2,
+            $parts
+        );
+
+        $this->assertIsArray(
+            $parts[0]
+        );
+
+        $this->assertSame(
+            'IN',
+            $parts[0]['operator']
+        );
+
+        $this->assertSame(
+            [2, '2', 1, '02', true, 1.0],
+            $parts[0]['value']
+        );
+
+        $this->assertIsArray(
+            $parts[1]
+        );
+
+        $this->assertSame(
+            'IS',
+            $parts[1]['operator']
+        );
+
+        $this->assertNull(
+            $parts[1]['value']
+        );
     }
 
     public function testNormalizeConditionsRepeatedExpression(): void
@@ -64,9 +98,20 @@ final class QueryGeneratorTest extends TestCase
             [$first],
         ]);
 
+        $this->assertInstanceOf(
+            ConditionExpression::class,
+            $conditions
+        );
+
+        $parts = $conditions->getConditions();
+
+        $this->assertIsArray(
+            $parts[0]
+        );
+
         $this->assertSame(
             [$first, $second],
-            $conditions->getConditions()[0]['value']
+            $parts[0]['value']
         );
     }
 

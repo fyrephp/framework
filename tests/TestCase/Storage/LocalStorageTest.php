@@ -103,10 +103,12 @@ final class LocalStorageTest extends TestCase
             'original',
             $this->storage->read('destination')
         );
+
         $this->assertSame(
             'replacement',
             $this->storage->read('source')
         );
+
         $this->assertSame(
             ['.', '..', 'destination', 'source'],
             scandir($this->path)
@@ -136,14 +138,17 @@ final class LocalStorageTest extends TestCase
         try {
             $storage->move('source', 'file', overwrite: false);
         } finally {
+
             $this->assertSame(
                 'original',
                 $this->storage->read('source')
             );
+
             $this->assertSame(
                 'concurrent',
                 $this->storage->read('file')
             );
+
             $this->assertSame(
                 ['.', '..', 'file', 'source'],
                 scandir($this->path)
@@ -165,6 +170,7 @@ final class LocalStorageTest extends TestCase
         try {
             $this->storage->writeStream('file', $stream, overwrite: false);
         } finally {
+
             $this->assertSame(
                 'concurrent',
                 $this->storage->read('file')
@@ -186,6 +192,7 @@ final class LocalStorageTest extends TestCase
         try {
             $this->storage->writeStream('file', $stream);
         } finally {
+
             $this->assertSame(
                 ['.', '..'],
                 scandir($this->path)
@@ -260,6 +267,7 @@ final class LocalStorageTest extends TestCase
         $this->assertFalse(
             $this->storage->exists('source')
         );
+
         $this->assertSame(
             'contents',
             $this->storage->read('destination')

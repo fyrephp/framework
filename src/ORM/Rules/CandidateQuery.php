@@ -82,6 +82,7 @@ class CandidateQuery
      * @param array<string, mixed> $values The input values.
      * @param (Closure(OrmSelectQuery): OrmSelectQuery)|null $callback The query callback.
      * @param Entity|null $exclude The entity being updated.
+     * @return bool Whether a stored row matches the input.
      */
     public function exists(array $values, Closure|null $callback = null, Entity|null $exclude = null): bool
     {
@@ -138,6 +139,8 @@ class CandidateQuery
      * Builds a derived table of bound input values and their positions.
      *
      * @param array<int, array<string, mixed>> $values The input rows.
+     * @param ValueBinder $binder The value binder.
+     * @return SelectQuery The query containing the input rows.
      */
     protected function candidates(array $values, ValueBinder $binder): SelectQuery
     {
@@ -213,6 +216,9 @@ class CandidateQuery
 
     /**
      * Numbers equal inputs in their original order.
+     *
+     * @param SelectQuery $candidates The input rows.
+     * @return SelectQuery The query with an occurrence number for each row.
      */
     protected function rankedCandidates(SelectQuery $candidates): SelectQuery
     {
@@ -240,6 +246,9 @@ class CandidateQuery
      * Matches a stored row against every column of the current candidate.
      *
      * @param non-empty-array<int, array<string, mixed>> $values The input rows.
+     * @return OrmSelectQuery The query matching stored rows.
+     *
+     * @throws InvalidArgumentException If the field and value counts differ.
      */
     protected function storedRows(array $values): OrmSelectQuery
     {
@@ -271,6 +280,8 @@ class CandidateQuery
 
     /**
      * Builds the target query for both individual and grouped checks.
+     *
+     * @return OrmSelectQuery The query selecting the target fields.
      */
     protected function targetQuery(): OrmSelectQuery
     {

@@ -504,10 +504,25 @@ trait PatchEntityTestTrait
             ],
         ]);
 
-        $this->assertSame([$third, $first, $first], $user->posts);
-        $this->assertSame('Updated', $first->title);
-        $this->assertSame('New content', $first->content);
-        $this->assertSame('Second', $second->title);
+        $this->assertSame(
+            [$third, $first, $first],
+            $user->posts
+        );
+
+        $this->assertSame(
+            'Updated',
+            $first->title
+        );
+
+        $this->assertSame(
+            'New content',
+            $first->content
+        );
+
+        $this->assertSame(
+            'Second',
+            $second->title
+        );
     }
 
     public function testPatchEntityHasManyInaccessible(): void
@@ -566,10 +581,25 @@ trait PatchEntityTestTrait
             ],
         ]);
 
-        $this->assertNotSame($post, $user->posts[0]);
-        $this->assertSame('New', $user->posts[0]->title);
-        $this->assertSame($post, $user->posts[1]);
-        $this->assertSame('Updated', $post->title);
+        $this->assertNotSame(
+            $post,
+            $user->posts[0]
+        );
+
+        $this->assertSame(
+            'New',
+            $user->posts[0]->title
+        );
+
+        $this->assertSame(
+            $post,
+            $user->posts[1]
+        );
+
+        $this->assertSame(
+            'Updated',
+            $post->title
+        );
     }
 
     public function testPatchEntityHasOne(): void
@@ -729,14 +759,34 @@ trait PatchEntityTestTrait
             ],
         ]);
 
-        $this->assertSame($mouse, $order->products[0]);
-        $this->assertSame('Updated', $mouse->name);
+        $this->assertSame(
+            $mouse,
+            $order->products[0]
+        );
 
-        $this->assertTrue($order->products[1]->isNew());
-        $this->assertSame('New', $order->products[1]->name);
+        $this->assertSame(
+            'Updated',
+            $mouse->name
+        );
 
-        $this->assertSame($keyboard, $order->products[2]);
-        $this->assertSame('Keyboard', $keyboard->name);
+        $this->assertTrue(
+            $order->products[1]->isNew()
+        );
+
+        $this->assertSame(
+            'New',
+            $order->products[1]->name
+        );
+
+        $this->assertSame(
+            $keyboard,
+            $order->products[2]
+        );
+
+        $this->assertSame(
+            'Keyboard',
+            $keyboard->name
+        );
     }
 
     public function testPatchEntityManyToManyJoinData(): void
@@ -759,11 +809,24 @@ trait PatchEntityTestTrait
             ],
         ]);
 
-        $this->assertSame($tag, $post->tags[0]);
-        $this->assertSame(11, $tag->_joinData->value);
+        $this->assertSame(
+            $tag,
+            $post->tags[0]
+        );
 
-        $this->assertTrue($post->tags[1]->isNew());
-        $this->assertSame(22, $post->tags[1]->_joinData->value);
+        $this->assertSame(
+            11,
+            $tag->_joinData->value
+        );
+
+        $this->assertTrue(
+            $post->tags[1]->isNew()
+        );
+
+        $this->assertSame(
+            22,
+            $post->tags[1]->_joinData->value
+        );
     }
 
     public function testPatchEntityManyToManyOnlyIdsInaccessible(): void

@@ -68,11 +68,17 @@ final class ScheduleCommandTest extends TestCase
         $this->assertStringContainsString('Australia/Brisbane', $output);
         $this->assertStringContainsString('2026-05-16 22:00 +10:00', $output);
 
-        $this->assertSame([], TestQueue::getMessages());
+        $this->assertSame(
+            [],
+            TestQueue::getMessages()
+        );
 
         rewind($this->error);
 
-        $this->assertSame('', stream_get_contents($this->error));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->error)
+        );
     }
 
     public function testListEmpty(): void
@@ -130,8 +136,15 @@ final class ScheduleCommandTest extends TestCase
 
         $this->assertIsString($error);
 
-        $this->assertStringContainsString('Failed `first`: Command `arguments` exited with code 1.', $error);
-        $this->assertStringContainsString('Failed `second`', $error);
+        $this->assertStringContainsString(
+            'Failed `first`: Command `arguments` exited with code 1.',
+            $error
+        );
+
+        $this->assertStringContainsString(
+            'Failed `second`',
+            $error
+        );
 
         rewind($this->output);
         $output = stream_get_contents($this->output);
@@ -157,11 +170,18 @@ final class ScheduleCommandTest extends TestCase
         $error = stream_get_contents($this->error);
 
         $this->assertIsString($error);
-        $this->assertStringContainsString('Cache `shared` does not support shared locks.', $error);
+
+        $this->assertStringContainsString(
+            'Cache `shared` does not support shared locks.',
+            $error
+        );
 
         rewind($this->output);
 
-        $this->assertSame('', stream_get_contents($this->output));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->output)
+        );
     }
 
     public function testRunJob(): void
@@ -189,8 +209,15 @@ final class ScheduleCommandTest extends TestCase
 
         $this->assertCount(1, $messages);
 
-        $this->assertSame('reports', $messages[0]->getQueue());
-        $this->assertSame(['test' => 42], $messages[0]->getConfig()['arguments']);
+        $this->assertSame(
+            'reports',
+            $messages[0]->getQueue()
+        );
+
+        $this->assertSame(
+            ['test' => 42],
+            $messages[0]->getConfig()['arguments']
+        );
     }
 
     public function testRunMissingCache(): void
@@ -210,7 +237,10 @@ final class ScheduleCommandTest extends TestCase
 
         rewind($this->output);
 
-        $this->assertSame('', stream_get_contents($this->output));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->output)
+        );
     }
 
     public function testRunNoDueTasks(): void
@@ -224,11 +254,17 @@ final class ScheduleCommandTest extends TestCase
 
         rewind($this->output);
 
-        $this->assertSame('', stream_get_contents($this->output));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->output)
+        );
 
         rewind($this->error);
 
-        $this->assertSame('', stream_get_contents($this->error));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->error)
+        );
     }
 
     public function testRunPrompt(): void
@@ -256,7 +292,10 @@ final class ScheduleCommandTest extends TestCase
         $this->assertIsString($output);
         $this->assertStringContainsString('Ran `tester`.', $output);
 
-        $this->assertSame('value', $this->container->use(Console::class)->input());
+        $this->assertSame(
+            'value',
+            $this->container->use(Console::class)->input()
+        );
     }
 
     public function testRunRejectedJob(): void
@@ -305,7 +344,10 @@ final class ScheduleCommandTest extends TestCase
 
         rewind($this->output);
 
-        $this->assertSame('', stream_get_contents($this->output));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->output)
+        );
     }
 
     #[Override]

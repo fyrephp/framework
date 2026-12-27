@@ -38,6 +38,40 @@ trait SchemaTestTrait
         );
     }
 
+    public function testGetAutoIncrementKeyAfterTableChange(): void
+    {
+        $Items = $this->modelRegistry->use('CompositeItems');
+
+        $this->assertNull(
+            $Items->getAutoIncrementKey()
+        );
+
+        $Items->setTable('items');
+
+        $this->assertSame(
+            ['id'],
+            $Items->getPrimaryKey()
+        );
+
+        $this->assertSame(
+            'id',
+            $Items->getAutoIncrementKey()
+        );
+
+        $item = $Items->newEntity(['name' => 'Test']);
+        $Items->saveOrFail($item);
+
+        $this->assertNotNull(
+            $item->get('id')
+        );
+
+        $Items->setTable('composite_items');
+
+        $this->assertNull(
+            $Items->getAutoIncrementKey()
+        );
+    }
+
     public function testGetDisplayName(): void
     {
         $this->assertSame(

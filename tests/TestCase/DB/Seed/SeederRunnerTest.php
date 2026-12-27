@@ -93,6 +93,7 @@ final class SeederRunnerTest extends TestCase
 
                 $this->fail('Expected the nested seeder to fail.');
             } catch (DbException $e) {
+
                 $this->assertStringContainsString(
                     'DatabaseSeeder` failed',
                     $e->getMessage()

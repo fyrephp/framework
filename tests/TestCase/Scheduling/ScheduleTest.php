@@ -43,8 +43,13 @@ final class ScheduleTest extends TestCase
 
         $time = new DateTimeImmutable('2026-05-15 11:00 UTC');
 
-        $this->assertTrue($london->isDue($time));
-        $this->assertFalse($brisbane->isDue($time));
+        $this->assertTrue(
+            $london->isDue($time)
+        );
+
+        $this->assertFalse(
+            $brisbane->isDue($time)
+        );
     }
 
     public function testGetDueTasks(): void
@@ -86,7 +91,10 @@ final class ScheduleTest extends TestCase
         try {
             $this->schedule->command('tester', lockExpires: 0);
         } finally {
-            $this->assertSame([], $this->schedule->getTasks());
+            $this->assertSame(
+                [],
+                $this->schedule->getTasks()
+            );
         }
     }
 

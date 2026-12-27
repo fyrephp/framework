@@ -75,7 +75,9 @@ final class MemcachedTest extends TestCase
             $command->run()
         );
 
-        $this->assertFalse($this->cacher->has('test'));
+        $this->assertFalse(
+            $this->cacher->has('test')
+        );
     }
 
     public function testClearCommandRespectsRestrictions(): void
@@ -101,7 +103,10 @@ final class MemcachedTest extends TestCase
             $command->run()
         );
 
-        $this->assertSame('keep', $this->cacher->get('test'));
+        $this->assertSame(
+            'keep',
+            $this->cacher->get('test')
+        );
     }
 
     /**

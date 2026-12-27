@@ -136,14 +136,30 @@ trait SoftDeleteTestTrait
             $Users->deleteMany($users, cascade: false, batchSize: 2)
         );
 
-        $this->assertSame(0, $Users->find()->count());
-        $this->assertSame(2, $Users->findWithDeleted()->count());
+        $this->assertSame(
+            0,
+            $Users->find()->count()
+        );
+
+        $this->assertSame(
+            2,
+            $Users->findWithDeleted()->count()
+        );
 
         $this->db->rollback();
 
-        $this->assertSame(2, $Users->find()->count());
-        $this->assertNull($users[0]->deleted);
-        $this->assertNull($users[1]->deleted);
+        $this->assertSame(
+            2,
+            $Users->find()->count()
+        );
+
+        $this->assertNull(
+            $users[0]->deleted
+        );
+
+        $this->assertNull(
+            $users[1]->deleted
+        );
     }
 
     public function testDeleteManyOuterRollback(): void

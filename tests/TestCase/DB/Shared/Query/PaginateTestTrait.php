@@ -151,7 +151,11 @@ trait PaginateTestTrait
             ['Test 1', 'Test 2'],
             $mapped->items()
         );
-        $this->assertSame(2, $mapped->nextPage());
+
+        $this->assertSame(
+            2,
+            $mapped->nextPage()
+        );
 
         $this->assertSame(
             [1, 2],
@@ -185,9 +189,18 @@ trait PaginateTestTrait
             ->paginate()
             ->map(static fn(array $row): string => $row['name']);
 
-        $this->assertSame([], $page->items());
-        $this->assertNull($page->firstItem());
-        $this->assertNull($page->nextPage());
+        $this->assertSame(
+            [],
+            $page->items()
+        );
+
+        $this->assertNull(
+            $page->firstItem()
+        );
+
+        $this->assertNull(
+            $page->nextPage()
+        );
     }
 
     public function testPaginateMapLazy(): void
@@ -209,10 +222,12 @@ trait PaginateTestTrait
         $this->insert();
 
         $this->assertCount(2, $page);
+
         $this->assertSame(
             ['Test 1', 'Test 2'],
             $page->items()
         );
+
         $this->assertSame(2, $calls);
     }
 

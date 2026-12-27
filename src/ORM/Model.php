@@ -155,6 +155,11 @@ class Model implements EventListenerInterface
      */
     protected RuleSet $rules;
 
+    /**
+     * @var string[]|null
+     */
+    protected array|null $schemaPrimaryKey = null;
+
     protected string $table;
 
     protected Validator $validator;
@@ -868,7 +873,11 @@ class Model implements EventListenerInterface
      */
     public function getPrimaryKey(): array
     {
-        return $this->primaryKey ??= $this->getSchema()->primaryKey() ?? [];
+        if (isset($this->primaryKey)) {
+            return $this->primaryKey;
+        }
+
+        return $this->schemaPrimaryKey ??= $this->getSchema()->primaryKey() ?? [];
     }
 
     /**
@@ -1678,6 +1687,10 @@ class Model implements EventListenerInterface
     {
         $this->connections[$type] = $connection;
 
+        if ($type === static::WRITE) {
+            $this->clearSchemaKeys();
+        }
+
         return $this;
     }
 
@@ -1716,6 +1729,7 @@ class Model implements EventListenerInterface
     public function setTable(string $table): static
     {
         $this->table = $table;
+        $this->clearSchemaKeys();
 
         return $this;
     }
@@ -2039,6 +2053,19 @@ class Model implements EventListenerInterface
     }
 
     /**
+     * Clears inferred keys while preserving explicit model configuration.
+     */
+    protected function clearSchemaKeys(): void
+    {
+        $this->schemaPrimaryKey = null;
+
+        if ($this->autoIncrementKeyResolved) {
+            $this->autoIncrementKey = null;
+            $this->autoIncrementKeyResolved = false;
+        }
+    }
+
+    /**
      * Creates an Entity.
      *
      * @return TEntity The Entity instance.
@@ -2062,6 +2089,7 @@ class Model implements EventListenerInterface
      */
     protected function deleteChildren(array $entities, array $keys, array $options): Entity|null
     {
+        $primaryKeys = $this->getPrimaryKey();
         $parents = [];
 
         if (count($keys) > 1 && $this->hasIntegerKeys($keys)) {
@@ -2079,7 +2107,7 @@ class Model implements EventListenerInterface
                 continue;
             }
 
-            if ($parents === [] || (array) $relationship->getBindingKey() !== $this->getPrimaryKey()) {
+            if ($parents === [] || (array) $relationship->getBindingKey() !== $primaryKeys) {
                 foreach ($entities as $entity) {
                     if (!$relationship->unlinkAll([$entity], ...$options)) {
                         return $entity;
@@ -2270,6 +2298,7 @@ class Model implements EventListenerInterface
      * Checks whether primary keys can be matched without database-specific comparisons.
      *
      * @param array<int, array<string, mixed>> $keys The primary key values.
+     * @return bool Whether all primary key columns and values are integers.
      */
     protected function hasIntegerKeys(array $keys): bool
     {
@@ -2721,7 +2750,9 @@ class Model implements EventListenerInterface
         if (count($records) === 1) {
             $this->writeBatch($records);
         } else if ($records !== []) {
-            foreach ($this->writeBatches($records) as $batch) {
+            $batches = $this->writeBatches($records);
+
+            foreach ($batches as $batch) {
                 $this->writeBatch($batch);
             }
         }
@@ -2937,30 +2968,29 @@ class Model implements EventListenerInterface
      */
     protected function uniqueInsertKeys(): array
     {
-        if (count($this->getPrimaryKey()) !== 1 || !$this->getAutoIncrementKey()) {
+        $primaryKeys = $this->getPrimaryKey();
+
+        if (count($primaryKeys) !== 1 || !$this->getAutoIncrementKey()) {
             return [];
         }
 
         $schema = $this->getSchema();
+        $indexes = $schema->indexes();
         $keys = [];
 
-        foreach ($schema->indexes() as $index) {
+        foreach ($indexes as $index) {
             if ($index->isPrimary() || !$index->isUnique()) {
                 continue;
             }
 
             $fields = $index->getColumns();
 
-            $supported = array_all($fields, static function(mixed $field) use ($schema): bool {
-                if (!is_string($field) || !$schema->hasColumn($field)) {
-                    return false;
-                }
-
-                $column = $schema->column($field);
-
-                return $column->type() instanceof IntegerType ||
-                    in_array($column->getType(), ['varchar', 'character varying', 'text'], true);
-            });
+            $supported = array_all(
+                $fields,
+                static fn(mixed $field): bool => is_string($field) &&
+                    $schema->hasColumn($field) &&
+                    $schema->column($field)->supportsInsertMatching()
+            );
 
             if ($supported && $fields !== []) {
                 $keys[] = array_flip($fields);

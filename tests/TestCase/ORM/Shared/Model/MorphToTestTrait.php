@@ -110,7 +110,10 @@ trait MorphToTestTrait
             ->orderBy('Notes.id')
             ->toArray();
 
-        $this->assertSame(2, $lookups);
+        $this->assertSame(
+            2,
+            $lookups
+        );
 
         $post = $notes[0]->get('subject');
         $item = $notes[1]->get('subject');
@@ -175,10 +178,24 @@ trait MorphToTestTrait
             ->disableBuffering(chunkSize: 3)
             ->toArray();
 
-        $this->assertSame('Post', $notes[0]->get('subject')->get('title'));
-        $this->assertSame('Item', $notes[1]->get('subject')->get('name'));
-        $this->assertSame($notes[0]->get('subject'), $notes[2]->get('subject'));
-        $this->assertNull($notes[3]->get('subject'));
+        $this->assertSame(
+            'Post',
+            $notes[0]->get('subject')->get('title')
+        );
+
+        $this->assertSame(
+            'Item',
+            $notes[1]->get('subject')->get('name')
+        );
+
+        $this->assertSame(
+            $notes[0]->get('subject'),
+            $notes[2]->get('subject')
+        );
+
+        $this->assertNull(
+            $notes[3]->get('subject')
+        );
     }
 
     public function testMorphToClearParent(): void
@@ -275,7 +292,9 @@ trait MorphToTestTrait
             'post' => ['contain' => 'Comments'],
         ])->first();
 
-        $this->assertNotNull($post);
+        $this->assertNotNull(
+            $post
+        );
 
         $this->assertSame(
             [],
@@ -467,6 +486,7 @@ trait MorphToTestTrait
         $this->db->begin();
 
         try {
+
             $this->assertTrue(
                 $Notes->save($note)
             );

@@ -15,6 +15,14 @@ class UsersFactory extends Factory
     #[Override]
     protected array|string|null $associated = 'Posts.Comments';
 
+    public function withNotes(): static
+    {
+        $factory = clone $this;
+        $factory->associated = 'Notes.Subject';
+
+        return $factory;
+    }
+
     #[Override]
     protected function definition(): array
     {

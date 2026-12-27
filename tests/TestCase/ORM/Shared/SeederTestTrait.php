@@ -30,6 +30,7 @@ trait SeederTestTrait
         );
 
         foreach ($users as $user) {
+
             $this->assertCount(
                 2,
                 $user->posts
@@ -55,6 +56,7 @@ trait SeederTestTrait
 
             $this->fail('Expected the author save to fail.');
         } catch (DbException $exception) {
+
             $this->assertStringContainsString(
                 'DemoSeeder',
                 $exception->getMessage()

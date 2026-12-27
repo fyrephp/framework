@@ -305,12 +305,15 @@ class Entity implements ArrayAccess, JsonSerializable, Stringable
      */
     public function extractDirty(array|null $fields = null): array
     {
-        if ($fields === null) {
-            return $this->getDirty() |> $this->extract(...);
+        if (static::class === Entity::class && $fields !== null) {
+            return array_combine($fields, $fields)
+                |> array_intersect_key(?, $this->dirty)
+                |> $this->extract(...);
         }
 
-        return array_combine($fields, $fields)
-            |> array_intersect_key(?, $this->dirty)
+        $fields ??= $this->getDirty();
+
+        return array_filter($fields, $this->isDirty(...))
             |> $this->extract(...);
     }
 

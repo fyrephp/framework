@@ -542,10 +542,12 @@ final class UploadedFileTest extends TestCase
                 '#^docs/text/[a-f0-9]{32}\.txt$#',
                 $key
             );
+
             $this->assertSame(
                 'This is a test.',
                 $storage->read($key)
             );
+
             $this->assertFileDoesNotExist($source);
         } finally {
             new Folder($directory)->delete();
@@ -591,10 +593,12 @@ final class UploadedFileTest extends TestCase
         try {
             $file->storeTo($storage, '', ['text/plain' => 'txt'], 1024);
         } finally {
+
             $this->assertSame(
                 $stream,
                 $file->getStream()
             );
+
             $this->assertTrue(
                 $stream->isReadable()
             );
@@ -709,6 +713,7 @@ final class UploadedFileTest extends TestCase
         try {
             $file->storeTo($storage, '', ['text/plain' => 'txt'], 1024);
         } finally {
+
             $this->assertSame(
                 ['.', '..'],
                 scandir($directory)

@@ -66,8 +66,15 @@ trait FixtureTestTrait
             ->find(contain: 'Subject')
             ->firstOrFail();
 
-        $this->assertSame('post', $note->get('subject_type'));
-        $this->assertSame('Example post', $note->get('subject')->get('title'));
+        $this->assertSame(
+            'post',
+            $note->get('subject_type')
+        );
+
+        $this->assertSame(
+            'Example post',
+            $note->get('subject')->get('title')
+        );
     }
 
     public function testUsesFactoryData(): void

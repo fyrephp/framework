@@ -25,6 +25,7 @@ use WeakMap;
 use function array_all;
 use function array_any;
 use function array_column;
+use function array_find_key;
 use function array_key_exists;
 use function array_key_last;
 use function array_keys;
@@ -691,15 +692,16 @@ class Container implements ContainerInterface
             $e = null;
 
             if ($paramType !== null && $unmatchedArguments !== []) {
-                $declaringClass = $parameter->getDeclaringClass();
+                $matchedKey = array_find_key(
+                    $unmatchedArguments,
+                    static::matchesType(?, $paramType, $parameter->getDeclaringClass())
+                );
 
-                foreach ($unmatchedArguments as $key => $argument) {
-                    if (static::matchesType($argument, $paramType, $declaringClass)) {
-                        $dependencies[] = $argument;
-                        unset($unmatchedArguments[$key]);
+                if ($matchedKey !== null) {
+                    $dependencies[] = $unmatchedArguments[$matchedKey];
+                    unset($unmatchedArguments[$matchedKey]);
 
-                        continue 2;
-                    }
+                    continue;
                 }
             }
 

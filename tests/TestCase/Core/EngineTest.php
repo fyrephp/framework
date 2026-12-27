@@ -59,9 +59,17 @@ final class EngineTest extends TestCase
         $schedule = $this->app->use(Schedule::class);
         $tasks = $schedule->getTasks();
 
-        $this->assertSame($schedule, $this->app->use(Schedule::class));
+        $this->assertSame(
+            $schedule,
+            $this->app->use(Schedule::class)
+        );
+
         $this->assertArrayHasKey('db:lock:purge', $tasks);
-        $this->assertSame('Australia/Brisbane', $tasks['db:lock:purge']->getTimeZone());
+
+        $this->assertSame(
+            'Australia/Brisbane',
+            $tasks['db:lock:purge']->getTimeZone()
+        );
     }
 
     #[Override]

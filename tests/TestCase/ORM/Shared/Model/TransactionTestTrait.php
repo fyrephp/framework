@@ -257,8 +257,15 @@ trait TransactionTestTrait
             $Items->deleteMany($items, batchSize: 2)
         );
 
-        $this->assertSame([], $commits);
-        $this->assertSame(4, $Items->find()->count());
+        $this->assertSame(
+            [],
+            $commits
+        );
+
+        $this->assertSame(
+            4,
+            $Items->find()->count()
+        );
     }
 
     public function testDeleteManyExceptionRollsBack(): void
@@ -1279,10 +1286,23 @@ trait TransactionTestTrait
                 ->toList()
         );
 
-        $this->assertSame('First saved', $items[0]->getOriginal('name'));
-        $this->assertSame('Second saved changed', $items[1]->name);
-        $this->assertTrue($items[0]->isDirty('name'));
-        $this->assertTrue($items[1]->isDirty('name'));
+        $this->assertSame(
+            'First saved',
+            $items[0]->getOriginal('name')
+        );
+
+        $this->assertSame(
+            'Second saved changed',
+            $items[1]->name
+        );
+
+        $this->assertTrue(
+            $items[0]->isDirty('name')
+        );
+
+        $this->assertTrue(
+            $items[1]->isDirty('name')
+        );
     }
 
     public function testSaveManyBatchFailureRollsBack(): void
@@ -1300,11 +1320,19 @@ trait TransactionTestTrait
             $Items->saveMany($items, batchSize: 2)
         );
 
-        $this->assertSame(0, $Items->find()->count());
+        $this->assertSame(
+            0,
+            $Items->find()->count()
+        );
 
         foreach ($items as $item) {
-            $this->assertTrue($item->isNew());
-            $this->assertTrue($item->isDirty());
+            $this->assertTrue(
+                $item->isNew()
+            );
+
+            $this->assertTrue(
+                $item->isDirty()
+            );
         }
     }
 
@@ -1356,23 +1384,55 @@ trait TransactionTestTrait
         try {
             $Items->saveManyOrFail($items, batchSize: 3);
 
-            $this->assertSame(3, $Items->find()->count());
-            $this->assertNotNull($items[2]->id);
-            $this->assertSame(0, $commits);
+            $this->assertSame(
+                3,
+                $Items->find()->count()
+            );
+
+            $this->assertNotNull(
+                $items[2]->id
+            );
+
+            $this->assertSame(
+                0,
+                $commits
+            );
         } finally {
             $this->db->rollback();
         }
 
-        $this->assertSame(0, $commits);
-        $this->assertSame(0, $Items->find()->count());
+        $this->assertSame(
+            0,
+            $commits
+        );
 
-        $this->assertSame(41, $items[0]->id);
-        $this->assertSame(42, $items[1]->id);
-        $this->assertNull($items[2]->id);
+        $this->assertSame(
+            0,
+            $Items->find()->count()
+        );
+
+        $this->assertSame(
+            41,
+            $items[0]->id
+        );
+
+        $this->assertSame(
+            42,
+            $items[1]->id
+        );
+
+        $this->assertNull(
+            $items[2]->id
+        );
 
         foreach ($items as $item) {
-            $this->assertTrue($item->isNew());
-            $this->assertTrue($item->isDirty());
+            $this->assertTrue(
+                $item->isNew()
+            );
+
+            $this->assertTrue(
+                $item->isDirty()
+            );
         }
     }
 

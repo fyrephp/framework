@@ -128,15 +128,33 @@ trait QueryTestTrait
         $query = $Posts->find(contain: 'Comments')
             ->disableBuffering();
 
-        $this->assertCount(3, $query->toArray());
-        $this->assertSame(3, $lookups);
+        $this->assertCount(
+            3,
+            $query->toArray()
+        );
+
+        $this->assertSame(
+            3,
+            $lookups
+        );
 
         $query->disableBuffering(chunkSize: 2)
             ->enableBuffering();
 
-        $this->assertCount(3, $query->toArray());
-        $this->assertCount(3, $query->toArray());
-        $this->assertSame(4, $lookups);
+        $this->assertCount(
+            3,
+            $query->toArray()
+        );
+
+        $this->assertCount(
+            3,
+            $query->toArray()
+        );
+
+        $this->assertSame(
+            4,
+            $lookups
+        );
     }
 
     public function testClearResult(): void

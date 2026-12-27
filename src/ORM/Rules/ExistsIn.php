@@ -47,6 +47,9 @@ class ExistsIn implements BatchRuleInterface
         protected string|null $message = null
     ) {}
 
+    /**
+     * {@inheritDoc}
+     */
     #[Override]
     public function __invoke(Entity $entity, Model $model, Lang $lang): bool
     {
@@ -62,6 +65,9 @@ class ExistsIn implements BatchRuleInterface
         return false;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     #[Override]
     public function batchSize(array $entities): int
     {
@@ -69,6 +75,9 @@ class ExistsIn implements BatchRuleInterface
         return count($entities) |> max(1, ?);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     #[Override]
     public function validateMany(array $entities, Model $model, Lang $lang): array
     {
@@ -109,7 +118,11 @@ class ExistsIn implements BatchRuleInterface
     /**
      * Checks whether a null reference can skip the lookup.
      *
-     * @param array<string, mixed> $values The reference values.
+     * @param Entity $entity The entity being validated.
+     * @param Model $model The source model.
+     * @param Relationship $relationship The relationship.
+     * @param array<string, mixed> $values The field values.
+     * @return bool Whether to skip the reference check.
      */
     protected function allowsNull(Entity $entity, Model $model, Relationship $relationship, array $values): bool
     {
@@ -117,7 +130,10 @@ class ExistsIn implements BatchRuleInterface
             return $this->allowNullableNulls !== false && $relationship->isDetached($entity);
         }
 
-        $allowNulls = $this->allowNullableNulls ?? array_all($values, static fn(mixed $value): bool => $value === null);
+        $allowNulls = $this->allowNullableNulls ?? array_all(
+            $values,
+            static fn(mixed $value): bool => $value === null
+        );
 
         if (!$allowNulls) {
             return false;
@@ -135,7 +151,10 @@ class ExistsIn implements BatchRuleInterface
     /**
      * Checks a single reference using the target's comparison rules.
      *
-     * @param array<string, mixed> $values The reference values.
+     * @param Entity $entity The entity being validated.
+     * @param Relationship $relationship The relationship.
+     * @param array<string, mixed> $values The field values.
+     * @return bool Whether the referenced row exists.
      */
     protected function exists(Entity $entity, Relationship $relationship, array $values): bool
     {
@@ -157,6 +176,9 @@ class ExistsIn implements BatchRuleInterface
 
     /**
      * Builds a lookup for a fixed relationship target.
+     *
+     * @param Relationship $relationship The relationship.
+     * @return CandidateQuery The query for the target model.
      */
     protected function lookup(Relationship $relationship): CandidateQuery
     {
@@ -169,7 +191,12 @@ class ExistsIn implements BatchRuleInterface
     /**
      * Returns the reference values, or null if the check can be skipped.
      *
-     * @return array<string, mixed>|null The reference values.
+     * @param Entity $entity The entity being validated.
+     * @param Model $model The source model.
+     * @param Relationship|null $relationship The relationship.
+     * @return array<string, mixed>|null The reference values, or null to skip the check.
+     *
+     * @throws OrmException If the relationship is missing.
      */
     protected function referenceValues(Entity $entity, Model $model, Relationship|null $relationship): array|null
     {
@@ -206,6 +233,9 @@ class ExistsIn implements BatchRuleInterface
 
     /**
      * Records the reference error on each field.
+     *
+     * @param Entity $entity The entity being validated.
+     * @param Lang $lang The language service.
      */
     protected function setErrors(Entity $entity, Lang $lang): void
     {

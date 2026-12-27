@@ -32,7 +32,10 @@ trait MorphOneTestTrait
             ->orderBy('Items.id')
             ->toArray();
 
-        $this->assertCount(2, $items);
+        $this->assertCount(
+            2,
+            $items
+        );
 
         $this->assertSame(
             'item',

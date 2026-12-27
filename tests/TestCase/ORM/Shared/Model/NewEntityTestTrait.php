@@ -220,7 +220,9 @@ trait NewEntityTestTrait
 
         $user = $Users->newEntity($data, associated: []);
 
-        $this->assertNull($user->posts);
+        $this->assertNull(
+            $user->posts
+        );
 
         $user = $Users->newEntity($data, associated: ['Posts']);
 

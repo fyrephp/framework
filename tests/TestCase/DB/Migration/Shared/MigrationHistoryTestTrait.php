@@ -105,6 +105,7 @@ trait MigrationHistoryTestTrait
             $application,
             $this->migrationRunner->getHistory()
         );
+
         $this->assertSame(
             $blog,
             $this->migrationRunner->getHistory(plugin: 'Blog')
@@ -120,6 +121,7 @@ trait MigrationHistoryTestTrait
             2,
             $this->migrationRunner->getPendingMigrations()
         );
+
         $this->assertCount(
             3,
             $this->migrationRunner->getPendingMigrations(plugin: 'Blog')
@@ -136,6 +138,7 @@ trait MigrationHistoryTestTrait
             6,
             $this->migrationRunner->getHistory()->getNextBatch()
         );
+
         $this->assertSame(
             2,
             $this->migrationRunner->getHistory(plugin: 'Blog')->getNextBatch()
@@ -152,6 +155,7 @@ trait MigrationHistoryTestTrait
             1,
             $this->migrationRunner->getRollbackMigrations()
         );
+
         $this->assertCount(
             3,
             $this->migrationRunner->getRollbackMigrations(plugin: 'Blog')

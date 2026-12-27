@@ -12,6 +12,14 @@ use Override;
  */
 class NotesFactory extends Factory
 {
+    public function withOwner(): static
+    {
+        $factory = clone $this;
+        $factory->associated = 'Subject.Owner';
+
+        return $factory;
+    }
+
     #[Override]
     protected function definition(): array
     {

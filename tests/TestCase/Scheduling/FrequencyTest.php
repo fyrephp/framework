@@ -15,8 +15,13 @@ final class FrequencyTest extends TestCase
         $frequency = Frequency::dailyAt(23, 59);
         $time = new DateTimeImmutable('2026-05-15 23:58:30 UTC');
 
-        $this->assertFalse($frequency->isDue($time));
-        $this->assertTrue($frequency->isDue($time->modify('+1 minute')));
+        $this->assertFalse(
+            $frequency->isDue($time)
+        );
+
+        $this->assertTrue(
+            $frequency->isDue($time->modify('+1 minute'))
+        );
 
         $this->assertSame(
             '23:59:00',
@@ -30,8 +35,13 @@ final class FrequencyTest extends TestCase
 
         $time = new DateTimeImmutable('2026-05-15 12:29:35 UTC');
 
-        $this->assertFalse($frequency->isDue($time));
-        $this->assertTrue($frequency->isDue($time->modify('+1 minute')));
+        $this->assertFalse(
+            $frequency->isDue($time)
+        );
+
+        $this->assertTrue(
+            $frequency->isDue($time->modify('+1 minute'))
+        );
 
         $this->assertSame(
             '12:30:00',
@@ -45,7 +55,9 @@ final class FrequencyTest extends TestCase
 
         $time = new DateTimeImmutable('2026-05-15 12:45 UTC');
 
-        $this->assertTrue($frequency->isDue($time));
+        $this->assertTrue(
+            $frequency->isDue($time)
+        );
 
         $this->assertSame(
             '13:45',
@@ -91,8 +103,13 @@ final class FrequencyTest extends TestCase
 
         $time = new DateTimeImmutable('2026-05-15 17:00 UTC');
 
-        $this->assertTrue($frequency->isDue($time));
-        $this->assertFalse($frequency->isDue($time->modify('+1 day')));
+        $this->assertTrue(
+            $frequency->isDue($time)
+        );
+
+        $this->assertFalse(
+            $frequency->isDue($time->modify('+1 day'))
+        );
 
         $this->assertSame(
             '2026-05-22 17:00',

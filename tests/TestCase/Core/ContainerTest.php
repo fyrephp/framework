@@ -249,6 +249,7 @@ final class ContainerTest extends TestCase
         try {
             $this->container->use(Service::class);
         } finally {
+
             $this->assertNotSame(
                 $failed,
                 $this->container->use(Service::class)
@@ -330,9 +331,20 @@ final class ContainerTest extends TestCase
         $second = $this->container->build(ArgumentService::class, ['a' => 4, 'b' => 5, 'c' => 6]);
         $third = $this->container->build(ArgumentService::class, ['c' => 7, 'a' => 8]);
 
-        $this->assertArraysAreIdentical([1, 2, 3], $first->getArguments());
-        $this->assertArraysAreIdentical([4, 5, 6], $second->getArguments());
-        $this->assertArraysAreIdentical([8, 2, 7], $third->getArguments());
+        $this->assertArraysAreIdentical(
+            [1, 2, 3],
+            $first->getArguments()
+        );
+
+        $this->assertArraysAreIdentical(
+            [4, 5, 6],
+            $second->getArguments()
+        );
+
+        $this->assertArraysAreIdentical(
+            [8, 2, 7],
+            $third->getArguments()
+        );
     }
 
     public function testBuildCircularDependency(): void
@@ -378,7 +390,10 @@ final class ContainerTest extends TestCase
     {
         $first = $this->container->build(ItemService::class);
 
-        $this->assertSame('test', $first->getItem()->getValue());
+        $this->assertSame(
+            'test',
+            $first->getItem()->getValue()
+        );
 
         $this->container->bindAttribute(ItemContext::class, function(Container $container): Item {
             $this->assertSame(
@@ -552,8 +567,15 @@ final class ContainerTest extends TestCase
         $first = static fn(int $a): int => $a;
         $second = static fn(int $b, int $a): int => $b - $a;
 
-        $this->assertSame(1, $this->container->call([$first, '__invoke'], ['a' => 1]));
-        $this->assertSame(1, $this->container->call([$second, '__invoke'], ['a' => 3, 'b' => 4]));
+        $this->assertSame(
+            1,
+            $this->container->call([$first, '__invoke'], ['a' => 1])
+        );
+
+        $this->assertSame(
+            1,
+            $this->container->call([$second, '__invoke'], ['a' => 3, 'b' => 4])
+        );
     }
 
     public function testCallClosureReleased(): void
@@ -568,7 +590,9 @@ final class ContainerTest extends TestCase
 
         unset($callback);
 
-        $this->assertNull($reference->get());
+        $this->assertNull(
+            $reference->get()
+        );
     }
 
     public function testCallInvalidMethod(): void
@@ -593,9 +617,20 @@ final class ContainerTest extends TestCase
     {
         $service = new Service();
 
-        $this->assertSame(1, $this->container->call([$service, 'value'], ['a' => 1]));
-        $this->assertSame(2, $this->container->call([$service, 'value'], ['a' => 2]));
-        $this->assertSame(3, $this->container->call([$service, 'value'], [3]));
+        $this->assertSame(
+            1,
+            $this->container->call([$service, 'value'], ['a' => 1])
+        );
+
+        $this->assertSame(
+            2,
+            $this->container->call([$service, 'value'], ['a' => 2])
+        );
+
+        $this->assertSame(
+            3,
+            $this->container->call([$service, 'value'], [3])
+        );
     }
 
     public function testCallPositionalArgumentsBeforeAutowiringAndDefaults(): void
@@ -639,7 +674,11 @@ final class ContainerTest extends TestCase
         $second = $this->container->call($callback);
 
         $this->assertNotSame($first, $second);
-        $this->assertSame($this->container->use(InnerService::class), $second);
+
+        $this->assertSame(
+            $this->container->use(InnerService::class),
+            $second
+        );
     }
 
     public function testCallUnmatchedArguments(): void

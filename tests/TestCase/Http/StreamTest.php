@@ -45,8 +45,14 @@ final class StreamTest extends TestCase
 
         Stream::copy($source, $target);
 
-        $this->assertSame('cdef', (string) $output);
-        $this->assertTrue($source->isReadable());
+        $this->assertSame(
+            'cdef',
+            (string) $output
+        );
+
+        $this->assertTrue(
+            $source->isReadable()
+        );
     }
 
     public function testCopyRejectsStalledWrite(): void

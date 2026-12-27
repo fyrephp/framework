@@ -10,13 +10,13 @@ use Fyre\ORM\Exceptions\PersistenceFailedException;
 use Fyre\ORM\Relationships\MorphTo;
 use InvalidArgumentException;
 use ReflectionClass;
+use WeakMap;
 
 use function array_any;
 use function array_filter;
 use function count;
 use function is_array;
 use function preg_replace;
-use function spl_object_id;
 use function sprintf;
 
 /**
@@ -245,13 +245,17 @@ abstract class Factory
         array|string|null $associated = null
     ): array {
         // Calls to data() inside definition() share the current build's recursion guard.
-        static $paths = [];
+        static $mainPath = new WeakMap();
+        static $fiberPaths = new WeakMap();
 
         $fiber = Fiber::getCurrent();
-        $context = $fiber ? spl_object_id($fiber) : 0;
-        $key = spl_object_id($this);
+        $path = $mainPath;
 
-        if (isset($paths[$context][$key])) {
+        if ($fiber) {
+            $path = $fiberPaths[$fiber] ??= new WeakMap();
+        }
+
+        if (isset($path[$this])) {
             throw new OrmException(sprintf(
                 'Circular factory definition for `%s`.',
                 static::class
@@ -259,25 +263,21 @@ abstract class Factory
         }
 
         // A recursive definition can construct a fresh factory at each level.
-        if (count($paths[$context] ?? []) >= static::MAX_DEPTH) {
+        if (count($path) >= static::MAX_DEPTH) {
             throw new OrmException(sprintf(
                 'Factory nesting exceeds the maximum depth of %d.',
                 static::MAX_DEPTH
             ));
         }
 
-        $paths[$context][$key] = true;
+        $path[$this] = true;
 
         try {
             $data = [...$this->definition(), ...$this->state, ...$overrides];
 
             return static::resolveFields($data, $model ?? $this, $associated);
         } finally {
-            unset($paths[$context][$key]);
-
-            if ($paths[$context] === []) {
-                unset($paths[$context]);
-            }
+            unset($path[$this]);
         }
     }
 
@@ -373,7 +373,9 @@ abstract class Factory
             $relationship = $properties[$key] ?? null;
 
             if (!$relationship) {
-                $data[$key] = $value instanceof Factory ? $value->data() : static::resolveFields($value, null, null);
+                $data[$key] = $value instanceof Factory ?
+                    $value->data() :
+                    static::resolveFields($value, null, null);
 
                 continue;
             }

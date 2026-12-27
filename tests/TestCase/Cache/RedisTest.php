@@ -78,7 +78,9 @@ final class RedisTest extends TestCase
             $command->run()
         );
 
-        $this->assertFalse($this->cacher->has('test'));
+        $this->assertFalse(
+            $this->cacher->has('test')
+        );
     }
 
     #[DataProvider('clearPrefixProvider')]
@@ -104,8 +106,14 @@ final class RedisTest extends TestCase
             $command->run('other')
         );
 
-        $this->assertFalse($other->has('test'));
-        $this->assertSame('keep', $this->cacher->get('test'));
+        $this->assertFalse(
+            $other->has('test')
+        );
+
+        $this->assertSame(
+            'keep',
+            $this->cacher->get('test')
+        );
     }
 
     public function testClearWithoutPrefixAllowsFlushWhenEnabled(): void

@@ -50,7 +50,10 @@ final class DbQueueCommandTest extends TestCase
             $this->commandRunner->run('db:queue:setup', ['db' => 'jobs'])
         );
 
-        $this->assertSame(1, $queues->use()->stats()['queued']);
+        $this->assertSame(
+            1,
+            $queues->use()->stats()['queued']
+        );
 
         rewind($this->output);
 
@@ -72,7 +75,10 @@ final class DbQueueCommandTest extends TestCase
         $message = $queue->pop();
 
         $this->assertInstanceOf(Message::class, $message);
-        $this->assertFalse($queue->fail($message));
+
+        $this->assertFalse(
+            $queue->fail($message)
+        );
 
         $id = $queue->getFailed() |> array_key_first(...);
 
@@ -83,8 +89,15 @@ final class DbQueueCommandTest extends TestCase
             $this->commandRunner->run('queue:retry', [$id, 'force' => true])
         );
 
-        $this->assertSame([], $queue->getFailed());
-        $this->assertSame(1, $queue->stats()['queued']);
+        $this->assertSame(
+            [],
+            $queue->getFailed()
+        );
+
+        $this->assertSame(
+            1,
+            $queue->stats()['queued']
+        );
     }
 
     #[RequiresPhpExtension('pcntl')]

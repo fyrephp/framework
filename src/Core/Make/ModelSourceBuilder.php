@@ -68,8 +68,25 @@ use const PHP_EOL;
  * @internal
  *
  * @phpstan-type EnumData array{field: string, className: string, cases: string, values: string[]}
- * @phpstan-type RelationshipData array{type: 'belongsTo'|'hasMany'|'hasOne'|'manyToMany', alias: string, targetModel: string, foreignKey: string[], bindingKey: string[], nullable: bool, options: array<string, string|string[]>}
- * @phpstan-type ModelRelationshipData array{type: 'belongsTo'|'hasMany'|'hasOne'|'manyToMany', alias: string, targetModel: string, targetModelClass: string, foreignKey: string[], bindingKey: string[], nullable: bool, options: array<string, string|string[]>}
+ * @phpstan-type RelationshipData array{
+ *     type: 'belongsTo'|'hasMany'|'hasOne'|'manyToMany',
+ *     alias: string,
+ *     targetModel: string,
+ *     foreignKey: string[],
+ *     bindingKey: string[],
+ *     nullable: bool,
+ *     options: array<string, string|string[]>
+ * }
+ * @phpstan-type ModelRelationshipData array{
+ *     type: 'belongsTo'|'hasMany'|'hasOne'|'manyToMany',
+ *     alias: string,
+ *     targetModel: string,
+ *     targetModelClass: string,
+ *     foreignKey: string[],
+ *     bindingKey: string[],
+ *     nullable: bool,
+ *     options: array<string, string|string[]>
+ * }
  * @phpstan-type ValidatorRuleData array{rule: string, options?: array<string, string>}
  */
 class ModelSourceBuilder

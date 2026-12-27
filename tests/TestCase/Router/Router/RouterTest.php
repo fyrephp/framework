@@ -45,12 +45,20 @@ final class RouterTest extends TestCase
         $original = $router->get('old', static function(): void {}, as: 'home');
         $current = $router->get('new', static function(): void {}, as: 'home');
 
-        $this->assertNull($router->getRouteAlias($original));
-        $this->assertSame('home', $router->getRouteAlias($current));
+        $this->assertNull(
+            $router->getRouteAlias($original)
+        );
+
+        $this->assertSame(
+            'home',
+            $router->getRouteAlias($current)
+        );
 
         $router->clear();
 
-        $this->assertNull($router->getRouteAlias($current));
+        $this->assertNull(
+            $router->getRouteAlias($current)
+        );
     }
 
     public function testClear(): void

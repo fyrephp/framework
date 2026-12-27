@@ -301,6 +301,8 @@ abstract class Relationship
 
     /**
      * Returns the batch size for related writes.
+     *
+     * @return int|null The batch size, or null for ordered writes.
      */
     public function getBatchSize(): int|null
     {
@@ -790,6 +792,7 @@ abstract class Relationship
      * @param bool $cascade Whether to delete related children.
      * @param bool $events Whether to trigger events.
      * @param mixed ...$options The delete options.
+     * @return bool Whether the unlink was successful.
      */
     public function unlinkRelated(
         array|Traversable $relations,

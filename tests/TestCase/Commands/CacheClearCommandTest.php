@@ -47,11 +47,23 @@ final class CacheClearCommandTest extends TestCase
             $this->commandRunner->run('cache:clear', ['config' => 'other'])
         );
 
-        $this->assertSame('keep', $default->get('key'));
-        $this->assertFalse($other->has('key'));
+        $this->assertSame(
+            'keep',
+            $default->get('key')
+        );
 
-        $this->assertTrue($manager->hasConfig('other'));
-        $this->assertSame($other, $manager->use('other'));
+        $this->assertFalse(
+            $other->has('key')
+        );
+
+        $this->assertTrue(
+            $manager->hasConfig('other')
+        );
+
+        $this->assertSame(
+            $other,
+            $manager->use('other')
+        );
     }
 
     public function testClearDisabled(): void
@@ -65,7 +77,9 @@ final class CacheClearCommandTest extends TestCase
             $this->commandRunner->run('cache:clear')
         );
 
-        $this->assertFalse($manager->isEnabled());
+        $this->assertFalse(
+            $manager->isEnabled()
+        );
     }
 
     public function testClearFailure(): void

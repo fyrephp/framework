@@ -35,6 +35,9 @@ class IsUnique implements BatchRuleInterface
         protected string|null $message = null
     ) {}
 
+    /**
+     * {@inheritDoc}
+     */
     #[Override]
     public function __invoke(Entity $entity, Model $model, Lang $lang): bool
     {
@@ -60,6 +63,9 @@ class IsUnique implements BatchRuleInterface
         return false;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     #[Override]
     public function batchSize(array $entities): int
     {
@@ -80,6 +86,9 @@ class IsUnique implements BatchRuleInterface
         return CandidateQuery::maxRows($this->fields);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     #[Override]
     public function validateMany(array $entities, Model $model, Lang $lang): array
     {
@@ -127,7 +136,9 @@ class IsUnique implements BatchRuleInterface
     /**
      * Checks whether a nullable field exempts the row from the rule.
      *
+     * @param Model $model The source model.
      * @param array<string, mixed> $values The field values.
+     * @return bool Whether to skip the uniqueness check.
      */
     protected function allowsNull(Model $model, array $values): bool
     {
@@ -146,6 +157,9 @@ class IsUnique implements BatchRuleInterface
 
     /**
      * Checks whether the entity is new or any unique field is dirty.
+     *
+     * @param Entity $entity The entity being validated.
+     * @return bool Whether the entity is new or a unique field is dirty.
      */
     protected function hasChanges(Entity $entity): bool
     {
@@ -154,6 +168,9 @@ class IsUnique implements BatchRuleInterface
 
     /**
      * Records the uniqueness error on each field.
+     *
+     * @param Entity $entity The entity being validated.
+     * @param Lang $lang The language service.
      */
     protected function setErrors(Entity $entity, Lang $lang): void
     {

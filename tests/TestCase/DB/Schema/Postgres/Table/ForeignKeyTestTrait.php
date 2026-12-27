@@ -80,6 +80,7 @@ trait ForeignKeyTestTrait
                 ->primaryKey();
 
             $this->assertIsArray($primaryKey);
+
             $this->assertArraysAreIdentical(
                 ['tenant_id', 'id'],
                 $primaryKey

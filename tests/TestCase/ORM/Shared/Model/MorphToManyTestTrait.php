@@ -42,25 +42,46 @@ trait MorphToManyTestTrait
         try {
             $Items->saveOrFail($item);
 
-            $this->assertSame(3, $inserts);
+            $this->assertSame(
+                3,
+                $inserts
+            );
 
             foreach ($item->get('tags') as $tag) {
                 $link = $tag->get('_joinData');
                 $stored = $Taggings->get($link->get('id'));
 
-                $this->assertSame($item->id, $stored->get('subject_id'));
-                $this->assertSame($tag->get('id'), $stored->get('tag_id'));
+                $this->assertSame(
+                    $item->id,
+                    $stored->get('subject_id')
+                );
+
+                $this->assertSame(
+                    $tag->get('id'),
+                    $stored->get('tag_id')
+                );
             }
         } finally {
             $this->db->rollback();
         }
 
-        $this->assertNull($item->id);
-        $this->assertSame(0, $Taggings->find()->count());
+        $this->assertNull(
+            $item->id
+        );
+
+        $this->assertSame(
+            0,
+            $Taggings->find()->count()
+        );
 
         foreach ($item->get('tags') as $tag) {
-            $this->assertNull($tag->get('_joinData'));
-            $this->assertTrue($tag->isNew());
+            $this->assertNull(
+                $tag->get('_joinData')
+            );
+
+            $this->assertTrue(
+                $tag->isNew()
+            );
         }
     }
 

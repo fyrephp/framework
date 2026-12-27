@@ -66,9 +66,20 @@ trait RulesTestTrait
             $Posts->saveMany($posts, batchSize: 250)
         );
 
-        $this->assertSame(4, $queries['references']);
-        $this->assertSame(4, $queries['unique']);
-        $this->assertSame(1000, $queries['inserts']);
+        $this->assertSame(
+            4,
+            $queries['references']
+        );
+
+        $this->assertSame(
+            4,
+            $queries['unique']
+        );
+
+        $this->assertSame(
+            1000,
+            $queries['inserts']
+        );
     }
 
     public function testBatchRulesRunOncePerEntity(): void
@@ -99,8 +110,15 @@ trait RulesTestTrait
             $Posts->saveMany($posts, batchSize: 2)
         );
 
-        $this->assertSame(2, $checks);
-        $this->assertSame(2, $saves);
+        $this->assertSame(
+            2,
+            $checks
+        );
+
+        $this->assertSame(
+            2,
+            $saves
+        );
     }
 
     public function testDebug(): void
@@ -171,9 +189,18 @@ trait RulesTestTrait
             $Posts->saveMany($posts, batchSize: 2)
         );
 
-        $this->assertSame(2, $calls);
-        $this->assertEmpty($posts[0]->getErrors());
-        $this->assertNotEmpty($posts[1]->getError('user_id'));
+        $this->assertSame(
+            2,
+            $calls
+        );
+
+        $this->assertEmpty(
+            $posts[0]->getErrors()
+        );
+
+        $this->assertNotEmpty(
+            $posts[1]->getError('user_id')
+        );
     }
 
     public function testExistsInBatchChangedReference(): void
@@ -239,10 +266,21 @@ trait RulesTestTrait
             $OrderItems->saveMany($items, batchSize: 3)
         );
 
-        $this->assertEmpty($items[0]->getErrors());
-        $this->assertNotEmpty($items[1]->getError('tenant_id'));
-        $this->assertNotEmpty($items[1]->getError('order_id'));
-        $this->assertEmpty($items[2]->getErrors());
+        $this->assertEmpty(
+            $items[0]->getErrors()
+        );
+
+        $this->assertNotEmpty(
+            $items[1]->getError('tenant_id')
+        );
+
+        $this->assertNotEmpty(
+            $items[1]->getError('order_id')
+        );
+
+        $this->assertEmpty(
+            $items[2]->getErrors()
+        );
     }
 
     public function testExistsInBatchFailure(): void
@@ -276,8 +314,15 @@ trait RulesTestTrait
             $caught = $e;
         }
 
-        $this->assertInstanceOf(PersistenceFailedException::class, $caught);
-        $this->assertSame($posts[2], $caught->getEntity());
+        $this->assertInstanceOf(
+            PersistenceFailedException::class,
+            $caught
+        );
+
+        $this->assertSame(
+            $posts[2],
+            $caught->getEntity()
+        );
 
         $this->assertArraysAreIdentical(
             [
@@ -287,10 +332,22 @@ trait RulesTestTrait
             $posts[2]->getErrors()
         );
 
-        $this->assertSame(0, $Posts->find()->count());
-        $this->assertNull($posts[0]->id);
-        $this->assertTrue($posts[0]->isNew());
-        $this->assertTrue($posts[0]->isDirty());
+        $this->assertSame(
+            0,
+            $Posts->find()->count()
+        );
+
+        $this->assertNull(
+            $posts[0]->id
+        );
+
+        $this->assertTrue(
+            $posts[0]->isNew()
+        );
+
+        $this->assertTrue(
+            $posts[0]->isDirty()
+        );
     }
 
     public function testExistsInBatchParameterLimit(): void
@@ -319,9 +376,18 @@ trait RulesTestTrait
             $Posts->saveMany($posts, events: false, batchSize: 501)
         );
 
-        $this->assertSame(2, $lookups);
-        $this->assertNotEmpty($posts[0]->getError('user_id'));
-        $this->assertNotEmpty($posts[500]->getError('user_id'));
+        $this->assertSame(
+            2,
+            $lookups
+        );
+
+        $this->assertNotEmpty(
+            $posts[0]->getError('user_id')
+        );
+
+        $this->assertNotEmpty(
+            $posts[500]->getError('user_id')
+        );
     }
 
     public function testExistsInBatchStringComparison(): void
@@ -358,10 +424,23 @@ trait RulesTestTrait
             $Posts->saveMany($posts, batchSize: 3)
         );
 
-        $this->assertSame(1, $lookups);
-        $this->assertSame(!$matches, $posts[0]->hasErrors());
-        $this->assertEmpty($posts[1]->getErrors());
-        $this->assertNotEmpty($posts[2]->getError('title'));
+        $this->assertSame(
+            1,
+            $lookups
+        );
+
+        $this->assertSame(
+            !$matches,
+            $posts[0]->hasErrors()
+        );
+
+        $this->assertEmpty(
+            $posts[1]->getErrors()
+        );
+
+        $this->assertNotEmpty(
+            $posts[2]->getError('title')
+        );
     }
 
     public function testExistsInBatchUnchangedReference(): void
@@ -411,11 +490,22 @@ trait RulesTestTrait
             $Posts->saveMany($posts, batchSize: 2)
         );
 
-        $this->assertEmpty($posts[0]->getErrors());
-        $this->assertNotEmpty($posts[1]->getError('title'));
-        $this->assertNotEmpty($posts[1]->getError('user_id'));
+        $this->assertEmpty(
+            $posts[0]->getErrors()
+        );
 
-        $this->assertSame(0, $Posts->find()->count());
+        $this->assertNotEmpty(
+            $posts[1]->getError('title')
+        );
+
+        $this->assertNotEmpty(
+            $posts[1]->getError('user_id')
+        );
+
+        $this->assertSame(
+            0,
+            $Posts->find()->count()
+        );
     }
 
     public function testExistsInCallback(): void
@@ -528,7 +618,9 @@ trait RulesTestTrait
             $Notes->save($note, saveRelated: false)
         );
 
-        $this->assertNotEmpty($note->getError('subject_id'));
+        $this->assertNotEmpty(
+            $note->getError('subject_id')
+        );
     }
 
     public function testExistsInMorphTypeChange(): void
@@ -560,7 +652,9 @@ trait RulesTestTrait
             $Notes->save($note)
         );
 
-        $this->assertNotEmpty($note->getError('subject_id'));
+        $this->assertNotEmpty(
+            $note->getError('subject_id')
+        );
     }
 
     public function testExistsInNull(): void
@@ -732,11 +826,22 @@ trait RulesTestTrait
             $Items->saveMany($items, batchSize: 2)
         );
 
-        $this->assertEmpty($items[0]->getErrors());
-        $this->assertNotEmpty($items[3]->getError('name'));
+        $this->assertEmpty(
+            $items[0]->getErrors()
+        );
 
-        $this->assertNull($items[0]->id);
-        $this->assertSame(0, $Items->find()->count());
+        $this->assertNotEmpty(
+            $items[3]->getError('name')
+        );
+
+        $this->assertNull(
+            $items[0]->id
+        );
+
+        $this->assertSame(
+            0,
+            $Items->find()->count()
+        );
     }
 
     public function testIsUniqueBatchBeforeRules(): void
@@ -764,7 +869,9 @@ trait RulesTestTrait
             $Posts->saveMany($posts, batchSize: 2)
         );
 
-        $this->assertNotEmpty($posts[1]->getError('title'));
+        $this->assertNotEmpty(
+            $posts[1]->getError('title')
+        );
     }
 
     public function testIsUniqueBatchCallback(): void
@@ -787,8 +894,13 @@ trait RulesTestTrait
             $Items->saveMany($items, batchSize: 4)
         );
 
-        $this->assertEmpty($items[1]->getErrors());
-        $this->assertNotEmpty($items[3]->getError('name'));
+        $this->assertEmpty(
+            $items[1]->getErrors()
+        );
+
+        $this->assertNotEmpty(
+            $items[3]->getError('name')
+        );
     }
 
     public function testIsUniqueBatchComposite(): void
@@ -808,8 +920,13 @@ trait RulesTestTrait
             $Posts->saveMany($posts, batchSize: 3)
         );
 
-        $this->assertEmpty($posts[0]->getErrors());
-        $this->assertEmpty($posts[1]->getErrors());
+        $this->assertEmpty(
+            $posts[0]->getErrors()
+        );
+
+        $this->assertEmpty(
+            $posts[1]->getErrors()
+        );
 
         $this->assertArraysAreIdentical(
             [
@@ -844,10 +961,23 @@ trait RulesTestTrait
             $Items->saveMany($items, batchSize: 4)
         );
 
-        $this->assertEmpty($items[0]->getErrors());
-        $this->assertSame($matches, $items[1]->hasErrors());
-        $this->assertSame($matches, $items[2]->hasErrors());
-        $this->assertNotEmpty($items[3]->getError('name'));
+        $this->assertEmpty(
+            $items[0]->getErrors()
+        );
+
+        $this->assertSame(
+            $matches,
+            $items[1]->hasErrors()
+        );
+
+        $this->assertSame(
+            $matches,
+            $items[2]->hasErrors()
+        );
+
+        $this->assertNotEmpty(
+            $items[3]->getError('name')
+        );
     }
 
     public function testIsUniqueBatchMissingField(): void
@@ -876,9 +1006,19 @@ trait RulesTestTrait
             $Notes->saveMany($notes, batchSize: 2)
         );
 
-        $this->assertSame(3, $lookups);
-        $this->assertNotEmpty($notes[3]->getError('tenant_id'));
-        $this->assertSame(0, $Notes->find()->count());
+        $this->assertSame(
+            3,
+            $lookups
+        );
+
+        $this->assertNotEmpty(
+            $notes[3]->getError('tenant_id')
+        );
+
+        $this->assertSame(
+            0,
+            $Notes->find()->count()
+        );
     }
 
     public function testIsUniqueBatchNull(): void
@@ -898,9 +1038,17 @@ trait RulesTestTrait
             $Posts->saveMany($posts, batchSize: 2)
         );
 
-        $this->assertEmpty($posts[0]->getErrors());
-        $this->assertEmpty($posts[1]->getError('user_id'));
-        $this->assertNotEmpty($posts[1]->getError('content'));
+        $this->assertEmpty(
+            $posts[0]->getErrors()
+        );
+
+        $this->assertEmpty(
+            $posts[1]->getError('user_id')
+        );
+
+        $this->assertNotEmpty(
+            $posts[1]->getError('content')
+        );
     }
 
     public function testIsUniqueBatchSingleCandidate(): void
@@ -926,9 +1074,17 @@ trait RulesTestTrait
             $Posts->saveMany($posts, batchSize: 3)
         );
 
-        $this->assertEmpty($posts[0]->getErrors());
-        $this->assertNotEmpty($posts[1]->getError('user_id'));
-        $this->assertEmpty($posts[2]->getErrors());
+        $this->assertEmpty(
+            $posts[0]->getErrors()
+        );
+
+        $this->assertNotEmpty(
+            $posts[1]->getError('user_id')
+        );
+
+        $this->assertEmpty(
+            $posts[2]->getErrors()
+        );
     }
 
     public function testIsUniqueBatchUpdates(): void
@@ -969,12 +1125,18 @@ trait RulesTestTrait
         ]);
 
         try {
+
             $this->assertFalse(
                 $Items->saveMany($items, batchSize: 2)
             );
 
-            $this->assertNotEmpty($items[2]->getError('name'));
-            $this->assertNull($items[0]->id);
+            $this->assertNotEmpty(
+                $items[2]->getError('name')
+            );
+
+            $this->assertNull(
+                $items[0]->id
+            );
         } finally {
             $reader->disconnect();
         }
@@ -1180,9 +1342,20 @@ trait RulesTestTrait
             $Posts->saveMany($posts, batchSize: 2)
         );
 
-        $this->assertCount(2, $queries);
-        $this->assertStringStartsWith('UPDATE', $queries[0]);
-        $this->assertStringStartsWith('UPDATE', $queries[1]);
+        $this->assertCount(
+            2,
+            $queries
+        );
+
+        $this->assertStringStartsWith(
+            'UPDATE',
+            $queries[0]
+        );
+
+        $this->assertStringStartsWith(
+            'UPDATE',
+            $queries[1]
+        );
 
         $posts[1]->set('user_id', 1);
 
@@ -1190,7 +1363,9 @@ trait RulesTestTrait
             $Posts->save($posts[1])
         );
 
-        $this->assertNotEmpty($posts[1]->getError('title'));
+        $this->assertNotEmpty(
+            $posts[1]->getError('title')
+        );
     }
 
     public function testIsUniqueUnchangedCallback(): void
@@ -1215,7 +1390,9 @@ trait RulesTestTrait
             $Posts->save($posts[0])
         );
 
-        $this->assertNotEmpty($posts[0]->getError('title'));
+        $this->assertNotEmpty(
+            $posts[0]->getError('title')
+        );
     }
 
     public function testIsUniqueUpdate(): void

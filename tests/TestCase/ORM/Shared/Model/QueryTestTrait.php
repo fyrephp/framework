@@ -333,10 +333,25 @@ trait QueryTestTrait
             $Parents->deleteManyOrFail([$parents[2], $parents[0]], batchSize: 2)
         );
 
-        $this->assertSame(1, $lookups);
-        $this->assertSame([3, 1], $deleted);
-        $this->assertSame(1, $Parents->find()->count());
-        $this->assertSame(2, $Children->find()->firstOrFail()->get('cascade_parent_id'));
+        $this->assertSame(
+            1,
+            $lookups
+        );
+
+        $this->assertSame(
+            [3, 1],
+            $deleted
+        );
+
+        $this->assertSame(
+            1,
+            $Parents->find()->count()
+        );
+
+        $this->assertSame(
+            2,
+            $Children->find()->firstOrFail()->get('cascade_parent_id')
+        );
     }
 
     public function testDeleteManyBatchCascadeFailure(): void
@@ -359,11 +374,25 @@ trait QueryTestTrait
             $caught = $e;
         }
 
-        $this->assertInstanceOf(PersistenceFailedException::class, $caught);
-        $this->assertSame($users[1], $caught->getEntity());
+        $this->assertInstanceOf(
+            PersistenceFailedException::class,
+            $caught
+        );
 
-        $this->assertSame(2, $Users->find()->count());
-        $this->assertSame(2, $Posts->find()->count());
+        $this->assertSame(
+            $users[1],
+            $caught->getEntity()
+        );
+
+        $this->assertSame(
+            2,
+            $Users->find()->count()
+        );
+
+        $this->assertSame(
+            2,
+            $Posts->find()->count()
+        );
     }
 
     public function testDeleteManyBatchCascadeStringKeys(): void
@@ -390,7 +419,9 @@ trait QueryTestTrait
             $Parents->deleteMany($parents, batchSize: 2)
         );
 
-        $this->assertNull($Children->get(1)->get('cascade_parent_id'));
+        $this->assertNull(
+            $Children->get(1)->get('cascade_parent_id')
+        );
     }
 
     public function testDeleteManyBatchCompositeKeys(): void
@@ -418,9 +449,20 @@ trait QueryTestTrait
             $CompositeItems->deleteMany([$items[3], $items[1], $items[0]], batchSize: 3)
         );
 
-        $this->assertSame(1, $deletes);
-        $this->assertSame(1, $CompositeItems->find()->count());
-        $this->assertSame('Keep', $CompositeItems->get([1, 2])->name);
+        $this->assertSame(
+            1,
+            $deletes
+        );
+
+        $this->assertSame(
+            1,
+            $CompositeItems->find()->count()
+        );
+
+        $this->assertSame(
+            'Keep',
+            $CompositeItems->get([1, 2])->name
+        );
     }
 
     /**
@@ -456,13 +498,34 @@ trait QueryTestTrait
             $caught = $e;
         }
 
-        $this->assertInstanceOf(PersistenceFailedException::class, $caught);
-        $this->assertSame('Failed to delete entities for model `Items`.', $caught->getMessage());
-        $this->assertSame($items[$failedIndex], $caught->getEntity());
+        $this->assertInstanceOf(
+            PersistenceFailedException::class,
+            $caught
+        );
 
-        $this->assertSame($expected, $deleted);
-        $this->assertSame(6, $Items->find()->count());
-        $this->assertFalse($this->db->inTransaction());
+        $this->assertSame(
+            'Failed to delete entities for model `Items`.',
+            $caught->getMessage()
+        );
+
+        $this->assertSame(
+            $items[$failedIndex],
+            $caught->getEntity()
+        );
+
+        $this->assertSame(
+            $expected,
+            $deleted
+        );
+
+        $this->assertSame(
+            6,
+            $Items->find()->count()
+        );
+
+        $this->assertFalse(
+            $this->db->inTransaction()
+        );
     }
 
     public function testDeleteManyBatchParameterLimit(): void
@@ -491,8 +554,15 @@ trait QueryTestTrait
             $CompositeItems->deleteManyOrFail($items, events: false, batchSize: 500)
         );
 
-        $this->assertSame(2, $deletes);
-        $this->assertSame(0, $CompositeItems->find()->count());
+        $this->assertSame(
+            2,
+            $deletes
+        );
+
+        $this->assertSame(
+            0,
+            $CompositeItems->find()->count()
+        );
     }
 
     public function testDeleteManyBatchSizeInvalid(): void
@@ -1454,8 +1524,14 @@ trait QueryTestTrait
             $Posts->saveMany($posts, batchSize: 2)
         );
 
-        $this->assertSame(0, $Posts->find()->count());
-        $this->assertNull($posts[0]->id);
+        $this->assertSame(
+            0,
+            $Posts->find()->count()
+        );
+
+        $this->assertNull(
+            $posts[0]->id
+        );
     }
 
     public function testSaveManyBatchChildFailure(): void
@@ -1483,9 +1559,20 @@ trait QueryTestTrait
             $Users->saveMany($users, batchSize: 2)
         );
 
-        $this->assertSame([], $saved);
-        $this->assertSame(0, $Users->find()->count());
-        $this->assertSame(0, $this->modelRegistry->use('Posts')->find()->count());
+        $this->assertSame(
+            [],
+            $saved
+        );
+
+        $this->assertSame(
+            0,
+            $Users->find()->count()
+        );
+
+        $this->assertSame(
+            0,
+            $this->modelRegistry->use('Posts')->find()->count()
+        );
     }
 
     public function testSaveManyBatchCompositeUpdates(): void
@@ -1514,7 +1601,10 @@ trait QueryTestTrait
             $CompositeItems->saveMany($items, batchSize: 2)
         );
 
-        $this->assertSame(1, $updates);
+        $this->assertSame(
+            1,
+            $updates
+        );
 
         $this->assertSame(
             ['Updated', null],
@@ -1524,8 +1614,13 @@ trait QueryTestTrait
                 ->toList()
         );
 
-        $this->assertFalse($items[0]->isDirty());
-        $this->assertFalse($items[1]->isDirty());
+        $this->assertFalse(
+            $items[0]->isDirty()
+        );
+
+        $this->assertFalse(
+            $items[1]->isDirty()
+        );
     }
 
     public function testSaveManyBatchGeneratedIds(): void
@@ -1559,10 +1654,25 @@ trait QueryTestTrait
             $Parents->saveManyOrFail($parents, batchSize: 4)
         );
 
-        $this->assertSame(5, $inserts);
-        $this->assertSame('B', $Parents->get($parents[0]->get('id'))->get('code'));
-        $this->assertSame('A', $Parents->get($parents[1]->get('id'))->get('code'));
-        $this->assertNotSame($parents[2]->get('id'), $parents[3]->get('id'));
+        $this->assertSame(
+            5,
+            $inserts
+        );
+
+        $this->assertSame(
+            'B',
+            $Parents->get($parents[0]->get('id'))->get('code')
+        );
+
+        $this->assertSame(
+            'A',
+            $Parents->get($parents[1]->get('id'))->get('code')
+        );
+
+        $this->assertNotSame(
+            $parents[2]->get('id'),
+            $parents[3]->get('id')
+        );
 
         $this->assertSame(
             [$parents[0]->get('id'), $parents[0]->get('id'), $parents[1]->get('id')],
@@ -1593,7 +1703,10 @@ trait QueryTestTrait
             $Notes->saveMany($notes, checkRules: false, batchSize: 4)
         );
 
-        $this->assertSame(2, $inserts);
+        $this->assertSame(
+            2,
+            $inserts
+        );
 
         $this->assertSame(
             [1, 1, 2, 3],
@@ -1604,9 +1717,18 @@ trait QueryTestTrait
         );
 
         foreach ($notes as $note) {
-            $this->assertFalse($note->isNew());
-            $this->assertFalse($note->isDirty());
-            $this->assertSame('Notes', $note->getModelAlias());
+            $this->assertFalse(
+                $note->isNew()
+            );
+
+            $this->assertFalse(
+                $note->isDirty()
+            );
+
+            $this->assertSame(
+                'Notes',
+                $note->getModelAlias()
+            );
         }
     }
 
@@ -1643,7 +1765,10 @@ trait QueryTestTrait
             $Items->saveMany($items, batchSize: 5)
         );
 
-        $this->assertSame(['update', 'update', 'insert'], $writes);
+        $this->assertSame(
+            ['update', 'update', 'insert'],
+            $writes
+        );
 
         $this->assertSame(
             ['Last', 'Second', 'New', 'Another'],
@@ -1678,7 +1803,10 @@ trait QueryTestTrait
 
         $Items->saveManyOrFail($items, events: false, batchSize: 500);
 
-        $this->assertSame(2, $inserts);
+        $this->assertSame(
+            2,
+            $inserts
+        );
 
         foreach ($items as $item) {
             $item->name = 'Updated';
@@ -1686,7 +1814,10 @@ trait QueryTestTrait
 
         $Items->saveManyOrFail($items, events: false, batchSize: 500);
 
-        $this->assertSame(2, $updates);
+        $this->assertSame(
+            2,
+            $updates
+        );
 
         $this->assertSame(
             500,
@@ -1726,12 +1857,30 @@ trait QueryTestTrait
             $caught = $e;
         }
 
-        $this->assertInstanceOf(PersistenceFailedException::class, $caught);
-        $this->assertSame($items[1], $caught->getEntity());
-        $this->assertSame('Failed to save entities for model `Items`.', $caught->getMessage());
+        $this->assertInstanceOf(
+            PersistenceFailedException::class,
+            $caught
+        );
 
-        $this->assertSame($expected, $checked);
-        $this->assertSame(0, $Items->find()->count());
+        $this->assertSame(
+            $items[1],
+            $caught->getEntity()
+        );
+
+        $this->assertSame(
+            'Failed to save entities for model `Items`.',
+            $caught->getMessage()
+        );
+
+        $this->assertSame(
+            $expected,
+            $checked
+        );
+
+        $this->assertSame(
+            0,
+            $Items->find()->count()
+        );
     }
 
     public function testSaveManyBatchSizeInvalid(): void
@@ -1792,7 +1941,10 @@ trait QueryTestTrait
             $Posts->saveMany($posts, batchSize: 3)
         );
 
-        $this->assertSame(2, $updates);
+        $this->assertSame(
+            2,
+            $updates
+        );
 
         $stored = $Posts->find(orderBy: ['id' => 'ASC'])->all();
 
@@ -1832,8 +1984,13 @@ trait QueryTestTrait
             $Items->find()->all()->extract('name')->toList()
         );
 
-        $this->assertFalse($items[0]->isDirty());
-        $this->assertFalse($items[1]->isDirty());
+        $this->assertFalse(
+            $items[0]->isDirty()
+        );
+
+        $this->assertFalse(
+            $items[1]->isDirty()
+        );
     }
 
     #[DataProvider('batchSizeProvider')]
@@ -1902,7 +2059,10 @@ trait QueryTestTrait
             $CompositeItems->saveMany($items)
         );
 
-        $this->assertSame(2, $queries);
+        $this->assertSame(
+            2,
+            $queries
+        );
 
         $this->assertSame(
             250,

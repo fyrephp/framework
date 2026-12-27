@@ -172,6 +172,27 @@ trait DirtyTestTrait
         );
     }
 
+    public function testExtractDirtyRespectsIsDirty(): void
+    {
+        $entity = $this->getStubBuilder(Entity::class)
+            ->onlyMethods(['isDirty'])
+            ->getStub();
+
+        $entity->method('isDirty')->willReturn(false);
+
+        $entity->set('name', 'Test');
+
+        $this->assertSame(
+            [],
+            $entity->extractDirty(['name'])
+        );
+
+        $this->assertSame(
+            [],
+            $entity->extractDirty()
+        );
+    }
+
     public function testIsDirtyFalseSetEqualDate(): void
     {
         $entity = new Entity([

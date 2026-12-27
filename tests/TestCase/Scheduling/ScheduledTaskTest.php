@@ -28,8 +28,13 @@ final class ScheduledTaskTest extends TestCase
 
         $time = new DateTimeImmutable('2026-05-15 16:15:59 UTC');
 
-        $this->assertTrue($task->isDue($time));
-        $this->assertFalse($task->isDue($time->modify('+1 second')));
+        $this->assertTrue(
+            $task->isDue($time)
+        );
+
+        $this->assertFalse(
+            $task->isDue($time->modify('+1 second'))
+        );
 
         $this->assertSame(
             '2026-05-17 02:15:00 +10:00',
@@ -42,7 +47,9 @@ final class ScheduledTaskTest extends TestCase
         $task = new ScheduledTask('reports', static function(): void {}, timeZone: 'UTC');
         $time = new DateTimeImmutable('2026-05-15 16:59:17 UTC');
 
-        $this->assertTrue($task->isDue($time));
+        $this->assertTrue(
+            $task->isDue($time)
+        );
 
         $this->assertSame(
             '17:00:00',
@@ -87,6 +94,7 @@ final class ScheduledTaskTest extends TestCase
         try {
             $task->run($manager);
         } finally {
+
             $this->assertTrue(
                 $other->run($manager)
             );
@@ -105,8 +113,13 @@ final class ScheduledTaskTest extends TestCase
         $first = new DateTimeImmutable('2026-11-01 05:30 UTC');
         $second = new DateTimeImmutable('2026-11-01 06:30 UTC');
 
-        $this->assertTrue($task->isDue($first));
-        $this->assertTrue($task->isDue($second));
+        $this->assertTrue(
+            $task->isDue($first)
+        );
+
+        $this->assertTrue(
+            $task->isDue($second)
+        );
 
         $this->assertSame(
             '2026-11-01 01:30 -05:00',
@@ -125,7 +138,9 @@ final class ScheduledTaskTest extends TestCase
 
         $time = new DateTimeImmutable('2026-03-08 06:59 UTC');
 
-        $this->assertFalse($task->isDue($time->modify('+31 minutes')));
+        $this->assertFalse(
+            $task->isDue($time->modify('+31 minutes'))
+        );
 
         $this->assertSame(
             '2026-03-09 02:30 -04:00',
@@ -149,13 +164,19 @@ final class ScheduledTaskTest extends TestCase
         $other = new ScheduledTask('reports', static function(): void {}, lockExpires: 300, cache: 'locks');
 
         $task = new ScheduledTask('reports', function() use ($other, $second): void {
-            $this->assertFalse($other->run($second));
+            $this->assertFalse(
+                $other->run($second)
+            );
         }, lockExpires: 300, cache: 'locks');
 
-        $this->assertTrue($task->run($first));
+        $this->assertTrue(
+            $task->run($first)
+        );
 
         // A completed task does not reserve the rest of the minute.
-        $this->assertTrue($other->run($second));
+        $this->assertTrue(
+            $other->run($second)
+        );
     }
 
     #[Override]

@@ -823,6 +823,10 @@ class MorphTo extends Relationship
 
     /**
      * Rejects partial links while allowing required shared keys to remain on detached rows.
+     *
+     * @param Entity $entity The source entity.
+     *
+     * @throws OrmException If the reference is incomplete.
      */
     protected function validateReference(Entity $entity): void
     {

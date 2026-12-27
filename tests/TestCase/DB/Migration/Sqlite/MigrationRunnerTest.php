@@ -87,6 +87,7 @@ final class MigrationRunnerTest extends TestCase
         try {
             $this->migrationRunner->rollback(steps: 1);
         } finally {
+
             $this->assertArraysAreIdentical(
                 ['3_Test3', '2_Test2', '1_Test1'],
                 $this->migrationRunner->getHistory()->all() |> array_column(?, 'migration')

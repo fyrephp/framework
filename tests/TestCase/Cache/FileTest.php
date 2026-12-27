@@ -67,10 +67,18 @@ final class FileTest extends TestCase
         $other->set('test', 'remove');
         $this->cacher->set('test', 'keep');
 
-        $this->assertTrue($other->clear());
+        $this->assertTrue(
+            $other->clear()
+        );
 
-        $this->assertFalse($other->has('test'));
-        $this->assertSame('keep', $this->cacher->get('test'));
+        $this->assertFalse(
+            $other->has('test')
+        );
+
+        $this->assertSame(
+            'keep',
+            $this->cacher->get('test')
+        );
     }
 
     #[RequiresPhpExtension('pcntl')]

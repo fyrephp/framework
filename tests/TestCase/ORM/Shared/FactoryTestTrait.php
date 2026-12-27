@@ -30,6 +30,7 @@ trait FactoryTestTrait
 
             $this->fail('Expected a rule failure.');
         } catch (PersistenceFailedException $exception) {
+
             $this->assertSame(
                 'Duplicate',
                 $exception->getEntity()->get('title')
@@ -179,6 +180,7 @@ trait FactoryTestTrait
 
             $this->fail('Expected a circular factory definition.');
         } catch (OrmException $e) {
+
             $this->assertSame(
                 'Circular factory definition for `Tests\Mock\Factories\UsersFactory`.',
                 $e->getMessage()
@@ -213,7 +215,10 @@ trait FactoryTestTrait
 
         $fiber->resume();
 
-        $this->assertArraysAreIdentical($data, $fiber->getReturn());
+        $this->assertArraysAreIdentical(
+            $data,
+            $fiber->getReturn()
+        );
     }
 
     public function testDataStopsRecursiveDefinitionsWithFreshInstances(): void
@@ -434,19 +439,10 @@ trait FactoryTestTrait
                 ],
             ]);
 
-        $authors = new class ($this->modelRegistry) extends UsersFactory
-        {
-            #[Override]
-            protected array|string|null $associated = 'Notes.Subject';
-
-            #[Override]
-            protected string $classAlias = 'Users';
-        };
-
         $posts = $this->container->build(PostsFactory::class);
         $users = $this->container->build(UsersFactory::class);
 
-        $author = $authors->make([
+        $author = $users->withNotes()->make([
             'notes' => [
                 ['subject' => $posts],
                 ['subject' => $users],
@@ -471,19 +467,11 @@ trait FactoryTestTrait
         $Posts = $this->modelRegistry->use('Posts');
         $Posts->morphTo('Owner', ['types' => ['user' => 'Users']]);
 
-        $notes = new class ($this->modelRegistry) extends NotesFactory
-        {
-            #[Override]
-            protected array|string|null $associated = 'Subject.Owner';
-
-            #[Override]
-            protected string $classAlias = 'Notes';
-        };
-
+        $notes = $this->container->build(NotesFactory::class);
         $posts = $this->container->build(PostsFactory::class);
         $users = $this->container->build(UsersFactory::class);
 
-        $note = $notes->make([
+        $note = $notes->withOwner()->make([
             'subject' => $posts->state(['owner' => $users]),
         ]);
 

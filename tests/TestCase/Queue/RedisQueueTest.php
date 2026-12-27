@@ -297,10 +297,17 @@ final class RedisQueueTest extends TestCase
             'unique' => true,
         ]);
 
-        $this->assertTrue($this->queue->push($message));
-        $this->assertNull($this->queue->pop());
+        $this->assertTrue(
+            $this->queue->push($message)
+        );
 
-        $this->assertTrue($this->queue->push($message));
+        $this->assertNull(
+            $this->queue->pop()
+        );
+
+        $this->assertTrue(
+            $this->queue->push($message)
+        );
     }
 
     public function testPopRejectsMessageFromAnotherQueue(): void
@@ -309,12 +316,20 @@ final class RedisQueueTest extends TestCase
 
         $payload = $this->connection->rPop('queue:default');
 
-        $this->assertIsString($payload);
+        $this->assertIsString(
+            $payload
+        );
 
         $this->connection->lPush('queue:other', $payload);
 
-        $this->assertNull($this->queue->pop('other'));
-        $this->assertSame(0, $this->connection->zCard('queue:other:processing'));
+        $this->assertNull(
+            $this->queue->pop('other')
+        );
+
+        $this->assertSame(
+            0,
+            $this->connection->zCard('queue:other:processing')
+        );
     }
 
     public function testPrefixIsolatesQueues(): void

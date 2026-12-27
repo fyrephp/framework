@@ -52,7 +52,10 @@ final class MakeSeederTest extends TestCase
 
         rewind($this->error);
 
-        $this->assertSame('', stream_get_contents($this->error));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->error)
+        );
 
         $filePath = Path::join(ROOT, 'tmp/Seeders/Examples/DemoSeeder.php');
 
@@ -85,7 +88,10 @@ final class MakeSeederTest extends TestCase
 
         rewind($this->error);
 
-        $this->assertSame('', stream_get_contents($this->error));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->error)
+        );
     }
 
     public function testMakeSeederExistingFile(): void
@@ -110,7 +116,10 @@ final class MakeSeederTest extends TestCase
 
         rewind($this->output);
 
-        $this->assertSame('', stream_get_contents($this->output));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->output)
+        );
 
         $this->assertStringEqualsFile($filePath, 'changed');
     }
@@ -138,7 +147,10 @@ final class MakeSeederTest extends TestCase
 
         rewind($this->error);
 
-        $this->assertSame('', stream_get_contents($this->error));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->error)
+        );
 
         $this->assertFileMatchesFormat(
             Make::loadStub('seeder', [
@@ -168,7 +180,10 @@ final class MakeSeederTest extends TestCase
 
         rewind($this->output);
 
-        $this->assertSame('', stream_get_contents($this->output));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->output)
+        );
     }
 
     public function testMakeSeederRegisteredNamespace(): void

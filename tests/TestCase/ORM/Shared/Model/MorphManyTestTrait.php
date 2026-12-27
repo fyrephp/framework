@@ -273,7 +273,10 @@ trait MorphManyTestTrait
 
         $Items->Notes->loadRelated([$item]);
 
-        $this->assertCount(1, $item->get('notes'));
+        $this->assertCount(
+            1,
+            $item->get('notes')
+        );
 
         $this->assertSame(
             42,
@@ -323,7 +326,10 @@ trait MorphManyTestTrait
             $Items->save($item)
         );
 
-        $this->assertSame($expected, $queries);
+        $this->assertSame(
+            $expected,
+            $queries
+        );
     }
 
     public function testMorphManySaveExistingChildWithStringKey(): void

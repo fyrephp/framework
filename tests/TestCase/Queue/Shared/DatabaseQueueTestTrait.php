@@ -50,21 +50,38 @@ trait DatabaseQueueTestTrait
             'unique' => true,
         ]);
 
-        $this->assertTrue($this->queue->push($message));
+        $this->assertTrue(
+            $this->queue->push($message)
+        );
 
         $reserved = $this->queue->pop();
 
-        $this->assertInstanceOf(Message::class, $reserved);
+        $this->assertInstanceOf(
+            Message::class,
+            $reserved
+        );
 
         $this->otherQueue->clear();
 
-        $this->assertTrue($this->otherQueue->push($message));
+        $this->assertTrue(
+            $this->otherQueue->push($message)
+        );
 
         $this->queue->complete($reserved);
 
-        $this->assertSame(0, $this->queue->stats()['completed']);
-        $this->assertSame(1, $this->queue->stats()['queued']);
-        $this->assertFalse($this->queue->push($message));
+        $this->assertSame(
+            0,
+            $this->queue->stats()['completed']
+        );
+
+        $this->assertSame(
+            1,
+            $this->queue->stats()['queued']
+        );
+
+        $this->assertFalse(
+            $this->queue->push($message)
+        );
     }
 
     public function testConcurrentReservations(): void
@@ -76,15 +93,24 @@ trait DatabaseQueueTestTrait
         $pending = new Fiber($queue->pop(...));
         $pending->start();
 
-        $this->assertTrue($pending->isSuspended());
+        $this->assertTrue(
+            $pending->isSuspended()
+        );
 
         $other = $this->otherQueue->pop();
 
         $pending->resume();
         $reserved = $pending->getReturn();
 
-        $this->assertInstanceOf(Message::class, $other);
-        $this->assertInstanceOf(Message::class, $reserved);
+        $this->assertInstanceOf(
+            Message::class,
+            $other
+        );
+
+        $this->assertInstanceOf(
+            Message::class,
+            $reserved
+        );
 
         // With row locks the paused worker already owns the first job.
         [$first, $second] = $this->db->supports(DbFeature::SkipLocked) ?
@@ -101,12 +127,17 @@ trait DatabaseQueueTestTrait
             $second->getConfig()['arguments']
         );
 
-        $this->assertNull($this->queue->pop());
+        $this->assertNull(
+            $this->queue->pop()
+        );
 
         $this->otherQueue->complete($other);
         $queue->complete($reserved);
 
-        $this->assertSame(2, $this->queue->stats()['completed']);
+        $this->assertSame(
+            2,
+            $this->queue->stats()['completed']
+        );
     }
 
     public function testDelayedUniqueMessage(): void
@@ -117,11 +148,27 @@ trait DatabaseQueueTestTrait
             'unique' => true,
         ]);
 
-        $this->assertTrue($this->queue->push($message));
-        $this->assertFalse($this->otherQueue->push($message));
-        $this->assertNull($this->queue->pop());
-        $this->assertSame(1, $this->queue->stats()['delayed']);
-        $this->assertSame(0, $this->queue->stats()['total']);
+        $this->assertTrue(
+            $this->queue->push($message)
+        );
+
+        $this->assertFalse(
+            $this->otherQueue->push($message)
+        );
+
+        $this->assertNull(
+            $this->queue->pop()
+        );
+
+        $this->assertSame(
+            1,
+            $this->queue->stats()['delayed']
+        );
+
+        $this->assertSame(
+            0,
+            $this->queue->stats()['total']
+        );
 
         $this->db
             ->update(QueueJobsPreset::TABLE)
@@ -132,13 +179,25 @@ trait DatabaseQueueTestTrait
 
         $reserved = $this->queue->pop();
 
-        $this->assertInstanceOf(Message::class, $reserved);
-        $this->assertSame(1, $this->queue->stats()['total']);
-        $this->assertFalse($this->otherQueue->push($message));
+        $this->assertInstanceOf(
+            Message::class,
+            $reserved
+        );
+
+        $this->assertSame(
+            1,
+            $this->queue->stats()['total']
+        );
+
+        $this->assertFalse(
+            $this->otherQueue->push($message)
+        );
 
         $this->queue->discard($reserved);
 
-        $this->assertTrue($this->otherQueue->push($message));
+        $this->assertTrue(
+            $this->otherQueue->push($message)
+        );
     }
 
     public function testExpiredMessage(): void
@@ -147,7 +206,9 @@ trait DatabaseQueueTestTrait
             $this->queueManager->enqueue(MockJob::class, [], ['before' => time() - 1])
         );
 
-        $this->assertNull($this->queue->pop());
+        $this->assertNull(
+            $this->queue->pop()
+        );
     }
 
     public function testFailRetainsException(): void
@@ -156,22 +217,45 @@ trait DatabaseQueueTestTrait
 
         $message = $this->queue->pop();
 
-        $this->assertInstanceOf(Message::class, $message);
-        $this->assertFalse($this->queue->fail($message, new RuntimeException('Test failure.')));
+        $this->assertInstanceOf(
+            Message::class,
+            $message
+        );
+
+        $this->assertFalse(
+            $this->queue->fail($message, new RuntimeException('Test failure.'))
+        );
 
         $failures = $this->otherQueue->getFailed();
 
-        $this->assertCount(1, $failures);
+        $this->assertCount(
+            1,
+            $failures
+        );
 
         $id = array_key_first($failures);
 
-        $this->assertIsString($id);
-        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $id);
+        $this->assertIsString(
+            $id
+        );
+
+        $this->assertMatchesRegularExpression(
+            '/^[a-f0-9]{32}$/',
+            $id
+        );
 
         $failure = $failures[$id];
 
-        $this->assertInstanceOf(FailedMessage::class, $failure);
-        $this->assertSame(RuntimeException::class, $failure->getExceptionClass());
+        $this->assertInstanceOf(
+            FailedMessage::class,
+            $failure
+        );
+
+        $this->assertSame(
+            RuntimeException::class,
+            $failure->getExceptionClass()
+        );
+
         $this->assertArraysAreIdentical(
             $message->getConfig(),
             $failure->getMessage()->getConfig()
@@ -184,25 +268,52 @@ trait DatabaseQueueTestTrait
 
         $message = $this->queue->pop();
 
-        $this->assertInstanceOf(Message::class, $message);
-        $this->assertFalse($this->queue->fail($message));
+        $this->assertInstanceOf(
+            Message::class,
+            $message
+        );
+
+        $this->assertFalse(
+            $this->queue->fail($message)
+        );
 
         $id = $this->queue->getFailed() |> array_key_first(...);
 
-        $this->assertIsString($id);
+        $this->assertIsString(
+            $id
+        );
 
         $this->queue->clear();
         $this->queue->reset();
 
         $failures = $this->queue->getFailed();
 
-        $this->assertSame(0, $this->queue->stats()['failed']);
-        $this->assertArrayHasKey($id, $failures);
-        $this->assertNull($failures[$id]->getExceptionClass());
+        $this->assertSame(
+            0,
+            $this->queue->stats()['failed']
+        );
 
-        $this->assertTrue($this->queue->forgetFailed($id));
-        $this->assertFalse($this->queue->forgetFailed($id));
-        $this->assertSame([], $this->queue->getFailed());
+        $this->assertArrayHasKey(
+            $id,
+            $failures
+        );
+
+        $this->assertNull(
+            $failures[$id]->getExceptionClass()
+        );
+
+        $this->assertTrue(
+            $this->queue->forgetFailed($id)
+        );
+
+        $this->assertFalse(
+            $this->queue->forgetFailed($id)
+        );
+
+        $this->assertSame(
+            [],
+            $this->queue->getFailed()
+        );
     }
 
     public function testInvalidSigningKey(): void
@@ -235,10 +346,17 @@ trait DatabaseQueueTestTrait
             'unique' => true,
         ]);
 
-        $this->assertTrue($this->queue->push($message));
-        $this->assertNull($this->queue->pop());
+        $this->assertTrue(
+            $this->queue->push($message)
+        );
 
-        $this->assertTrue($this->queue->push($message));
+        $this->assertNull(
+            $this->queue->pop()
+        );
+
+        $this->assertTrue(
+            $this->queue->push($message)
+        );
     }
 
     public function testPushRollback(): void
@@ -246,14 +364,26 @@ trait DatabaseQueueTestTrait
         $this->db->begin();
 
         try {
-            $this->assertTrue($this->queueManager->enqueue(MockJob::class));
-            $this->assertSame(1, $this->queue->stats()['queued']);
+            $this->assertTrue(
+                $this->queueManager->enqueue(MockJob::class)
+            );
+
+            $this->assertSame(
+                1,
+                $this->queue->stats()['queued']
+            );
         } finally {
             $this->db->rollback();
         }
 
-        $this->assertNull($this->otherQueue->pop());
-        $this->assertSame(0, $this->otherQueue->stats()['total']);
+        $this->assertNull(
+            $this->otherQueue->pop()
+        );
+
+        $this->assertSame(
+            0,
+            $this->otherQueue->stats()['total']
+        );
     }
 
     public function testQueueIsolation(): void
@@ -272,9 +402,19 @@ trait DatabaseQueueTestTrait
 
         $this->queue->clear('mail');
 
-        $this->assertNull($this->queue->pop('mail'));
-        $this->assertSame(1, $this->queue->stats('mail')['total']);
-        $this->assertSame(1, $this->queue->stats('Mail')['queued']);
+        $this->assertNull(
+            $this->queue->pop('mail')
+        );
+
+        $this->assertSame(
+            1,
+            $this->queue->stats('mail')['total']
+        );
+
+        $this->assertSame(
+            1,
+            $this->queue->stats('Mail')['queued']
+        );
     }
 
     public function testReservationReleased(): void
@@ -283,8 +423,14 @@ trait DatabaseQueueTestTrait
 
         $first = $this->queue->pop();
 
-        $this->assertInstanceOf(Message::class, $first);
-        $this->assertNull($this->otherQueue->pop());
+        $this->assertInstanceOf(
+            Message::class,
+            $first
+        );
+
+        $this->assertNull(
+            $this->otherQueue->pop()
+        );
 
         $this->db
             ->update(QueueJobsPreset::TABLE)
@@ -295,9 +441,18 @@ trait DatabaseQueueTestTrait
 
         $second = $this->otherQueue->pop();
 
-        $this->assertInstanceOf(Message::class, $second);
-        $this->assertFalse($this->queue->fail($first));
-        $this->assertFalse($this->queueManager->enqueue(MockJob::class, [], ['unique' => true]));
+        $this->assertInstanceOf(
+            Message::class,
+            $second
+        );
+
+        $this->assertFalse(
+            $this->queue->fail($first)
+        );
+
+        $this->assertFalse(
+            $this->queueManager->enqueue(MockJob::class, [], ['unique' => true])
+        );
 
         $this->otherQueue->complete($second);
 
@@ -323,19 +478,43 @@ trait DatabaseQueueTestTrait
 
         $worker = $this->container->build(Worker::class);
 
-        $this->assertTrue($worker->runOnce());
-        $this->assertTrue($worker->runOnce());
+        $this->assertTrue(
+            $worker->runOnce()
+        );
+
+        $this->assertTrue(
+            $worker->runOnce()
+        );
 
         $id = $this->otherQueue->getFailed() |> array_key_first(...);
 
-        $this->assertIsString($id);
-        $this->assertTrue($this->otherQueue->retryFailed($id));
-        $this->assertSame([], $this->queue->getFailed());
+        $this->assertIsString(
+            $id
+        );
+
+        $this->assertTrue(
+            $this->otherQueue->retryFailed($id)
+        );
+
+        $this->assertSame(
+            [],
+            $this->queue->getFailed()
+        );
 
         // A manual retry starts with a fresh retry count.
-        $this->assertTrue($worker->runOnce());
-        $this->assertSame(1, $this->queue->stats()['queued']);
-        $this->assertSame([], $this->queue->getFailed());
+        $this->assertTrue(
+            $worker->runOnce()
+        );
+
+        $this->assertSame(
+            1,
+            $this->queue->stats()['queued']
+        );
+
+        $this->assertSame(
+            [],
+            $this->queue->getFailed()
+        );
     }
 
     public function testRetryFailedConcurrently(): void
@@ -344,25 +523,48 @@ trait DatabaseQueueTestTrait
 
         $message = $this->queue->pop();
 
-        $this->assertInstanceOf(Message::class, $message);
-        $this->assertFalse($this->queue->fail($message));
+        $this->assertInstanceOf(
+            Message::class,
+            $message
+        );
+
+        $this->assertFalse(
+            $this->queue->fail($message)
+        );
 
         $id = $this->queue->getFailed() |> array_key_first(...);
 
-        $this->assertIsString($id);
+        $this->assertIsString(
+            $id
+        );
 
         $queue = $this->queueManager->use('pausing');
         $pending = new Fiber(static fn(): bool => $queue->retryFailed($id));
         $pending->start();
 
-        $this->assertTrue($pending->isSuspended());
-        $this->assertTrue($this->otherQueue->retryFailed($id));
+        $this->assertTrue(
+            $pending->isSuspended()
+        );
+
+        $this->assertTrue(
+            $this->otherQueue->retryFailed($id)
+        );
 
         $pending->resume();
 
-        $this->assertFalse($pending->getReturn());
-        $this->assertSame(1, $this->queue->stats()['queued']);
-        $this->assertSame([], $this->queue->getFailed());
+        $this->assertFalse(
+            $pending->getReturn()
+        );
+
+        $this->assertSame(
+            1,
+            $this->queue->stats()['queued']
+        );
+
+        $this->assertSame(
+            [],
+            $this->queue->getFailed()
+        );
     }
 
     public function testRetryFailedWithDuplicateUniqueMessage(): void
@@ -373,22 +575,44 @@ trait DatabaseQueueTestTrait
             'unique' => true,
         ]);
 
-        $this->assertTrue($this->queue->push($message));
+        $this->assertTrue(
+            $this->queue->push($message)
+        );
 
         $reserved = $this->queue->pop();
 
-        $this->assertInstanceOf(Message::class, $reserved);
-        $this->assertFalse($this->queue->fail($reserved));
+        $this->assertInstanceOf(
+            Message::class,
+            $reserved
+        );
+
+        $this->assertFalse(
+            $this->queue->fail($reserved)
+        );
 
         $id = $this->queue->getFailed() |> array_key_first(...);
 
-        $this->assertIsString($id);
+        $this->assertIsString(
+            $id
+        );
 
-        $this->assertTrue($this->otherQueue->push($message));
-        $this->assertFalse($this->queue->retryFailed($id));
+        $this->assertTrue(
+            $this->otherQueue->push($message)
+        );
 
-        $this->assertArrayHasKey($id, $this->queue->getFailed());
-        $this->assertSame(1, $this->queue->stats()['queued']);
+        $this->assertFalse(
+            $this->queue->retryFailed($id)
+        );
+
+        $this->assertArrayHasKey(
+            $id,
+            $this->queue->getFailed()
+        );
+
+        $this->assertSame(
+            1,
+            $this->queue->stats()['queued']
+        );
     }
 
     public function testRetryGoesBehindWaitingJobs(): void
@@ -398,17 +622,41 @@ trait DatabaseQueueTestTrait
 
         $first = $this->queue->pop();
 
-        $this->assertInstanceOf(Message::class, $first);
-        $this->assertTrue($this->queue->fail($first));
-        $this->assertFalse($this->queue->fail($first));
+        $this->assertInstanceOf(
+            Message::class,
+            $first
+        );
+
+        $this->assertTrue(
+            $this->queue->fail($first)
+        );
+
+        $this->assertFalse(
+            $this->queue->fail($first)
+        );
 
         $second = $this->queue->pop();
         $retry = $this->queue->pop();
 
-        $this->assertInstanceOf(Message::class, $second);
-        $this->assertInstanceOf(Message::class, $retry);
-        $this->assertSame(['id' => 2], $second->getConfig()['arguments']);
-        $this->assertSame(['id' => 1], $retry->getConfig()['arguments']);
+        $this->assertInstanceOf(
+            Message::class,
+            $second
+        );
+
+        $this->assertInstanceOf(
+            Message::class,
+            $retry
+        );
+
+        $this->assertSame(
+            ['id' => 2],
+            $second->getConfig()['arguments']
+        );
+
+        $this->assertSame(
+            ['id' => 1],
+            $retry->getConfig()['arguments']
+        );
 
         $this->queue->complete($second);
         $this->queue->discard($retry);
@@ -433,15 +681,33 @@ trait DatabaseQueueTestTrait
 
         $message = $this->queue->pop();
 
-        $this->assertInstanceOf(Message::class, $message);
-        $this->assertFalse($this->queue->fail($message));
+        $this->assertInstanceOf(
+            Message::class,
+            $message
+        );
+
+        $this->assertFalse(
+            $this->queue->fail($message)
+        );
 
         $id = $this->queue->getFailed() |> array_key_first(...);
 
-        $this->assertIsString($id);
-        $this->assertSame([], $other->getFailed());
-        $this->assertFalse($other->retryFailed($id));
-        $this->assertTrue($this->queue->retryFailed($id));
+        $this->assertIsString(
+            $id
+        );
+
+        $this->assertSame(
+            [],
+            $other->getFailed()
+        );
+
+        $this->assertFalse(
+            $other->retryFailed($id)
+        );
+
+        $this->assertTrue(
+            $this->queue->retryFailed($id)
+        );
     }
 
     public function testSignedMessageRejectsDifferentKey(): void
@@ -450,8 +716,13 @@ trait DatabaseQueueTestTrait
 
         $other = $this->queueManager->use('differentKey');
 
-        $this->assertNull($other->pop());
-        $this->assertNull($this->queue->pop());
+        $this->assertNull(
+            $other->pop()
+        );
+
+        $this->assertNull(
+            $this->queue->pop()
+        );
     }
 
     public function testWorkerImmediateRetry(): void
@@ -463,15 +734,37 @@ trait DatabaseQueueTestTrait
 
         $worker = $this->container->build(Worker::class);
 
-        $this->assertTrue($worker->runOnce());
-        $this->assertSame(1, $this->queue->stats()['queued']);
+        $this->assertTrue(
+            $worker->runOnce()
+        );
 
-        $this->assertTrue($worker->runOnce());
-        $this->assertFalse($worker->runOnce());
+        $this->assertSame(
+            1,
+            $this->queue->stats()['queued']
+        );
 
-        $this->assertCount(1, $this->queue->getFailed());
-        $this->assertSame(2, $this->queue->stats()['failed']);
-        $this->assertSame(2, $this->queue->stats()['total']);
+        $this->assertTrue(
+            $worker->runOnce()
+        );
+
+        $this->assertFalse(
+            $worker->runOnce()
+        );
+
+        $this->assertCount(
+            1,
+            $this->queue->getFailed()
+        );
+
+        $this->assertSame(
+            2,
+            $this->queue->stats()['failed']
+        );
+
+        $this->assertSame(
+            2,
+            $this->queue->stats()['total']
+        );
     }
 
     public function testWorkerRetryBackoff(): void
@@ -485,10 +778,23 @@ trait DatabaseQueueTestTrait
 
         $worker = $this->container->build(Worker::class);
 
-        $this->assertTrue($worker->runOnce());
-        $this->assertFalse($worker->runOnce());
-        $this->assertSame(1, $this->queue->stats()['delayed']);
-        $this->assertSame([], $this->queue->getFailed());
+        $this->assertTrue(
+            $worker->runOnce()
+        );
+
+        $this->assertFalse(
+            $worker->runOnce()
+        );
+
+        $this->assertSame(
+            1,
+            $this->queue->stats()['delayed']
+        );
+
+        $this->assertSame(
+            [],
+            $this->queue->getFailed()
+        );
 
         $this->db
             ->update(QueueJobsPreset::TABLE)
@@ -497,11 +803,24 @@ trait DatabaseQueueTestTrait
             ])
             ->execute();
 
-        $this->assertTrue($worker->runOnce());
+        $this->assertTrue(
+            $worker->runOnce()
+        );
 
-        $this->assertCount(1, $this->otherQueue->getFailed());
-        $this->assertSame(2, $this->queue->stats()['failed']);
-        $this->assertSame(2, $this->queue->stats()['total']);
+        $this->assertCount(
+            1,
+            $this->otherQueue->getFailed()
+        );
+
+        $this->assertSame(
+            2,
+            $this->queue->stats()['failed']
+        );
+
+        $this->assertSame(
+            2,
+            $this->queue->stats()['total']
+        );
     }
 
     protected static function clearSchema(Connection $db): void

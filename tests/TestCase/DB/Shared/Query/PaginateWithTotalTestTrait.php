@@ -315,7 +315,12 @@ trait PaginateWithTotalTestTrait
             ['Test 1', 'Test 2'],
             $mapped->items()
         );
-        $this->assertSame(3, $mapped->totalItems());
+
+        $this->assertSame(
+            3,
+            $mapped->totalItems()
+        );
+
         $this->assertSame(0, $queries);
     }
 

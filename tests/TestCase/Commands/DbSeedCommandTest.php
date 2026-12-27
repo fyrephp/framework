@@ -54,7 +54,10 @@ final class DbSeedCommandTest extends TestCase
 
         rewind($this->error);
 
-        $this->assertSame('', stream_get_contents($this->error));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->error)
+        );
     }
 
     public function testDbSeedMissingSeeder(): void
@@ -73,7 +76,10 @@ final class DbSeedCommandTest extends TestCase
 
         rewind($this->output);
 
-        $this->assertSame('', stream_get_contents($this->output));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->output)
+        );
     }
 
     public function testDbSeedNestedFailure(): void
@@ -98,7 +104,10 @@ final class DbSeedCommandTest extends TestCase
 
         rewind($this->output);
 
-        $this->assertSame('', stream_get_contents($this->output));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->output)
+        );
     }
 
     public function testDbSeedRecursiveSeeder(): void
@@ -117,7 +126,10 @@ final class DbSeedCommandTest extends TestCase
 
         rewind($this->output);
 
-        $this->assertSame('', stream_get_contents($this->output));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->output)
+        );
     }
 
     #[Override]

@@ -53,7 +53,10 @@ final class MakeFactoryTest extends TestCase
 
         rewind($this->error);
 
-        $this->assertSame('', stream_get_contents($this->error));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->error)
+        );
 
         $filePath = Path::join(ROOT, 'tmp/Factories/PostsFactory.php');
 
@@ -102,7 +105,10 @@ final class MakeFactoryTest extends TestCase
 
         rewind($this->output);
 
-        $this->assertSame('', stream_get_contents($this->output));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->output)
+        );
 
         $this->assertStringEqualsFile($filePath, 'changed');
     }
@@ -130,7 +136,10 @@ final class MakeFactoryTest extends TestCase
 
         rewind($this->error);
 
-        $this->assertSame('', stream_get_contents($this->error));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->error)
+        );
 
         $this->assertFileMatchesFormat(
             Make::loadStub('factory', [
@@ -166,7 +175,10 @@ final class MakeFactoryTest extends TestCase
 
         rewind($this->output);
 
-        $this->assertSame('', stream_get_contents($this->output));
+        $this->assertSame(
+            '',
+            stream_get_contents($this->output)
+        );
     }
 
     #[Override]

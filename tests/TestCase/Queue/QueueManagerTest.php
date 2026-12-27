@@ -62,8 +62,15 @@ final class QueueManagerTest extends TestCase
 
         $config = $queue->__debugInfo()['config'];
 
-        $this->assertSame('[*****]', $config['signingKey']);
-        $this->assertSame(60, $config['visibilityTimeout']);
+        $this->assertSame(
+            '[*****]',
+            $config['signingKey']
+        );
+
+        $this->assertSame(
+            60,
+            $config['visibilityTimeout']
+        );
     }
 
     public function testClear(): void
@@ -120,19 +127,41 @@ final class QueueManagerTest extends TestCase
             'queue' => 'reports',
         ]);
 
-        $this->assertTrue($accepted);
-        $this->assertTrue($this->queueManager->isLoaded('other'));
-        $this->assertFalse($this->queueManager->isLoaded());
+        $this->assertTrue(
+            $accepted
+        );
+
+        $this->assertTrue(
+            $this->queueManager->isLoaded('other')
+        );
+
+        $this->assertFalse(
+            $this->queueManager->isLoaded()
+        );
 
         $messages = TestQueue::getMessages();
 
-        $this->assertCount(1, $messages);
+        $this->assertCount(
+            1,
+            $messages
+        );
 
         $config = $messages[0]->getConfig();
 
-        $this->assertSame(MockJob::class, $config['className']);
-        $this->assertSame(['test' => 42], $config['arguments']);
-        $this->assertSame('reports', $config['queue']);
+        $this->assertSame(
+            MockJob::class,
+            $config['className']
+        );
+
+        $this->assertSame(
+            ['test' => 42],
+            $config['arguments']
+        );
+
+        $this->assertSame(
+            'reports',
+            $config['queue']
+        );
     }
 
     public function testGetConfig(): void
@@ -228,7 +257,10 @@ final class QueueManagerTest extends TestCase
             $this->queueManager->push(MockJob::class, ['test' => 1])
         );
 
-        $this->assertCount(1, TestQueue::getMessages());
+        $this->assertCount(
+            1,
+            TestQueue::getMessages()
+        );
     }
 
     public function testSetConfig(): void

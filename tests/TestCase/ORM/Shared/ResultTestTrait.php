@@ -285,30 +285,73 @@ trait ResultTestTrait
             ->disableBuffering(chunkSize: 2)
             ->all();
 
-        $this->assertSame(0, $lookups);
+        $this->assertSame(
+            0,
+            $lookups
+        );
 
         $first = $posts->first();
 
-        $this->assertSame(1, $first->id);
-        $this->assertSame(1, $first->comments[0]->post_id);
-        $this->assertSame(1, $lookups);
+        $this->assertSame(
+            1,
+            $first->id
+        );
+
+        $this->assertSame(
+            1,
+            $first->comments[0]->post_id
+        );
+
+        $this->assertSame(
+            1,
+            $lookups
+        );
 
         $comment = WeakReference::create($first->comments[0]);
         unset($first);
 
         $second = $posts->first();
 
-        $this->assertSame(2, $second->id);
-        $this->assertSame([], $second->comments);
-        $this->assertSame(1, $lookups);
-        $this->assertNull($comment->get());
+        $this->assertSame(
+            2,
+            $second->id
+        );
+
+        $this->assertSame(
+            [],
+            $second->comments
+        );
+
+        $this->assertSame(
+            1,
+            $lookups
+        );
+
+        $this->assertNull(
+            $comment->get()
+        );
 
         $remaining = $posts->toArray();
 
-        $this->assertCount(1, $remaining);
-        $this->assertSame(3, $remaining[0]->comments[0]->post_id);
-        $this->assertSame(2, $lookups);
-        $this->assertSame([], $posts->toArray());
+        $this->assertCount(
+            1,
+            $remaining
+        );
+
+        $this->assertSame(
+            3,
+            $remaining[0]->comments[0]->post_id
+        );
+
+        $this->assertSame(
+            2,
+            $lookups
+        );
+
+        $this->assertSame(
+            [],
+            $posts->toArray()
+        );
     }
 
     public function testResultChunkedContainFree(): void
@@ -323,11 +366,17 @@ trait ResultTestTrait
             ->disableBuffering(chunkSize: 2)
             ->all();
 
-        $this->assertSame(1, $posts->first()->id);
+        $this->assertSame(
+            1,
+            $posts->first()->id
+        );
 
         $posts->free();
 
-        $this->assertSame([], $posts->toArray());
+        $this->assertSame(
+            [],
+            $posts->toArray()
+        );
     }
 
     public function testResultChunkedContainGroupLimit(): void
@@ -365,13 +414,35 @@ trait ResultTestTrait
             ->disableBuffering(chunkSize: 2)
             ->toArray();
 
-        $this->assertCount(1, $posts[0]->comments);
-        $this->assertSame(2, $posts[0]->comments[0]->id);
-        $this->assertSame(3, $posts[1]->comments[0]->id);
+        $this->assertCount(
+            1,
+            $posts[0]->comments
+        );
 
-        $this->assertCount(1, $posts[2]->comments);
-        $this->assertSame(5, $posts[2]->comments[0]->id);
-        $this->assertSame('Alice', $posts[2]->comments[0]->user->name);
+        $this->assertSame(
+            2,
+            $posts[0]->comments[0]->id
+        );
+
+        $this->assertSame(
+            3,
+            $posts[1]->comments[0]->id
+        );
+
+        $this->assertCount(
+            1,
+            $posts[2]->comments
+        );
+
+        $this->assertSame(
+            5,
+            $posts[2]->comments[0]->id
+        );
+
+        $this->assertSame(
+            'Alice',
+            $posts[2]->comments[0]->user->name
+        );
     }
 
     public function testResultHydratesComputedFields(): void
@@ -400,10 +471,25 @@ trait ResultTestTrait
             ])
             ->toArray();
 
-        $this->assertSame('FIRST', $posts[0]->get('label'));
-        $this->assertSame('SECOND', $posts[1]->get('label'));
-        $this->assertSame('Alice', $posts[1]->user->get('label'));
-        $this->assertSame('Second', $posts[1]->get('extra__title'));
+        $this->assertSame(
+            'FIRST',
+            $posts[0]->get('label')
+        );
+
+        $this->assertSame(
+            'SECOND',
+            $posts[1]->get('label')
+        );
+
+        $this->assertSame(
+            'Alice',
+            $posts[1]->user->get('label')
+        );
+
+        $this->assertSame(
+            'Second',
+            $posts[1]->get('extra__title')
+        );
     }
 
     public function testResultHydratesDefaultEntity(): void
@@ -416,9 +502,18 @@ trait ResultTestTrait
 
         $product = $Products->get([1, 7]);
 
-        $this->assertSame('Products', $product->getModelAlias());
-        $this->assertFalse($product->isNew());
-        $this->assertFalse($product->isDirty());
+        $this->assertSame(
+            'Products',
+            $product->getModelAlias()
+        );
+
+        $this->assertFalse(
+            $product->isNew()
+        );
+
+        $this->assertFalse(
+            $product->isDirty()
+        );
 
         $this->assertArraysAreIdentical(
             ['tenant_id', 'id', 'name'],
@@ -432,11 +527,23 @@ trait ResultTestTrait
 
         $product->set('name', 'Mouse');
 
-        $this->assertTrue($product->isDirty('name'));
-        $this->assertSame('Keyboard', $product->getOriginal('name'));
+        $this->assertTrue(
+            $product->isDirty('name')
+        );
 
-        $this->assertTrue($Products->save($product));
-        $this->assertSame('Mouse', $Products->get([1, 7])->get('name'));
+        $this->assertSame(
+            'Keyboard',
+            $product->getOriginal('name')
+        );
+
+        $this->assertTrue(
+            $Products->save($product)
+        );
+
+        $this->assertSame(
+            'Mouse',
+            $Products->get([1, 7])->get('name')
+        );
     }
 
     public function testResultHydratesEnum(): void
@@ -461,9 +568,19 @@ trait ResultTestTrait
             $items[0]
         );
 
-        $this->assertSame(Status::Draft, $items[0]->name);
-        $this->assertSame(Status::Published, $items[1]->name);
-        $this->assertNull($items[2]->name);
+        $this->assertSame(
+            Status::Draft,
+            $items[0]->name
+        );
+
+        $this->assertSame(
+            Status::Published,
+            $items[1]->name
+        );
+
+        $this->assertNull(
+            $items[2]->name
+        );
     }
 
     /**
@@ -511,10 +628,23 @@ trait ResultTestTrait
         $child = $Children->get(2, contain: 'CascadeParents');
         $parent = $child->get('cascade_parent');
 
-        $this->assertSame('CascadeParents', $parent->getModelAlias());
-        $this->assertSame(1, $parent->get('id'));
-        $this->assertFalse($parent->isNew());
-        $this->assertFalse($parent->isDirty());
+        $this->assertSame(
+            'CascadeParents',
+            $parent->getModelAlias()
+        );
+
+        $this->assertSame(
+            1,
+            $parent->get('id')
+        );
+
+        $this->assertFalse(
+            $parent->isNew()
+        );
+
+        $this->assertFalse(
+            $parent->isDirty()
+        );
 
         $child = $Children->find()
             ->matching('CascadeParents')
@@ -522,11 +652,28 @@ trait ResultTestTrait
 
         $match = $child->get('_matchingData')['CascadeParents'];
 
-        $this->assertSame(2, $child->get('id'));
-        $this->assertSame('CascadeParents', $match->getModelAlias());
-        $this->assertSame(1, $match->get('id'));
-        $this->assertFalse($match->isNew());
-        $this->assertFalse($match->isDirty());
+        $this->assertSame(
+            2,
+            $child->get('id')
+        );
+
+        $this->assertSame(
+            'CascadeParents',
+            $match->getModelAlias()
+        );
+
+        $this->assertSame(
+            1,
+            $match->get('id')
+        );
+
+        $this->assertFalse(
+            $match->isNew()
+        );
+
+        $this->assertFalse(
+            $match->isDirty()
+        );
     }
 
     public function testResultHydratesJoinedMatchingAlias(): void
@@ -552,11 +699,25 @@ trait ResultTestTrait
             ->matching('Users')
             ->toArray();
 
-        $this->assertSame('Bob', $posts[0]->user->name);
-        $this->assertSame('Bob', $posts[0]->get('_matchingData')['Users']->name);
+        $this->assertSame(
+            'Bob',
+            $posts[0]->user->name
+        );
 
-        $this->assertSame('Alice', $posts[1]->user->name);
-        $this->assertSame('Alice', $posts[1]->get('_matchingData')['Users']->name);
+        $this->assertSame(
+            'Bob',
+            $posts[0]->get('_matchingData')['Users']->name
+        );
+
+        $this->assertSame(
+            'Alice',
+            $posts[1]->user->name
+        );
+
+        $this->assertSame(
+            'Alice',
+            $posts[1]->get('_matchingData')['Users']->name
+        );
     }
 
     public function testResultHydratesMappedEntity(): void
@@ -571,11 +732,28 @@ trait ResultTestTrait
 
         $item = $CompositeItems->get([1, 7]);
 
-        $this->assertInstanceOf(Item::class, $item);
-        $this->assertSame('CompositeItems', $item->getModelAlias());
-        $this->assertSame('Keyboard', $item->name);
-        $this->assertFalse($item->isNew());
-        $this->assertFalse($item->isDirty());
+        $this->assertInstanceOf(
+            Item::class,
+            $item
+        );
+
+        $this->assertSame(
+            'CompositeItems',
+            $item->getModelAlias()
+        );
+
+        $this->assertSame(
+            'Keyboard',
+            $item->name
+        );
+
+        $this->assertFalse(
+            $item->isNew()
+        );
+
+        $this->assertFalse(
+            $item->isDirty()
+        );
     }
 
     public function testResultHydratesNestedJoins(): void
@@ -609,15 +787,37 @@ trait ResultTestTrait
             orderBy: 'Comments.id'
         )->toArray();
 
-        $this->assertNull($comments[0]->post);
+        $this->assertNull(
+            $comments[0]->post
+        );
 
-        $this->assertSame(2, $comments[1]->post->id);
-        $this->assertSame(1, $comments[1]->post->user->id);
-        $this->assertSame('Alice', $comments[1]->post->user->name);
+        $this->assertSame(
+            2,
+            $comments[1]->post->id
+        );
 
-        $this->assertSame(3, $comments[2]->post->id);
-        $this->assertNull($comments[2]->post->user);
-        $this->assertNull($comments[3]->post);
+        $this->assertSame(
+            1,
+            $comments[1]->post->user->id
+        );
+
+        $this->assertSame(
+            'Alice',
+            $comments[1]->post->user->name
+        );
+
+        $this->assertSame(
+            3,
+            $comments[2]->post->id
+        );
+
+        $this->assertNull(
+            $comments[2]->post->user
+        );
+
+        $this->assertNull(
+            $comments[3]->post
+        );
     }
 
     public function testResultHydratesUnitEnum(): void

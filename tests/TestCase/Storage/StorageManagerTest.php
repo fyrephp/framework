@@ -31,6 +31,7 @@ final class StorageManagerTest extends TestCase
             LocalStorage::class,
             $storage
         );
+
         $this->assertFalse(
             $this->storageManager->isLoaded()
         );
@@ -62,9 +63,18 @@ final class StorageManagerTest extends TestCase
 
         $this->storageManager->clear();
 
-        $this->assertFalse($this->storageManager->isLoaded());
-        $this->assertFalse($this->storageManager->hasConfig());
-        $this->assertSame([], $this->storageManager->getConfig());
+        $this->assertFalse(
+            $this->storageManager->isLoaded()
+        );
+
+        $this->assertFalse(
+            $this->storageManager->hasConfig()
+        );
+
+        $this->assertSame(
+            [],
+            $this->storageManager->getConfig()
+        );
     }
 
     public function testDebug(): void
@@ -88,6 +98,7 @@ final class StorageManagerTest extends TestCase
             '[*****]',
             $this->storageManager->__debugInfo()['config']
         );
+
         $this->assertSame(
             '[*****]',
             $storage->__debugInfo()['config']
@@ -99,6 +110,7 @@ final class StorageManagerTest extends TestCase
         $config = $this->storageManager->getConfig();
 
         $this->assertIsArray($config);
+
         $this->assertArraysAreIdentical(
             [
                 'default' => [
@@ -141,6 +153,7 @@ final class StorageManagerTest extends TestCase
         $config = $this->storageManager->getConfig('uploads');
 
         $this->assertIsArray($config);
+
         $this->assertArraysAreIdentical(
             [
                 'className' => LocalStorage::class,
@@ -215,6 +228,7 @@ final class StorageManagerTest extends TestCase
         $config = $this->storageManager->getConfig('test');
 
         $this->assertIsArray($config);
+
         $this->assertArraysAreIdentical(
             [
                 'className' => LocalStorage::class,
@@ -247,9 +261,11 @@ final class StorageManagerTest extends TestCase
         $this->assertFalse(
             $this->storageManager->isLoaded()
         );
+
         $this->assertFalse(
             $this->storageManager->hasConfig()
         );
+
         $this->assertNull(
             $this->storageManager->getConfig('default')
         );
@@ -275,6 +291,7 @@ final class StorageManagerTest extends TestCase
         $this->assertFalse(
             $this->storageManager->isLoaded('uploads')
         );
+
         $this->assertFalse(
             $this->storageManager->hasConfig('uploads')
         );
@@ -309,6 +326,7 @@ final class StorageManagerTest extends TestCase
             $storage,
             $this->storageManager->use('uploads')
         );
+
         $this->assertNotSame(
             $storage,
             $this->storageManager->use()

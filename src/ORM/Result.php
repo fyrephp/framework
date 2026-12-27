@@ -346,7 +346,9 @@ class Result implements Countable, IteratorAggregate, JsonSerializable, Stringab
             [$alias, $property] = $parts;
             $source = $this->getAliasMap()[$alias] ?? null;
 
-            if (isset($this->getQuery()->getMatching()[$alias])) {
+            $matches = $this->getQuery()->getMatching();
+
+            if (isset($matches[$alias])) {
                 $matching = $alias;
             }
 

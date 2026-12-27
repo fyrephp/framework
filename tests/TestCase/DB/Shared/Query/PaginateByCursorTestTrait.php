@@ -327,16 +327,36 @@ trait PaginateByCursorTestTrait
         $page = $query->paginateByCursor($cursor, 1)
             ->map(static fn(array $row): string => $row['name']);
 
-        $this->assertSame(['Test 2'], $page->items());
-        $this->assertSame($cursor, $page->currentCursor());
-        $this->assertNotNull($page->previousCursor());
-        $this->assertNotNull($page->nextCursor());
+        $this->assertSame(
+            ['Test 2'],
+            $page->items()
+        );
+
+        $this->assertSame(
+            $cursor,
+            $page->currentCursor()
+        );
+
+        $this->assertNotNull(
+            $page->previousCursor()
+        );
+
+        $this->assertNotNull(
+            $page->nextCursor()
+        );
 
         $previousPage = $query->paginateByCursor($page->previousCursor(), 1);
         $nextPage = $query->paginateByCursor($page->nextCursor(), 1);
 
-        $this->assertSame(1, $previousPage->items()[0]['id']);
-        $this->assertSame(3, $nextPage->items()[0]['id']);
+        $this->assertSame(
+            1,
+            $previousPage->items()[0]['id']
+        );
+
+        $this->assertSame(
+            3,
+            $nextPage->items()[0]['id']
+        );
     }
 
     public function testPaginateByCursorMismatchedOrder(): void

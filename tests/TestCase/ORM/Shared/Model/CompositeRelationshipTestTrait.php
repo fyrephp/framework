@@ -77,7 +77,10 @@ trait CompositeRelationshipTestTrait
         ], parse: false);
 
         $OrderItems->Orders->loadRelated($items, callback: function(SelectQuery $query): SelectQuery {
-            $this->assertStringNotContainsString(' OR ', $query->sql());
+            $this->assertStringNotContainsString(
+                ' OR ',
+                $query->sql()
+            );
 
             return $query;
         });
@@ -514,9 +517,20 @@ trait CompositeRelationshipTestTrait
         try {
             $Orders->save($order);
         } finally {
-            $this->assertSame(0, $Orders->find()->count());
-            $this->assertSame(0, $OrderItems->find()->count());
-            $this->assertSame(0, $Products->find()->count());
+            $this->assertSame(
+                0,
+                $Orders->find()->count()
+            );
+
+            $this->assertSame(
+                0,
+                $OrderItems->find()->count()
+            );
+
+            $this->assertSame(
+                0,
+                $Products->find()->count()
+            );
         }
     }
 

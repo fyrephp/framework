@@ -88,6 +88,7 @@ final class PluginTest extends TestCase
         try {
             $this->app->addPlugin(FailedPlugin::class);
         } finally {
+
             $this->assertFalse(
                 $registry->has('Failed')
             );

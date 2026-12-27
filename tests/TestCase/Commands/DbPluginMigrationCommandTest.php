@@ -46,6 +46,7 @@ final class DbPluginMigrationCommandTest extends TestCase
         $this->assertFalse(
             $this->schema->hasTable('posts')
         );
+
         $this->assertFalse(
             $this->schema->hasTable('forum_posts')
         );
@@ -61,9 +62,11 @@ final class DbPluginMigrationCommandTest extends TestCase
         $this->assertTrue(
             $this->schema->hasTable('test1')
         );
+
         $this->assertTrue(
             $this->schema->hasTable('posts')
         );
+
         $this->assertTrue(
             $this->schema->hasTable('forum_posts')
         );
@@ -93,6 +96,7 @@ final class DbPluginMigrationCommandTest extends TestCase
         $output = stream_get_contents($this->output);
 
         $this->assertIsString($output);
+
         $this->assertSame(
             2,
             substr_count($output, '1_CreatePosts')
@@ -101,6 +105,7 @@ final class DbPluginMigrationCommandTest extends TestCase
         $this->assertFalse(
             $this->schema->hasTable('fyre__migrations')
         );
+
         $this->assertFalse(
             $this->schema->hasTable('fyre__locks')
         );
@@ -158,6 +163,7 @@ final class DbPluginMigrationCommandTest extends TestCase
         $this->assertFalse(
             $this->schema->hasTable('test1')
         );
+
         $this->assertFalse(
             $this->schema->hasTable('forum_posts')
         );
@@ -166,10 +172,12 @@ final class DbPluginMigrationCommandTest extends TestCase
             1,
             $this->migrationRunner->getHistory()->getNextBatch()
         );
+
         $this->assertSame(
             2,
             $this->migrationRunner->getHistory(plugin: 'Blog')->getNextBatch()
         );
+
         $this->assertSame(
             1,
             $this->migrationRunner->getHistory(plugin: 'Forum')->getNextBatch()
@@ -190,9 +198,11 @@ final class DbPluginMigrationCommandTest extends TestCase
         $this->assertFalse(
             $this->schema->hasTable('test1')
         );
+
         $this->assertFalse(
             $this->schema->hasTable('posts')
         );
+
         $this->assertFalse(
             $this->schema->hasTable('forum_posts')
         );
@@ -223,6 +233,7 @@ final class DbPluginMigrationCommandTest extends TestCase
         $this->assertFalse(
             $this->schema->hasTable('posts')
         );
+
         $this->assertTrue(
             $this->schema->hasTable('forum_posts')
         );
@@ -231,6 +242,7 @@ final class DbPluginMigrationCommandTest extends TestCase
             'down',
             $this->migrationRunner->getStatus(plugin: 'Blog')[0]['status']
         );
+
         $this->assertSame(
             'up',
             $this->migrationRunner->getStatus(plugin: 'Forum')[0]['status']

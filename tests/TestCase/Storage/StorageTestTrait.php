@@ -50,6 +50,7 @@ trait StorageTestTrait
             'contents',
             $this->storage->read('nested/copy')
         );
+
         $this->assertTrue(
             $this->storage->exists('source')
         );
@@ -84,6 +85,7 @@ trait StorageTestTrait
         $this->assertFalse(
             $this->storage->exists('nested/source')
         );
+
         $this->assertSame(
             'contents',
             $this->storage->read('archive/file')
@@ -101,10 +103,12 @@ trait StorageTestTrait
         try {
             $this->storage->move('source', 'file', overwrite: false);
         } finally {
+
             $this->assertSame(
                 'first',
                 $this->storage->read('source')
             );
+
             $this->assertSame(
                 'second',
                 $this->storage->read('file')
@@ -122,6 +126,7 @@ trait StorageTestTrait
         try {
             $this->storage->write('file', 'second', overwrite: false);
         } finally {
+
             $this->assertSame(
                 'first',
                 $this->storage->read('file')
@@ -161,6 +166,7 @@ trait StorageTestTrait
         try {
             $this->storage->writeStream('file', $stream);
         } finally {
+
             $this->assertSame(
                 'original',
                 $this->storage->read('file')
@@ -196,6 +202,7 @@ trait StorageTestTrait
         $this->assertFalse(
             $this->storage->exists('source')
         );
+
         $this->assertSame(
             'contents',
             $this->storage->read('nested/destination')
@@ -212,6 +219,7 @@ trait StorageTestTrait
         try {
             $this->storage->move('file', 'file');
         } finally {
+
             $this->assertTrue(
                 $this->storage->exists('file')
             );
@@ -267,6 +275,7 @@ trait StorageTestTrait
         $stream = $this->storage->readStream('file');
 
         try {
+
             $this->assertSame(
                 $contents,
                 $stream->getContents()

@@ -67,7 +67,10 @@ final class SignedUrlTest extends TestCase
             $url
         );
 
-        $this->assertStringEndsWith('#details', $url);
+        $this->assertStringEndsWith(
+            '#details',
+            $url
+        );
 
         $params = Uri::createFromString($url)->getQueryParams();
 
@@ -83,7 +86,10 @@ final class SignedUrlTest extends TestCase
             (string) $response->getBody()
         );
 
-        $this->assertSame(1, $this->calls);
+        $this->assertSame(
+            1,
+            $this->calls
+        );
     }
 
     public function testAllowedMethods(): void
@@ -167,13 +173,22 @@ final class SignedUrlTest extends TestCase
         $query = Uri::createFromString($url)->getQueryParams();
         $expires = (int) $query['expires'];
 
-        $this->assertGreaterThanOrEqual($start + 900, $expires);
-        $this->assertLessThanOrEqual($end + 900, $expires);
+        $this->assertGreaterThanOrEqual(
+            $start + 900,
+            $expires
+        );
+
+        $this->assertLessThanOrEqual(
+            $end + 900,
+            $expires
+        );
 
         $request = $this->serverRequestFactory->createServerRequest('GET', $url)
             |> $this->router->parseRequest(...);
 
-        $this->assertTrue($this->router->hasValidSignature($request));
+        $this->assertTrue(
+            $this->router->hasValidSignature($request)
+        );
     }
 
     public function testDifferentRouteAtSamePath(): void
@@ -208,7 +223,9 @@ final class SignedUrlTest extends TestCase
         $request = $this->serverRequestFactory->createServerRequest('GET', $url)
             |> $this->router->parseRequest(...);
 
-        $this->assertTrue($this->router->hasValidSignature($request));
+        $this->assertTrue(
+            $this->router->hasValidSignature($request)
+        );
 
         $this->assertSame(
             '/app/files',
@@ -230,7 +247,10 @@ final class SignedUrlTest extends TestCase
 
             $this->app->use(RouteHandler::class)->handle($request);
         } finally {
-            $this->assertSame(0, $this->calls);
+            $this->assertSame(
+                0,
+                $this->calls
+            );
         }
     }
 
@@ -243,12 +263,17 @@ final class SignedUrlTest extends TestCase
 
         $query = Uri::createFromString($url)->getQueryParams();
 
-        $this->assertSame((string) $expires, $query['expires']);
+        $this->assertSame(
+            (string) $expires,
+            $query['expires']
+        );
 
         $request = $this->serverRequestFactory->createServerRequest('GET', $url)
             |> $this->router->parseRequest(...);
 
-        $this->assertTrue($this->router->hasValidSignature($request));
+        $this->assertTrue(
+            $this->router->hasValidSignature($request)
+        );
     }
 
     public function testGroup(): void
@@ -260,12 +285,17 @@ final class SignedUrlTest extends TestCase
 
         $url = $this->router->url('docs.old', full: false);
 
-        $this->assertStringStartsWith('/app/docs/old?signature=', $url);
+        $this->assertStringStartsWith(
+            '/app/docs/old?signature=',
+            $url
+        );
 
         $request = $this->serverRequestFactory->createServerRequest('GET', $url)
             |> $this->router->parseRequest(...);
 
-        $this->assertTrue($this->router->hasValidSignature($request));
+        $this->assertTrue(
+            $this->router->hasValidSignature($request)
+        );
 
         $this->assertSame(
             '/app/docs/public',
@@ -356,7 +386,10 @@ final class SignedUrlTest extends TestCase
 
         $next = html_entity_decode($matches[1]);
 
-        $this->assertStringStartsWith('https://example.com/app/reports/42?', $next);
+        $this->assertStringStartsWith(
+            'https://example.com/app/reports/42?',
+            $next
+        );
 
         $this->serverRequestFactory->createServerRequest('GET', $next)
             |> $this->router->parseRequest(...);
@@ -390,15 +423,23 @@ final class SignedUrlTest extends TestCase
 
         $url = $this->router->url('preview');
 
-        $this->assertStringStartsWith('//example.com/app/preview?signature=', $url);
+        $this->assertStringStartsWith(
+            '//example.com/app/preview?signature=',
+            $url
+        );
 
         $https = $this->serverRequestFactory->createServerRequest('GET', 'https:'.$url)
             |> $this->router->parseRequest(...);
         $http = $this->serverRequestFactory->createServerRequest('GET', 'http:'.$url)
             |> $this->router->parseRequest(...);
 
-        $this->assertTrue($this->router->hasValidSignature($https));
-        $this->assertTrue($this->router->hasValidSignature($http));
+        $this->assertTrue(
+            $this->router->hasValidSignature($https)
+        );
+
+        $this->assertTrue(
+            $this->router->hasValidSignature($http)
+        );
 
         $otherHost = $https->getUri()->withHost('other.example');
 
@@ -411,7 +452,10 @@ final class SignedUrlTest extends TestCase
     {
         $url = $this->router->url('download', ['id' => 2], full: false);
 
-        $this->assertStringStartsWith('/app/files/2?signature=', $url);
+        $this->assertStringStartsWith(
+            '/app/files/2?signature=',
+            $url
+        );
 
         $absolute = 'https://example.com'.$url;
 
@@ -420,8 +464,13 @@ final class SignedUrlTest extends TestCase
         $head = $this->serverRequestFactory->createServerRequest('HEAD', $absolute)
             |> $this->router->parseRequest(...);
 
-        $this->assertTrue($this->router->hasValidSignature($get));
-        $this->assertTrue($this->router->hasValidSignature($head));
+        $this->assertTrue(
+            $this->router->hasValidSignature($get)
+        );
+
+        $this->assertTrue(
+            $this->router->hasValidSignature($head)
+        );
     }
 
     public function testReplacedQueryParams(): void
@@ -455,7 +504,10 @@ final class SignedUrlTest extends TestCase
             '?' => ['expires' => 123],
         ], full: false);
 
-        $this->assertSame('/app/public?expires=123', $url);
+        $this->assertSame(
+            '/app/public?expires=123',
+            $url
+        );
 
         $request = $this->serverRequestFactory->createServerRequest('GET', $url)
             |> $this->router->parseRequest(...);

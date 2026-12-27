@@ -111,7 +111,9 @@ class FileCacher extends Cacher
         $prefix = (string) $this->config['prefix'];
 
         foreach ($iterator as $item) {
-            if ($item->isDir() || !str_starts_with($item->getBasename(), $prefix)) {
+            $name = $item->getBasename();
+
+            if ($item->isDir() || !str_starts_with($name, $prefix)) {
                 continue;
             }
 
