@@ -74,7 +74,7 @@ final class PostsController
 
     public function show(Post $post, ClientResponse $response): ResponseInterface
     {
-        return $post->toArray() |> $response->withJson(...);
+        return $response->withJson($post->toArray());
     }
 }
 ```
@@ -148,7 +148,7 @@ the `{post}` value is supplied to `$post`, while `$response` is resolved from th
 ```php
 public function show(Post $post, ClientResponse $response): ResponseInterface
 {
-    return $post->toArray() |> $response->withJson(...);
+    return $response->withJson($post->toArray());
 }
 ```
 
@@ -198,7 +198,7 @@ cookies, or caching behavior:
 ```php
 public function show(Post $post, ClientResponse $response): ResponseInterface
 {
-    return $post->toArray() |> $response->withJson(...);
+    return $response->withJson($post->toArray());
 }
 ```
 
@@ -251,7 +251,7 @@ final class PostsController
     #[Get('posts/{post}', as: 'posts.show', middleware: ['authenticated', 'can:view,post'])]
     public function show(Post $post, ClientResponse $response): ResponseInterface
     {
-        return $post->toArray() |> $response->withJson(...);
+        return $response->withJson($post->toArray());
     }
 }
 ```

@@ -2,6 +2,13 @@
 
 This file records user-visible changes to FyreFramework. Internal refactors, test-only changes, and other changes that do not affect users are omitted.
 
+## 4.0.1 - 2026-12-28
+
+### Documentation
+
+- Simplify examples for authentication, helpers, controllers, ORM rules and view cells.
+- Clarify PHPUnit setup and optional PHPStan extensions. Remove references to repository-only storage tests.
+
 ## 4.0.0 - 2026-12-27
 
 ### Breaking Changes

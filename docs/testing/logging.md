@@ -85,7 +85,6 @@ Scope matching is strict. An assertion only reads handlers whose level and scope
 - Call `setupLogs()` after setup that depends on the application's normal logger configuration because it clears that configuration.
 - Associative handler definitions should provide `levels`; otherwise the associative key becomes the default level.
 - The trait restores the original `LogManager` configuration after each test.
-- Exact assertions compare complete formatted messages; use `assertLogMessageContains()` only when surrounding context is intentionally variable.
 
 ## Related
 

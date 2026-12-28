@@ -64,7 +64,7 @@ The selected action must be public and declared outside the base `Cell` class.
 
 ## Pass action arguments and template data
 
-Use named action arguments for readable, stable calls:
+In this example, the `limit` key sets the `$limit` parameter of `RecentPostsCell::display()` to `10`.
 
 ```php
 echo $this->cell('RecentPosts', [

@@ -104,5 +104,3 @@ Extend `Fyre\Storage\Storage` and set `className` to your class. The container p
 Implement `readStream()`, `writeStream()`, `move()`, `exists()`, `delete()`, `size()`, `mimeType()` and `modifiedTime()`. Call `static::validateKey($key)` before using each key. Report failed operations with `StorageException`. Publish only complete writes and use an atomic create operation for exclusive writes. Checking `exists()` before writing leaves time for a competing writer to create the same file.
 
 The base class implements `read()`, `write()` and `copy()` with streams. Override these methods when the handler supports a native operation with the same behavior. Implement `move()` using a native move or a way to delete only the version you copied. A separate unconditional delete can remove a concurrent replacement.
-
-Use the [shared storage tests](../../tests/TestCase/Storage/StorageTestTrait.php) with an isolated `$storage` instance for each test. Define the expected error messages in your test class so the assertions match your handler. The [local handler tests](../../tests/TestCase/Storage/LocalStorageTest.php) show the setup and additional filesystem checks.

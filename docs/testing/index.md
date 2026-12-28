@@ -20,7 +20,7 @@ Use [Entity Factories](../orm/factories.md) to build individual records with dif
 
 ## Installation
 
-The skeleton includes PHPUnit, PHPStan, and PHP CS Fixer as development dependencies. Run `composer install` in a fresh checkout. Use `composer stan` for static analysis and `composer cs` to check formatting.
+The application skeleton includes PHPUnit as a development dependency. Run `composer install` in a fresh checkout.
 
 If you installed `fyre/framework` separately, add PHPUnit to run application tests.
 
@@ -28,14 +28,13 @@ If you installed `fyre/framework` separately, add PHPUnit to run application tes
 composer require --dev phpunit/phpunit:^13
 ```
 
-For the optional PHPStan and PHP CS Fixer integrations, install the tools you plan to use.
+## PHPStan extensions
+
+The application skeleton includes PHPStan. Run `composer stan` for static analysis. To use the optional extensions in a project without PHPStan, install it first.
 
 ```bash
 composer require --dev phpstan/phpstan:^2.3
-composer require --dev friendsofphp/php-cs-fixer:^3.95
 ```
-
-## PHPStan extensions
 
 Register the model return type extensions in your PHPStan configuration to infer concrete model classes from `model('Users')` and `ModelRegistry::use('Users')`:
 

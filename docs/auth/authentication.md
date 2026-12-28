@@ -316,7 +316,7 @@ If you need to generate the login URL for redirects, `Auth::getLoginUrl()` uses 
 - `getLoginUrl(string|UriInterface|null $redirect = null): string`
 
 ```php
-$loginUrl = $request->getUri() |> $auth->getLoginUrl(...);
+$loginUrl = $auth->getLoginUrl($request->getUri());
 ```
 
 ## Identifying users with Identifier

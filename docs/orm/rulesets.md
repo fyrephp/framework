@@ -192,14 +192,14 @@ class CanPublish implements BatchRuleInterface
     {
         $ids = array_map(static fn(Entity $post): int => $post->get('author_id'), $entities);
 
-        $authors = $model->getConnection()
+        $rows = $model->getConnection()
             ->select('id')
             ->from('authors')
             ->where(['id IN' => $ids, 'can_publish' => true])
             ->execute()
-            ->all()
-            |> array_column(?, null, 'id');
+            ->all();
 
+        $authors = array_column($rows, null, 'id');
         $failed = [];
 
         foreach ($entities as $i => $post) {
